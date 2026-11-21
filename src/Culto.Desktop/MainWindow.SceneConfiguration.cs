@@ -18,13 +18,14 @@ public partial class MainWindow
     {
         "image" => SceneMedia(CueKind.Image), "video" => SceneMedia(CueKind.Video),
         "browser" => _workspace.BrowserSources.FirstOrDefault(c => c.Id == _selectedBrowserSource) ?? _workspace.BrowserSources.FirstOrDefault(),
-        "youtube" => SceneYouTubeSource()?.Cue,
+        "youtube" => _session.Prepared is { YouTubeUrl: not null } link ? link : SceneYouTubeSource()?.Cue,
         "powerpoint" => _powerPoint?.IsRunning == true ? _powerPointCue : null, _ => null
     };
 
     private bool ConfiguredSceneActive(SceneTile scene)
     {
         if (_output is null) return false;
+        if (scene.Cue is { Clock.Overlay: true } clock) return IsCueOnAir(clock);
         if (scene.Action == "blackout") return _session.IsBlackout;
         if (scene.Action == "logo") return _session.IsTextHidden && !_session.IsBlackout;
         if (_session.IsBlackout || _session.IsTextHidden) return false;

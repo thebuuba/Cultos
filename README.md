@@ -1,5 +1,13 @@
 # Culto Studio
 
+En **0.44.24-lima**, el botón **Reloj** de la barra superior abre **Reloj y temporizador**. Muestra la hora de la computadora (12/24 horas, con o sin segundos) o una cuenta regresiva de hasta 24 horas, con **Iniciar**, **Pausar** y **Reiniciar**. **Preparar** conserva Programa; **Proyectar** o **F5** lo envían; **Añadir al orden** crea un reloj independiente y detenido. Se puede usar a pantalla completa o superponer en cualquiera de las cuatro esquinas, conservando la escena y el audio. **Ocultar reloj superpuesto** retira solo el reloj. Negro oculta también la superposición, y esta vuelve al regresar. PowerPoint nativo requiere usar el reloj a pantalla completa. Al terminar, el contador queda en cero y no emite sonido. Al seleccionar un reloj del orden, abre Reloj para controlar ese contador; **Nuevo** crea otro sin alterar el anterior.
+
+En **0.44.23-lima**, Culto Studio tiene un símbolo propio: dos cintas angulares forman una C abierta que sugiere una apertura de proyección. Conserva el verde lima de Culto Deck para compartir la identidad visual, mientras el rombo queda reservado para Deck. El icono se incluye en el ejecutable y las ventanas, con tamaños de 16 a 256 píxeles y transparencia.
+
+En **0.44.20-lima**, Move espera a que su último fotograma llegue al compositor antes de completar la animación. El mezclador retira esa imagen al mismo tiempo que la escena anterior para evitar un corte al terminar. El video de destino continúa en vivo mientras finalizan los fundidos de audio. Los ajustes guardados de entrada, salida y suavizado se conservan.
+
+En **0.44.19-lima**, el buscador de Biblia permite seleccionar con el ratón y **Ctrl+F** selecciona toda la consulta. Medios encuentra títulos y nombres de archivo con o sin tildes. **Shift + doble clic** en un enlace de YouTube del orden lo abre y reproduce sin enviarlo a Programa; **F5**, **Proyectar** o las escenas **Video / YouTube** permiten enviarlo después, conservando su posición. La preparación evita navegar la ventana de Chrome que ya alimenta Programa. El doble clic normal del orden sigue cargando el enlace indicado. Transiciones construye su editor por partes para reducir la pausa de imagen al abrirlo durante un video.
+
 En **0.44.7**, la escena Video usa el video preparado o el que continúa activo. Si no hay ninguno, pide preparar un video; ya no recupera ni recuerda un video anterior como acceso automático.
 
 En **0.44.6**, la pestaña activa añade un fondo tenue con su propio color, además del texto resaltado y la línea inferior.

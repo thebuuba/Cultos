@@ -1,6 +1,12 @@
 @echo off
 setlocal
-set "CULTOTRIAL=%~dp0artifacts\CultoStudio-TemaLima\CultoStudio.exe"
+set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.24\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.23\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.22\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.21\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.20\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-0.44.19\CultoStudio.exe"
+if not exist "%CULTOTRIAL%" set "CULTOTRIAL=%~dp0artifacts\CultoStudio-TemaLima\CultoStudio.exe"
 if exist "%CULTOTRIAL%" (
     start "" "%CULTOTRIAL%"
     exit /b 0

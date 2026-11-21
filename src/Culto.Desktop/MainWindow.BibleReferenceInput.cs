@@ -7,33 +7,17 @@ public partial class MainWindow
 {
     private void InitializeBibleReferenceInput()
     {
-        BibleQuery.GotKeyboardFocus += (_, e) =>
-        {
-            if (ReferenceEquals(e.NewFocus, BibleQuery)) SelectBibleQueryBook();
-        };
-        BibleQuery.PreviewMouseLeftButtonDown += BibleReferenceMouseDown;
         BibleQuery.PreviewKeyDown += BibleReferenceKeyDown;
     }
 
-    // Used by Ctrl+F as well as ordinary keyboard focus. A phrase retains normal editing.
+    // After projecting with Enter, allow replacing the book using the keyboard.
+    // Mouse selection and Ctrl+F retain normal full-query editing.
     private bool SelectBibleQueryBook()
     {
         if (!BibleReferenceInput.TryParse(BibleQuery.Text, out var reference)) return false;
         var book = reference.Segments[0];
         BibleQuery.Select(book.Start, book.Length);
         return true;
-    }
-
-    private void BibleReferenceMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        // Modifier-assisted selection and caret movement keep standard TextBox behavior.
-        if (Keyboard.Modifiers != ModifierKeys.None || !BibleReferenceInput.TryParse(BibleQuery.Text, out var reference)) return;
-        var character = BibleQuery.GetCharacterIndexFromPoint(e.GetPosition(BibleQuery), snapToText: true);
-        if (character < 0) return;
-        BibleQuery.Focus();
-        var segment = reference.SegmentAt(character);
-        BibleQuery.Select(segment.Start, segment.Length);
-        e.Handled = true;
     }
 
     private void BibleReferenceKeyDown(object sender, KeyEventArgs e)

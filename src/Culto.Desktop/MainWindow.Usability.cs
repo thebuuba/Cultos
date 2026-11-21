@@ -58,7 +58,7 @@ public partial class MainWindow
             _ => NotesEditor.Visibility == Visibility.Visible ? NotesBodyBox : NotesSearchBox
         };
         target.Focus();
-        if (!ReferenceEquals(target, BibleQuery) || !SelectBibleQueryBook()) target.SelectAll();
+        target.SelectAll();
     }
 
     private void UpdateUsabilityState()

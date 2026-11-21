@@ -304,6 +304,7 @@
             <MenuItem Header="Editar el contenido seleccionado…" Click="EditLibraryClick"/>
           </ContextMenu></Button.ContextMenu>
         </Button>
+        <Button x:Name="ClockPanelButton" Content="Reloj" Style="{StaticResource MenuBarButton}" Click="OpenClockPanelClick" ToolTip="Hora actual y temporizador para proyectar" AutomationProperties.Name="Reloj y temporizador"/>
         <Button x:Name="SettingsMenuButton" Content="_Configuración" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick" AutomationProperties.Name="Configuración">
           <Button.ContextMenu><ContextMenu>
             <MenuItem x:Name="ChurchSettingsMenu" Header="Datos de la iglesia…" Click="ChurchSettingsClick"/>
@@ -332,6 +333,7 @@
         </Button>
         <Button x:Name="WorkspaceMenuButton" Content="Espacio de trabajo" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick">
           <Button.ContextMenu><ContextMenu Opened="WorkspacePanelsMenuOpened">
+            <MenuItem Header="Reloj y temporizador…" Click="OpenClockPanelClick"/>
             <MenuItem Header="Escenas" Tag="scenes" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
             <MenuItem Header="Monitores" Tag="preview" IsEnabled="False" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
 
@@ -703,6 +705,7 @@
                   <MenuItem x:Name="AddOrderLibrary" Header="Himno o contenido de biblioteca…" Tag="0" Click="AddOrderSourceClick"/>
                   <MenuItem x:Name="AddOrderBible" Header="Pasaje de la Biblia…" Tag="1" Click="AddOrderSourceClick"/>
                   <MenuItem x:Name="AddOrderText" Header="Texto o anuncio…" Click="AddOrderTextClick"/>
+                  <MenuItem Header="Reloj y temporizador…" Click="OpenClockPanelClick"/>
                   <MenuItem Header="Colección de videos…" Click="VideoCollectionsClick"/>
                   <MenuItem Header="Culto guardado…" Click="SavedServicesClick"/>
                   <Separator/>

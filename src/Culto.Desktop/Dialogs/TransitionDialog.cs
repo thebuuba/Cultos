@@ -31,9 +31,30 @@ public sealed partial class TransitionDialog : Window
         MinWidth = 1000; MinHeight = 620; MaxHeight = SystemParameters.WorkArea.Height - 24;
         Background = Brush("#191919"); FontFamily = new FontFamily("Segoe UI");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        var root = new Grid(); root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // Let the output dispatcher present video between editor construction and
+        // template/layout batches. No draft is committed until the final Save.
+        var ready = false;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (ready) return;
+            e.Handled = true;
+            if (e.Key == System.Windows.Input.Key.Escape) Close();
+        };
+        Loaded += async (_, _) =>
+        {
+            using var steps = BuildEditor(presets, activePresetId).GetEnumerator();
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            while (IsVisible && steps.MoveNext())
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            ready = true;
+        };
+    }
+
+    private IEnumerable<object?> BuildEditor(IEnumerable<TransitionPreset>? presets, string? activePresetId)
+    {
+        var root = new Grid { IsHitTestVisible = false }; root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(218) }); body.ColumnDefinitions.Add(new ColumnDefinition());
-        root.Children.Add(body);
+        root.Children.Add(body); Content = root;
         var sidebar = new StackPanel { Margin = new Thickness(16, 22, 16, 16) };
         var sideHost = new Border { Background = Brush("#202020"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 0, 1, 0),
             Child = new ScrollViewer { Content = sidebar, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
@@ -51,6 +72,7 @@ public sealed partial class TransitionDialog : Window
         var remove = Button("Eliminar", "RemoveTransitionPreset", RemovePreset); remove.Margin = new Thickness(8, 0, 0, 0);
         headerActions.Children.Add(duplicate); headerActions.Children.Add(remove); Grid.SetColumn(headerActions, 1); header.Children.Add(headerActions);
         fields.Children.Add(header);
+        yield return null;
         fields.Children.Add(Text("Efecto visual", 16, bold: true));
         var type = new ComboBox { Name = "TransitionKind", SelectedValuePath = "Tag", Visibility = Visibility.Collapsed };
         var effectRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 10, 0, 22) };
@@ -61,6 +83,7 @@ public sealed partial class TransitionDialog : Window
             effectRow.Children.Add(effect); _effects.Add((value, effect));
         }
         type.SelectedValue = _draft.Kind; fields.Children.Add(type); fields.Children.Add(effectRow);
+        yield return null;
         var previewAndTimes = new Grid { Margin = new Thickness(0, 0, 0, 24) };
         previewAndTimes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.35, GridUnitType.Star) });
         previewAndTimes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
@@ -68,6 +91,7 @@ public sealed partial class TransitionDialog : Window
         var previewFields = new StackPanel(); previewFields.Children.Add(Text("Vista previa", 17, bold: true));
         var caption = Text("Imágenes de muestra", 12, Muted); caption.Margin = new Thickness(0, 3, 0, 12); previewFields.Children.Add(caption);
         BuildTransitionPreview(previewFields);
+        yield return null;
         previewFields.Children.Add(new Border { Background = Brush("#353535"), Height = 1, Margin = new Thickness(0, 18, 0, 12) });
         previewFields.Children.Add(_timeline); var previewCard = Card(previewFields); previewCard.VerticalAlignment = VerticalAlignment.Top; previewAndTimes.Children.Add(previewCard);
         var times = new StackPanel(); var timesHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -76,18 +100,24 @@ public sealed partial class TransitionDialog : Window
         var audioOut = AddTimingCard(times, "Audio al salir", "Fundido del contenido anterior", "AudioFadeOut", "\uE767", 0, 5000, _draft.AudioFadeOutMilliseconds, Violet, v => _draft.AudioFadeOutMilliseconds = v);
         var audioIn = AddTimingCard(times, "Audio al entrar", "Fundido del contenido nuevo", "AudioFadeIn", "\uE9D9", 0, 5000, _draft.AudioFadeInMilliseconds, Cyan, v => _draft.AudioFadeInMilliseconds = v);
         Grid.SetColumn(times, 2); previewAndTimes.Children.Add(times); fields.Children.Add(previewAndTimes);
+        yield return null;
         BuildAudioEffectControls(fields);
+        yield return null;
         var moveSection = new StackPanel();
         var moveTitle = new StackPanel { Orientation = Orientation.Horizontal }; moveTitle.Children.Add(Text("Move · entrada y salida", 18, bold: true));
         var badge = Card(Text("AVANZADO", 10, Brushes.White, true), 5); badge.Background = Violet; badge.CornerRadius = new CornerRadius(9); badge.Margin = new Thickness(10, 0, 0, 0); moveTitle.Children.Add(badge);
         moveSection.Children.Add(moveTitle); var help = Text("Define desde dónde entra el contenido nuevo y hacia dónde sale el anterior.", 13, Muted); help.Margin = new Thickness(0, 5, 0, 16); moveSection.Children.Add(help);
         var moveFields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+        moveSection.Children.Add(moveFields); fields.Children.Add(Card(moveSection));
         _moveIn = new MoveSettingsEditor("Contenido que entra", "MoveIn", _draft.Move.In);
+        moveFields.Children.Add(_moveIn);
+        yield return null;
         _moveOut = new MoveSettingsEditor("Contenido que sale", "MoveOut", _draft.Move.Out);
+        moveFields.Children.Add(_moveOut);
         _moveIn.Changed += () => { UpdateMoveDraft(); RefreshVisuals(); }; _moveOut.Changed += () => { UpdateMoveDraft(); RefreshVisuals(); };
-        moveFields.Children.Add(_moveIn); moveFields.Children.Add(_moveOut); moveSection.Children.Add(moveFields);
+        yield return null;
         var moveNotice = Text("Move conserva las fuentes en vivo. Las capas compartidas se desplazan entre sus posiciones; edítalas desde Escenas.", 12, Muted);
-        moveNotice.Margin = new Thickness(0, 16, 0, 0); moveSection.Children.Add(moveNotice); fields.Children.Add(Card(moveSection));
+        moveNotice.Margin = new Thickness(0, 16, 0, 0); moveSection.Children.Add(moveNotice);
         _refreshEditor = () =>
         {
             var cut = _draft.Kind == "Cut"; visualDuration.IsEnabled = !cut; moveFields.IsEnabled = _draft.Kind == "Move";
@@ -122,6 +152,7 @@ public sealed partial class TransitionDialog : Window
         var footerFrame = new Border { Background = Brush("#242424"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
         Grid.SetRow(footerFrame, 1); root.Children.Add(footerFrame); Content = root; _refreshEditor();
         _savedSignature = DraftSignature(); RefreshDirtyState();
+        root.IsHitTestVisible = true;
     }
     private string DraftSignature() => System.Text.Json.JsonSerializer.Serialize(new
     {

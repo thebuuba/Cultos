@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text.Json;
+using System.Windows;
 using System.Windows.Controls;
 using Culto.Core;
 using Culto.Desktop;
@@ -14,6 +15,7 @@ internal static partial class Program
     private static ClientWebSocket? _youTubePlaybackScript;
     private static void RunYouTubeOrderLinkTests(MainWindow window, string directory, bool native)
     {
+        ((Slider)window.FindName("VolumeSlider")).Value = 0;
         Test("Pasting YouTube links adds persistent order entries without navigating or projecting", () =>
         {
             var session = Field<PresentationSession>(window, "_session");
@@ -115,9 +117,11 @@ internal static partial class Program
                 Wait(title); Check(!string.IsNullOrWhiteSpace(title.Result), "YouTube title was not retrieved");
                 Console.WriteLine("YouTube title: " + title.Result);
                 }
-                catch
+                catch (Exception navigationError)
                 {
-                    Wait(DumpExistingYouTubeWindowAsync(original.WindowHandle));
+                    Console.WriteLine("YouTube navigation error: " + navigationError);
+                    try { Wait(DumpExistingYouTubeWindowAsync(original.WindowHandle)); }
+                    catch (Exception diagnosticError) { Console.WriteLine("YouTube diagnostic: " + diagnosticError.Message); }
                     if (verifyPlayback)
                     {
                         try
@@ -129,6 +133,35 @@ internal static partial class Program
                     }
                     throw;
                 }
+            });
+            Test("Preparing an order link keeps Program and both scene buttons can send the resolved video without navigation", () =>
+            {
+                Call(window, "RefreshYouTube", (object?)null);
+                var sources = (ListBox)window.FindName("YouTubeList");
+                sources.SelectedItem = sources.Items.OfType<YouTubeSource>().Single(source => source.Cue.Capture!.WindowHandle == original.WindowHandle);
+                var session = Field<PresentationSession>(window, "_session");
+                var live = session.Live;
+                var link = new Cue { Kind = CueKind.WindowCapture, Title = "Prepared YouTube test", YouTubeUrl = "https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=2s" };
+                Call(window, "PrepareCue", link, null);
+                ActivateYouTubeTestConsole(window);
+                Wait((Task)Call(window, "ProjectYouTubeLinkAsync", link, false, false, true)!);
+                Check(ReferenceEquals(live, session.Live), "Preparation replaced Program");
+                var prepared = session.Prepared!;
+                Check(prepared.Id == link.Id && prepared.Capture?.WindowHandle == original.WindowHandle, "Preparation did not resolve the selected browser");
+                Check(link.Capture is null, "Preparation wrote an ephemeral capture into the saved order cue");
+                foreach (var buttonName in new[] { "SceneVideoButton", "SceneYouTubeButton" })
+                foreach (var sendWithF5 in new[] { true, false })
+                {
+                    var button = (Button)window.FindName(buttonName);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (sendWithF5) Call(window, "ProjectPrepared");
+                    else Call(window, "ProjectConfiguredScene", button, new RoutedEventArgs());
+                    Check(session.Live?.Id == link.Id && session.Live.Capture?.WindowHandle == original.WindowHandle,
+                        buttonName + " ignored the prepared YouTube video");
+                    Check(Field<CancellationTokenSource?>(window, "_youTubeLinkProjection") is null,
+                        buttonName + " navigated again instead of using the prepared video");
+                }
+                Call(window, "CloseOutput");
             });
             Test("Projecting an order link loads the existing YouTube window into Programa", () =>
             {

@@ -39,6 +39,14 @@ internal static partial class Program
             Check(rows.Select(row => row.Cue.Capture!.WindowHandle).SequenceEqual(new long[] { 1, 2 }), "Discovery lost distinct windows");
         });
 
+        Test("Preparing another YouTube link cannot navigate a protected live window", () =>
+        {
+            var live = Target(1); var standby = Target(2);
+            WindowCaptureTarget? Choose(WindowCaptureTarget[] windows) =>
+                YouTubeProjectionBrowser.SelectExistingWindow(windows, live.Options, [1]);
+            Check(Choose([live, standby]) == standby, "Preparation selected the live Chrome window");
+            Check(Choose([live]) is null, "Preparation must open another window when only the live one exists");
+        });
         Test("Link navigation uses the selected Chrome identity and rejects ambiguous windows", () =>
         {
             var first = Target(1); var second = Target(2);

@@ -1,43 +1,12 @@
-<!-- Original Culto Studio artwork. Coordinates use a 256 x 256 canvas. -->
+<!-- Culto Studio: two angular ribbons form an open C and a projection aperture. -->
 <DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
   <DrawingImage.Drawing>
     <DrawingGroup>
       <GeometryDrawing Brush="Transparent" Geometry="M0,0 H256 V256 H0 Z" />
-      <GeometryDrawing>
-        <GeometryDrawing.Brush>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#30256B" Offset="0"/>
-            <GradientStop Color="#151C46" Offset="1"/>
-          </LinearGradientBrush>
-        </GeometryDrawing.Brush>
-        <GeometryDrawing.Geometry>
-          <RectangleGeometry Rect="8,8,240,240" RadiusX="52" RadiusY="52" />
-        </GeometryDrawing.Geometry>
-      </GeometryDrawing>
-      <GeometryDrawing Geometry="M146,71 A55,64 0 1 0 146,181 L135,162 A34,43 0 1 1 135,90 Z">
-        <GeometryDrawing.Brush>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0.7,1">
-            <GradientStop Color="#A895FF" Offset="0"/>
-            <GradientStop Color="#F06AD8" Offset="0.52"/>
-            <GradientStop Color="#FF9D8A" Offset="1"/>
-          </LinearGradientBrush>
-        </GeometryDrawing.Brush>
-      </GeometryDrawing>
-      <GeometryDrawing Brush="#58CFFF">
-        <GeometryDrawing.Geometry>
-          <RectangleGeometry Rect="141,89,58,20" RadiusX="7" RadiusY="7" />
-        </GeometryDrawing.Geometry>
-      </GeometryDrawing>
-      <GeometryDrawing Brush="#51E3BB">
-        <GeometryDrawing.Geometry>
-          <RectangleGeometry Rect="141,119,44,20" RadiusX="7" RadiusY="7" />
-        </GeometryDrawing.Geometry>
-      </GeometryDrawing>
-      <GeometryDrawing Brush="#FFD166">
-        <GeometryDrawing.Geometry>
-          <RectangleGeometry Rect="141,149,58,20" RadiusX="7" RadiusY="7" />
-        </GeometryDrawing.Geometry>
-      </GeometryDrawing>
+      <GeometryDrawing Brush="#BEF264"
+        Geometry="M88,24 H176 L232,80 200,112 160,72 H96 L64,104 V120 H24 V88 Z" />
+      <GeometryDrawing Brush="#BEF264"
+        Geometry="M24,136 H64 V152 L96,184 H160 L200,144 232,176 176,232 H88 L24,168 Z" />
     </DrawingGroup>
   </DrawingImage.Drawing>
 </DrawingImage>

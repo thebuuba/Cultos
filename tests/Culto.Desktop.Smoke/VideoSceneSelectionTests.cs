@@ -25,6 +25,14 @@ internal static partial class Program
             session.Prepare(prepared);
             Check(ReferenceEquals(prepared, Call(window, "SceneMedia", CueKind.Video)), "Prepared video was not selected");
         });
+        Test("Video scene accepts the YouTube link prepared from the order", () =>
+        {
+            var prepared = new Cue { Kind = CueKind.WindowCapture, Title = "Prepared YouTube", YouTubeUrl = "https://www.youtube.com/watch?v=aqz-KE-bpKQ" };
+            session.Prepare(prepared);
+            Check(ReferenceEquals(prepared, Call(window, "SceneMedia", CueKind.Video)), "Video scene ignored the prepared YouTube link");
+            Check(ReferenceEquals(prepared, Call(window, "ConfiguredSceneCue", new SceneTile { Action = "youtube" })),
+                "YouTube scene preview replaced the prepared order link with another browser");
+        });
         Test("Video scene does not remember a newly used video", () =>
         {
             var next = new Cue { Kind = CueKind.Video };

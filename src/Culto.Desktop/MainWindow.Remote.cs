@@ -48,7 +48,7 @@ public partial class MainWindow
                 PrepareCue(selected, selected.Kind == CueKind.Bible ? _bibleReading : null);
                 if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
                 ProjectPrepared();
-                return new(_output is not null && _session.Live?.Id == selected.Id, "Contenido enviado a pantalla.");
+                return new(IsCueOnAir(selected), StatusText.Text);
             }
             if (action == "cue")
             {
@@ -58,7 +58,7 @@ public partial class MainWindow
                 PrepareCue(cue);
                 if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
                 ProjectPrepared();
-                var projected = _output is not null && _session.Live?.Id == cue.Id;
+                var projected = IsCueOnAir(cue);
                 return new(projected, !projected ? "No se pudo iniciar la salida."
                     : _outputWindow is null ? "Contenido enviado a la salida local." : "Contenido enviado a pantalla.");
             }
@@ -73,7 +73,7 @@ public partial class MainWindow
                     if (cue is null) return new(false, "El contenido de este botón no está disponible.");
                     if (!CheckMedia(cue)) return new(false, "No se encuentra el archivo en la computadora.");
                     PrepareCue(cue); ProjectPrepared();
-                    return new(_output is not null && _session.Live?.Id == cue.Id, "Contenido enviado.");
+                    return new(IsCueOnAir(cue), StatusText.Text);
                 }
             }
             if (action is not ("project" or "volume" or "volume-step" or "background" or "blackout") && _output is null)

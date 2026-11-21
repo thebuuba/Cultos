@@ -66,7 +66,10 @@ internal sealed class LiveMoveTransition : IDisposable
                     Overlay.Source = frame; Overlay.Visibility = Visibility.Visible;
                 }));
             }, _cancel.Token);
-            if (!_disposed) { if (!Started) { Started = true; _clock.Restart(); } Complete = true; Overlay.Visibility = Visibility.Collapsed; _capture.Stop(); }
+            // Complete may arrive while the final frame is still queued at Render
+            // priority. Let it reach the compositor before allowing the handoff.
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (!_disposed) { if (!Started) { Started = true; _clock.Restart(); } Complete = true; _capture.Stop(); }
         }
         catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
         catch (Exception error)
@@ -86,7 +89,7 @@ internal sealed class LiveMoveTransition : IDisposable
         {
             // A suppressed surface must be independent of its hidden media key.
             var key = animatedScene ? "animated-scene-" + Guid.NewGuid().ToString("N") : surface.DisplayedBlackout || surface.DisplayedHidden ? "backdrop-" + Guid.NewGuid().ToString("N") : cue?.Id.ToString("N") ?? Guid.NewGuid().ToString("N");
-            var frame = Add(key, surface, width, height, animatedScene || cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
+            var frame = Add(key, surface, width, height, animatedScene || cue?.Clock is not null || cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
             return [new(key, frame.Map.MapName, frame.Width, frame.Height, 0, 0, width, height)];
         }
         var scene = cue?.Scene;
@@ -110,7 +113,7 @@ internal sealed class LiveMoveTransition : IDisposable
         foreach (var item in layers.Where(l => l.Layer.Visible))
         {
             var frame = Add(item.SourceId, item.Surface, Math.Min(1280, width), Math.Min(720, height),
-                item.Cue.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
+                item.Cue.Clock is not null || item.Cue.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
             var identity = instances.Add(item.SourceId) ? item.SourceId : item.SourceId + ":" + item.Layer.Id;
             result.Add(new(identity, frame.Map.MapName, frame.Width, frame.Height,
                 offsetX + item.Layer.X * scale, offsetY + item.Layer.Y * scale, item.Layer.Width * scale, item.Layer.Height * scale, item.Layer.Rotation, item.Layer.Opacity));

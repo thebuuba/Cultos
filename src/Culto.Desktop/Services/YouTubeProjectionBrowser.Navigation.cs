@@ -11,8 +11,10 @@ public static partial class YouTubeProjectionBrowser
     private static WindowCaptureOptions? _lastWindow;
     private static (WindowCaptureOptions Target, int[]? Document)? _previousDocument;
 
-    public static WindowCaptureTarget? SelectExistingWindow(IReadOnlyList<WindowCaptureTarget> windows, WindowCaptureOptions? preferred = null)
+    public static WindowCaptureTarget? SelectExistingWindow(IReadOnlyList<WindowCaptureTarget> windows, WindowCaptureOptions? preferred = null,
+        IReadOnlyCollection<long>? protectedWindows = null)
     {
+        if (protectedWindows is { Count: > 0 }) windows = windows.Where(window => !protectedWindows.Contains(window.Options.WindowHandle)).ToArray();
         if (preferred is not null)
         {
             var exact = windows.FirstOrDefault(window => window.Options.WindowHandle == preferred.WindowHandle
@@ -26,7 +28,7 @@ public static partial class YouTubeProjectionBrowser
     }
 
     public static async Task<WindowCaptureOptions> NavigateAsync(string workspaceDirectory, string url, CancellationToken token = default,
-        WindowCaptureOptions? preferred = null)
+        WindowCaptureOptions? preferred = null, IReadOnlyCollection<long>? protectedWindows = null)
     {
         if (!YouTubeLink.TryParse(url, out var parsed)) throw new ArgumentException("El enlace no corresponde a un video de YouTube.");
         var link = parsed!;
@@ -35,15 +37,15 @@ public static partial class YouTubeProjectionBrowser
         nint activated = 0;
         try
         {
-            var target = SelectExistingWindow(WindowCaptureCatalog.List(), preferred ?? _lastWindow);
+            var target = SelectExistingWindow(WindowCaptureCatalog.List(), preferred ?? _lastWindow, protectedWindows);
             if (target is null)
             {
-                Open(workspaceDirectory);
+                Open(workspaceDirectory, forceNewWindow: protectedWindows is { Count: > 0 });
                 var opened = DateTime.UtcNow.AddSeconds(15);
                 while (target is null && DateTime.UtcNow < opened)
                 {
                     await Task.Delay(200, token);
-                    target = SelectExistingWindow(WindowCaptureCatalog.List());
+                    target = SelectExistingWindow(WindowCaptureCatalog.List(), protectedWindows: protectedWindows);
                 }
                 if (target is null) throw new InvalidOperationException("Abre YouTube en tu ventana habitual de Chrome y vuelve a intentarlo.");
             }

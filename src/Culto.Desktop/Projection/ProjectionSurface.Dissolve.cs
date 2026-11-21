@@ -38,6 +38,7 @@ public sealed partial class ProjectionSurface
 
     public void TransitionTo(Cue cue)
     {
+        SuppressClockOverlay(false);
         if (_mixer is not null) { _mixer.TransitionTo(cue); return; }
         var kind = cue.Kind == CueKind.Bible && _bibleStyle.Transition != "System" ? _bibleStyle.Transition : _transitions.Kind;
         Present(CreatePresentation(cue, false, false, (kind != "Cut" || cue.Kind == CueKind.Bible && _bibleStyle.UsesTextTransition)) with { AnimateAudio = true });
@@ -45,6 +46,7 @@ public sealed partial class ProjectionSurface
 
     public void TransitionToBackdrop(Cue? live, bool blackout, bool hideText)
     {
+        SuppressClockOverlay(blackout);
         if (_mixer is not null) _mixer.TransitionToBackdrop(live, blackout, hideText);
         else Present(CreatePresentation(live, blackout, hideText, _transitions.Kind != "Cut", pauseAfter: true) with { AnimateAudio = true });
     }

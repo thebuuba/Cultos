@@ -73,7 +73,9 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         {
             _mixer = new ProjectionMixer();
             _mixer.PlaybackError += message => PlaybackError?.Invoke(message);
-            Content = _mixer;
+            _clockOverlayLayer = new Grid();
+            _clockOverlayLayer.Children.Add(_mixer);
+            Content = _clockOverlayLayer;
         }
     }
 
@@ -99,6 +101,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     public Cue? AudioCue => _mixer?.AudioCue ?? _sceneCanvas?.PrimarySurface?.AudioCue ?? (_mixer is null && HasLoadedMedia && !HasEnded && _shownCue?.Kind is CueKind.Video or CueKind.Audio ? _shownCue : null);
     public void TransitionVisual(Cue? cue, bool blackout = false, bool hideText = false)
     {
+        SuppressClockOverlay(blackout);
         if (_mixer is not null) _mixer.TransitionVisual(cue, blackout, hideText);
         else TransitionToBackdrop(cue, blackout, hideText);
     }
@@ -130,6 +133,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
 
     public void ShowCue(Cue? cue, bool blackout = false, bool hideText = false)
     {
+        SuppressClockOverlay(blackout);
         if (_mixer is not null) _mixer.ShowCue(cue, blackout, hideText);
         else Present(CreatePresentation(cue, blackout, hideText, false));
     }
@@ -148,6 +152,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _suppressed = blackout || hideText;
         _root.Background = blackout || (!hideText && cue?.Kind == CueKind.Video) ? Brushes.Black : _transparentBackground ? Brushes.Transparent : BackgroundBrush;
         _image.Visibility = _text.Visibility = _compositedVideo.Visibility = Visibility.Collapsed;
+        if (_clockContentView is not null) _clockContentView.Visibility = Visibility.Collapsed;
         ResetVisualStyle();
         ApplyMediaView();
         if (_suppressed) SetPaused(true);
@@ -187,7 +192,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
                     ShowScene(cue, paused);
                     break;
                 case CueKind.Text:
-                    ShowText(string.IsNullOrWhiteSpace(cue.Body) ? cue.Title : cue.Body, cue.Reference, cue.Version);
+                    if (cue.Clock is { } clock) ShowClock(clock);
+                    else ShowText(string.IsNullOrWhiteSpace(cue.Body) ? cue.Title : cue.Body, cue.Reference, cue.Version);
                     break;
                 case CueKind.PowerPoint:
                     // The native slideshow supplies the pixels. Keep its waiting
@@ -515,6 +521,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         CancelAudioFade(silence: true);
         CancelDissolve();
         _disposed = true;
+        DisposeClocks();
         if (_previewInitialization is { } initialization && _vlc is null)
             _ = initialization.ContinueWith(task =>
             {

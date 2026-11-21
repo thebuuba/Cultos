@@ -92,8 +92,10 @@ public partial class MainWindow
         var query = MediaSearch.Text.Trim();
         var selectedId = (MediaList.SelectedItem as Cue)?.Id;
         var filtered = _folderItems.Where(cue => query.Length == 0
-            || cue.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || Path.GetFileName(cue.FilePath)?.Contains(query, StringComparison.CurrentCultureIgnoreCase) == true);
+            || System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(cue.Title, query,
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0
+            || cue.FilePath is { } path && System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(Path.GetFileName(path), query,
+                System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0);
         var sorted = _workspace.MediaSortDescending
             ? filtered.OrderByDescending(cue => cue.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(cue => cue.FilePath)
             : filtered.OrderBy(cue => cue.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(cue => cue.FilePath);

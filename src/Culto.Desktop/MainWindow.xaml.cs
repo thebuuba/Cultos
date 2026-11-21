@@ -129,6 +129,8 @@ public partial class MainWindow : Window
 
     private void PrepareCue(Cue cue, IReadOnlyList<Cue>? reading = null)
     {
+        SelectClockForPanel(cue);
+        if (_session.Prepared?.Id != cue.Id) _youTubeLinkProjection?.Cancel();
         _preparedScene = null;
         _independentScenePreview = false;
         _preparedReading = reading;
@@ -260,6 +262,7 @@ public partial class MainWindow : Window
         catch (Exception) { /* Closing must still release the native media players. */ }
         _outputPlayerWindow?.Close();
         _previewViewer?.Close();
+        _clockPanelWindow?.Close();
         CloseOutput();
         _preview?.Dispose();
         PreviewLiveMonitor.Dispose();

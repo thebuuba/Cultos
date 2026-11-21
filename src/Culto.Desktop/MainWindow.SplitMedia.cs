@@ -65,7 +65,7 @@ public partial class MainWindow
         { SetStatus("Conservar audio está disponible para Biblia, texto e imagen. YouTube se controla en Chrome."); return false; }
         if (!CheckMedia(cue)) return false;
         ProjectPreparedCore(activate: !_handlingStreamDeck, preserve: true);
-        return _session.Live?.Id == cue.Id;
+        return IsCueOnAir(cue);
     }
 
     private bool ShowLogoPreservingAudio()

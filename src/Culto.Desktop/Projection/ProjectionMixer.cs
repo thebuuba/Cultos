@@ -360,7 +360,13 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             if (_sceneAnimationsPending && (_liveMove is null || _liveMove.Started || _liveMove.Failed || _liveMove.Complete))
                 StartLayerAnimations(blend.Options.Kind != "Cut");
             var sample = Sample(blend);
-            if (_liveMove is { } liveMove) _outgoing.Opacity = liveMove.Complete ? 0 : 1;
+            if (_liveMove is { } liveMove)
+            {
+                _outgoing.Opacity = liveMove.Complete ? 0 : 1;
+                // Reveal the live destination in the same tick that hides the
+                // outgoing surface; audio fades can continue after the movement.
+                if (liveMove.Complete) liveMove.Overlay.Visibility = Visibility.Collapsed;
+            }
             else
             {
                 _outgoing.Opacity = 1 - sample.VisualProgress;

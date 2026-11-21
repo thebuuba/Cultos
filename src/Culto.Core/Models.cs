@@ -23,6 +23,7 @@ public sealed class Cue
     public WindowCaptureOptions? Capture { get; set; }
     public BrowserSourceOptions? Browser { get; set; }
     public SceneComposition? Scene { get; set; }
+    public ProjectionClockOptions? Clock { get; set; }
 
     public Cue Copy(bool newId = false)
     {
@@ -31,6 +32,7 @@ public sealed class Cue
         copy.Capture = Capture is { } capture ? capture with { } : null;
         copy.Browser = Browser is { } browser ? browser with { } : null;
         copy.Scene = Scene?.Copy();
+        copy.Clock = newId ? Clock?.Copy() : Clock;
         return copy;
     }
 }

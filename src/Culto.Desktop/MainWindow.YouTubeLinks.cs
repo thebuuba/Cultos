@@ -12,6 +12,7 @@ namespace Culto.Desktop;
 public partial class MainWindow
 {
     private CancellationTokenSource? _youTubeLinkProjection;
+    private Cue? _preparedYouTubeLink;
 
     private async void PasteYouTubeLinkClick(object sender, RoutedEventArgs e)
     {
@@ -61,9 +62,10 @@ public partial class MainWindow
         return added.Count;
     }
 
-    private async Task ProjectYouTubeLinkAsync(Cue cue, bool activate, bool preserve)
+    private async Task ProjectYouTubeLinkAsync(Cue cue, bool activate, bool preserve, bool prepareOnly = false)
     {
-        _youTubeLinkProjection?.Cancel(); _youTubeLinkProjection?.Dispose();
+        _preparedYouTubeLink = null;
+        _youTubeLinkProjection?.Cancel();
         var request = _youTubeLinkProjection = new CancellationTokenSource();
         var timing = System.Diagnostics.Stopwatch.StartNew();
         var timingId = Guid.NewGuid().ToString("N")[..8];
@@ -91,11 +93,29 @@ public partial class MainWindow
             Record("requested");
             SetStatus("Cargando YouTube: " + cue.Title + "…");
             var preferred = (YouTubeList.SelectedItem as YouTubeSource)?.Cue.Capture ?? _session.Live?.Capture;
-            var target = await YouTubeProjectionBrowser.NavigateAsync(_store.DirectoryPath, cue.YouTubeUrl!, request.Token, preferred);
+            // Never navigate a window currently supplying Program, including retained
+            // audio and captures inside a scene, when only preparing the next video.
+            var protectedWindows = prepareOnly
+                ? new[] { _session.Live, _output?.DisplayedCue, _output?.RetainedMediaCue }
+                    .OfType<Cue>().SelectMany(item => new[] { item }.Concat(item.Scene?.Layers.Select(layer => layer.Source) ?? []))
+                    .Where(item => item.Capture is not null).Select(item => item.Capture!.WindowHandle).Distinct().ToArray()
+                : null;
+            var target = await YouTubeProjectionBrowser.NavigateAsync(_store.DirectoryPath, cue.YouTubeUrl!, request.Token, preferred, protectedWindows);
             Record("navigated");
             if (_closing || request.IsCancellationRequested || !ReferenceEquals(request, _youTubeLinkProjection)) return;
             var resolved = cue.Copy();
             resolved.Capture = _workspace.YouTubeLayout?.ApplyTo(target) ?? target;
+            if (prepareOnly)
+            {
+                if (_session.Prepared?.Id != cue.Id) return;
+                await YouTubeProjectionBrowser.EnsurePlaybackAsync(target, request.Token);
+                if (_closing || request.IsCancellationRequested || _session.Prepared?.Id != cue.Id) return;
+                _preparedYouTubeLink = resolved;
+                PrepareCue(resolved);
+                if (_session.Prepared?.Id == cue.Id)
+                    SetStatus("YouTube preparado. Pulsa F5, Proyectar o la escena Video / YouTube para enviarlo a Programa.");
+                return;
+            }
             _session.Prepare(resolved);
             ProjectPreparedCore(activate, preserve, resolveYouTube: false);
             Record("projected");

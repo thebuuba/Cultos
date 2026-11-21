@@ -23,10 +23,25 @@ public partial class MainWindow
         if (resolveYouTube)
         {
             _youTubeLinkProjection?.Cancel();
-            if (cue.YouTubeUrl is not null) { _ = ProjectYouTubeLinkAsync(cue, activate, preserve); return; }
+            if (cue.YouTubeUrl is not null && (cue.Capture is null || _preparedYouTubeLink is not { } prepared
+                || prepared.Id != cue.Id || prepared.YouTubeUrl != cue.YouTubeUrl || prepared.Capture != cue.Capture))
+            { _ = ProjectYouTubeLinkAsync(cue, activate, preserve); return; }
         }
         if (!CheckMedia(cue)) return;
+        if (cue.Clock?.Overlay == true && ClockOverlayBlockedByPowerPoint)
+        {
+            SetStatus("PowerPoint nativo no admite el reloj superpuesto. Elige Pantalla completa para proyectar el reloj.", true);
+            return;
+        }
         if (!EnsureOutput()) return;
+        if (cue.Clock is { Overlay: true })
+        {
+            ProjectClockOverlay(cue);
+            if (activate) Activate();
+            return;
+        }
+        _clockOverlayOrderCursor = null;
+        if (cue.Clock is not null) { _output!.SetClockOverlay(null); _activeClockOverlayCue = null; }
         if (!PreparePowerPointOutput(cue)) return;
         _preserveAudioForBackdrop = false;
         _preserveAudioForNextCue = preserve;
@@ -45,6 +60,15 @@ public partial class MainWindow
     }
     private bool CheckMedia(Cue cue)
     {
+        if (cue.Clock is { } clock)
+        {
+            try
+            {
+                if (cue.Kind != CueKind.Text) throw new ArgumentException("El reloj debe ser una fuente de texto.");
+                clock.Validate(); return true;
+            }
+            catch (ArgumentException error) { SetStatus("Reloj: " + error.Message, true); return false; }
+        }
         if (cue.YouTubeUrl is { } address)
         {
             if (cue.Kind != CueKind.WindowCapture || !YouTubeLink.TryParse(address, out _))
@@ -190,6 +214,7 @@ public partial class MainWindow
     }
     private void CloseOutput()
     {
+        _clockOverlayOrderCursor = null; _activeClockOverlayCue = null;
         _youTubeLinkProjection?.Cancel();
         _videoListPlayback.Cancel();
         StopLogo();
@@ -228,10 +253,12 @@ public partial class MainWindow
     }
     private void MoveLive(int delta)
     {
-        if (_output is null || _session.Live is null) { SetStatus("Proyecta primero un elemento del culto."); return; }
+        var clockCursor = _clockOverlayOrderCursor is { } savedCursor && savedCursor.BaseCueId == _session.Live?.Id
+            ? _clockOverlayOrderCursor : null;
+        if (_output is null || _session.Live is null && clockCursor is null) { SetStatus("Proyecta primero un elemento del culto."); return; }
         _workspace.Plan.Items = _plan.ToList();
-        var index = _plan.ToList().FindIndex(c => c.Id == _session.Live.Id);
-        if (_session.Live.ProgramTitle is not null)
+        var index = _plan.ToList().FindIndex(c => c.Id == (clockCursor?.CueId ?? _session.Live?.Id));
+        if (clockCursor is null && _session.Live?.ProgramTitle is not null)
         {
             if (!CheckMedia(_session.Live)) return;
             if (!_session.MoveProgramTitle(delta)) { SetStatus("El título del programa tiene dos pantallas: Tema y Propósito."); return; }
@@ -241,7 +268,7 @@ public partial class MainWindow
         {
             var nextIndex = index + delta;
             if (nextIndex < 0 || nextIndex >= _plan.Count) { SetStatus("Has llegado al límite del orden de culto."); return; }
-            if (_plan[nextIndex].YouTubeUrl is not null)
+            if (_plan[nextIndex].YouTubeUrl is not null || _plan[nextIndex].Clock is not null || clockCursor is not null)
             {
                 _preparedReading = null; _liveReading = null;
                 PrepareCue(_plan[nextIndex]); ProjectPreparedWithoutActivation(); return;
@@ -253,7 +280,7 @@ public partial class MainWindow
             _preparedReading = null;
             _liveReading = null;
         }
-        else if (_liveReading is not null)
+        else if (_liveReading is not null && _session.Live is not null)
         {
             var currentReadingIndex = _liveReading.ToList().FindIndex(c => c.Id == _session.Live.Id);
             if (currentReadingIndex < 0) { SetStatus("El contenido en vivo no pertenece a esta lectura. Prepara un pasaje y pulsa Proyectar."); return; }

@@ -37,6 +37,18 @@ public partial class MainWindow
         e.Handled = true;
         PlanList.SelectedItem = cue;
         if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
+        if (cue.YouTubeUrl is not null && Keyboard.Modifiers == ModifierKeys.Shift)
+        {
+            _ = ProjectYouTubeLinkAsync(cue, activate: false, preserve: false, prepareOnly: true);
+            return;
+        }
+        if (cue.YouTubeUrl is not null)
+        {
+            // An ordinary order double-click explicitly requests this URL again,
+            // even if the browser has since been used for a different video.
+            _preparedYouTubeLink = null;
+            PrepareCue(cue);
+        }
         PlayFileFromInput();
     }
 

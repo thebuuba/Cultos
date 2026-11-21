@@ -17,8 +17,8 @@ var start = new ProcessStartInfo(Path.Combine(root, ".tools/dotnet/dotnet.exe"))
 {
     UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true
 };
-foreach (var arg in new[] { Path.Combine(root, "src/Culto.MoveHost/bin/Debug/net10.0-windows/Culto.MoveHost.dll"),
-    "--pipe", pipeName, "--runtime", Path.Combine(root, "artifacts/ObsMoveRuntime"),
+foreach (var arg in new[] { Environment.GetEnvironmentVariable("CULTO_MOVEHOST_PATH") ?? Path.Combine(root, "src/Culto.MoveHost/bin/Debug/net10.0-windows/Culto.MoveHost.dll"),
+    "--pipe", pipeName, "--runtime", Environment.GetEnvironmentVariable("CULTO_MOVE_RUNTIME") ?? Path.Combine(root, "artifacts/ObsMoveRuntime"),
     "--width", "320", "--height", "180", "--live-move" }) start.ArgumentList.Add(arg);
 using var worker = Process.Start(start)!;
 var stdout = worker.StandardOutput.ReadToEndAsync(); var stderr = worker.StandardError.ReadToEndAsync();

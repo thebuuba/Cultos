@@ -1,0 +1,67 @@
+<UserControl x:Class="Culto.Desktop.ClockPanel"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:projection="clr-namespace:Culto.Desktop.Projection"
+ Background="#242424" Foreground="#F7F8FA" FontFamily="Segoe UI" FontSize="13">
+ <UserControl.Resources>
+  <Style x:Key="ClockLabel" TargetType="TextBlock"><Setter Property="Margin" Value="0,12,0,6"/><Setter Property="Foreground" Value="#B5B7BF"/></Style>
+ </UserControl.Resources>
+ <Grid Margin="20">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel><TextBlock Text="Reloj y temporizador" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="Prepara el tiempo y elige cuándo mostrarlo." Foreground="#B5B7BF" Margin="0,5,0,0"/></StackPanel>
+   <Button x:Name="ClockNew" Grid.Column="1" Content="Nuevo" Click="NewClick" Padding="12,6" VerticalAlignment="Top" MinHeight="34" ToolTip="Crear otro reloj sin cambiar el que está en pantalla"/>
+  </Grid>
+  <Border Grid.Row="1" Background="#101722" CornerRadius="12" Height="150" Margin="0,16,0,4" ClipToBounds="True">
+   <projection:ProjectionClockView x:Name="ClockPanelPreview"/>
+  </Border>
+  <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,3,10">
+    <TextBlock Text="Contenido" Style="{StaticResource ClockLabel}"/>
+    <ComboBox x:Name="ClockMode" SelectedIndex="0" SelectionChanged="ModeChanged" MinHeight="36" AutomationProperties.Name="Contenido del reloj">
+     <ComboBoxItem Content="Hora actual"/><ComboBoxItem Content="Temporizador"/>
+    </ComboBox>
+    <StackPanel x:Name="ClockFormatFields" Orientation="Horizontal" Margin="0,12,0,0">
+     <CheckBox x:Name="Clock24Hour" Content="Formato de 24 horas" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged" Margin="0,0,18,0"/>
+     <CheckBox x:Name="ClockShowSeconds" Content="Mostrar segundos" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged"/>
+    </StackPanel>
+    <StackPanel x:Name="ClockDurationFields" Visibility="Collapsed">
+     <TextBlock Text="Duración" Style="{StaticResource ClockLabel}"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel><TextBox x:Name="ClockMinutes" Text="5" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Minutos del temporizador"/><TextBlock Text="Minutos" Foreground="#B5B7BF" FontSize="11" Margin="0,3,0,0"/></StackPanel>
+      <StackPanel Grid.Column="2"><TextBox x:Name="ClockSeconds" Text="0" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Segundos del temporizador"/><TextBlock Text="Segundos" Foreground="#B5B7BF" FontSize="11" Margin="0,3,0,0"/></StackPanel>
+     </Grid>
+     <UniformGrid Columns="3" Margin="0,12,0,0">
+      <Button x:Name="ClockStart" Content="Iniciar" Click="StartClick" MinHeight="36" Margin="0,0,6,0" Background="#BEF264" Foreground="#191919"/>
+      <Button x:Name="ClockPause" Content="Pausar" Click="PauseClick" MinHeight="36" Margin="0,0,6,0"/>
+      <Button x:Name="ClockReset" Content="Reiniciar" Click="ResetClick" MinHeight="36"/>
+     </UniformGrid>
+     <TextBlock x:Name="ClockStateText" Text="Detenido" Foreground="#B5B7BF" Margin="0,7,0,0" FontSize="12"/>
+    </StackPanel>
+    <TextBlock Text="Proyección" Style="{StaticResource ClockLabel}"/>
+    <ComboBox x:Name="ClockProjectionMode" SelectedIndex="0" SelectionChanged="ProjectionChanged" MinHeight="36" AutomationProperties.Name="Modo de proyección del reloj">
+     <ComboBoxItem Content="Pantalla completa"/><ComboBoxItem Content="Sobre la escena actual"/>
+    </ComboBox>
+    <StackPanel x:Name="ClockPositionFields" Visibility="Collapsed">
+     <TextBlock Text="Posición sobre la escena" Style="{StaticResource ClockLabel}"/>
+     <ComboBox x:Name="ClockPositionPicker" SelectedIndex="1" SelectionChanged="PositionChanged" MinHeight="36" AutomationProperties.Name="Posición de la superposición">
+      <ComboBoxItem Content="Arriba a la izquierda"/><ComboBoxItem Content="Arriba a la derecha"/><ComboBoxItem Content="Abajo a la izquierda"/><ComboBoxItem Content="Abajo a la derecha"/>
+     </ComboBox>
+     <TextBlock Text="Sobre videos, imágenes, textos, Biblia y YouTube. Para PowerPoint, usa pantalla completa." Foreground="#B5B7BF" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+    </StackPanel>
+    <TextBlock x:Name="ClockInputError" Foreground="#FFB4BA" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,10,0,0"/>
+   </StackPanel>
+  </ScrollViewer>
+  <StackPanel Grid.Row="3">
+   <UniformGrid Columns="3" Margin="0,10,0,0">
+    <Button x:Name="ClockPrepare" Content="Preparar" Click="PrepareClick" MinHeight="38" Margin="0,0,6,0"/>
+    <Button x:Name="ClockProject" Content="Proyectar" Click="ProjectClick" MinHeight="38" Margin="0,0,6,0" Background="#BEF264" Foreground="#191919"/>
+    <Button x:Name="ClockAddToOrder" Content="Añadir al orden" Click="AddClick" MinHeight="38"/>
+   </UniformGrid>
+   <Button x:Name="ClockHideOverlay" Content="Ocultar reloj superpuesto" Click="HideOverlayClick" MinHeight="34" Margin="0,9,0,0" ToolTip="Retira solo el reloj; la escena y su audio continúan"/>
+   <TextBlock Text="El temporizador termina en 00:00, sin sonido." Foreground="#B5B7BF" FontSize="11" TextAlignment="Center" Margin="0,9,0,0"/>
+  </StackPanel>
+ </Grid>
+</UserControl>

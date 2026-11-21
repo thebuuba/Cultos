@@ -4,9 +4,9 @@ namespace Culto.Desktop.Services;
 
 public static partial class YouTubeProjectionBrowser
 {
-    public static void Open(string workspaceDirectory, Culto.Core.WindowCaptureOptions? preferred = null)
+    public static void Open(string workspaceDirectory, Culto.Core.WindowCaptureOptions? preferred = null, bool forceNewWindow = false)
     {
-        var existing = SelectExistingWindow(WindowCaptureCatalog.List(), preferred ?? _lastWindow);
+        var existing = forceNewWindow ? null : SelectExistingWindow(WindowCaptureCatalog.List(), preferred ?? _lastWindow);
         if (existing is not null)
         {
             if (existing.IsMinimized) ShowWindow((nint)existing.Options.WindowHandle, 9);
@@ -21,6 +21,7 @@ public static partial class YouTubeProjectionBrowser
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
         }.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException("No se encontró Google Chrome instalado.");
         var start = new ProcessStartInfo(chrome) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Normal };
+        if (forceNewWindow) start.ArgumentList.Add("--new-window");
         start.ArgumentList.Add("https://www.youtube.com/");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo abrir YouTube.");
     }

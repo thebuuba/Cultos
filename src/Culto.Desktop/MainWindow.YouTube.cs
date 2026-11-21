@@ -132,6 +132,7 @@ public partial class MainWindow
     private void SceneYouTubeClick(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
+        if (_session.Prepared is { YouTubeUrl: not null }) { ProjectPrepared(); return; }
         RefreshYouTube();
         if (SceneYouTubeSource() is { } source) ProjectSceneYouTube(source);
         else { SelectContentSource(3); SetStatus("Abre YouTube en una ventana de Chrome."); }

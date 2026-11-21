@@ -74,7 +74,7 @@ public partial class MainWindow
             PrepareCue(CopyCue(fixedCue));
             if (preserve) return new(ProjectPreparedPreservingOther(), StatusText.Text);
             ProjectPrepared();
-            return new(_output is not null && _session.Live?.Id == fixedCue.Id, "Escena enviada a pantalla.");
+            return new(IsCueOnAir(fixedCue), StatusText.Text);
         }
         switch (configured.Action)
         {
@@ -84,6 +84,11 @@ public partial class MainWindow
             case "logo":
                 return new(preserve ? ShowLogoPreservingAudio() : ShowLogo(), "Logo en pantalla.");
             case "youtube":
+                if (_session.Prepared is { YouTubeUrl: not null } link)
+                {
+                    ProjectPrepared();
+                    return new(_session.Live?.Id == link.Id, StatusText.Text);
+                }
                 var source = SceneYouTubeSource();
                 if (source is not { IsAvailable: true } || !CheckMedia(source.Cue))
                     return new(false, "Abre YouTube en Chrome en la PC.");
