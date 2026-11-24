@@ -1,5 +1,13 @@
 # Culto Studio
 
+En **0.44.28-lima**, las escenas recuperan sus imágenes a color, tamaño y etiquetas anteriores. Las pestañas superiores vuelven a mostrar siempre el nombre junto al icono; si falta ancho, se conserva el desplazamiento horizontal. Se mantiene la corrección de los controles del reproductor al usar HDMI.
+
+En **0.44.27-lima**, los controles de video conservan su lugar dentro del reproductor al activar HDMI: el monitor refleja el mismo video mediante WPF, evitando que una miniatura nativa tape pausa, avance o volumen. El selector de pantalla queda visible fuera del área desplazable; las pestañas superiores adaptan sus etiquetas al ancho y conservan iconos, nombres accesibles y descripciones. Las escenas son más pequeñas y usan iconos de trazo, respetando imágenes y colores personalizados. El estado distingue reproducción local, HDMI apagado y Logo en pantalla.
+
+En **0.44.26-lima**, las secciones de contenido vuelven a la barra horizontal superior, con un icono pequeño junto a cada nombre. Se conservan los colores de selección, el menú y los paneles móviles.
+
+En **0.44.25-lima**, las secciones agrupadas de contenido aparecen en una barra vertical a la izquierda, con iconos y nombres. La sección activa conserva su color y el menú de panel queda al pie de la barra. En ventanas bajas, la barra se desplaza verticalmente para alcanzar todas las secciones. Se conservan los paneles móviles y la distribución guardada.
+
 En **0.44.24-lima**, el botón **Reloj** de la barra superior abre **Reloj y temporizador**. Muestra la hora de la computadora (12/24 horas, con o sin segundos) o una cuenta regresiva de hasta 24 horas, con **Iniciar**, **Pausar** y **Reiniciar**. **Preparar** conserva Programa; **Proyectar** o **F5** lo envían; **Añadir al orden** crea un reloj independiente y detenido. Se puede usar a pantalla completa o superponer en cualquiera de las cuatro esquinas, conservando la escena y el audio. **Ocultar reloj superpuesto** retira solo el reloj. Negro oculta también la superposición, y esta vuelve al regresar. PowerPoint nativo requiere usar el reloj a pantalla completa. Al terminar, el contador queda en cero y no emite sonido. Al seleccionar un reloj del orden, abre Reloj para controlar ese contador; **Nuevo** crea otro sin alterar el anterior.
 
 En **0.44.23-lima**, Culto Studio tiene un símbolo propio: dos cintas angulares forman una C abierta que sugiere una apertura de proyección. Conserva el verde lima de Culto Deck para compartir la identidad visual, mientras el rombo queda reservado para Deck. El icono se incluye en el ejecutable y las ventanas, con tamaños de 16 a 256 píxeles y transparencia.

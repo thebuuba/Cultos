@@ -84,6 +84,7 @@ public partial class MainWindow
         if (capture) UpdateCapturePlayButton();
         if (FindName("MediaPlaybackPanel") is FrameworkElement mediaPanel)
             mediaPanel.Visibility = HasVisibleMediaOutput ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOutputPanelLayout();
     }
 
     private void UpdateCapturePlayButton()
@@ -98,7 +99,10 @@ public partial class MainWindow
     private string NextLiveHint()
     {
         var live = _session.Live;
-        if (_output is null || live is null) return "Sin contenido en salida";
+        if (_output is null) return "Sin contenido en salida";
+        if (_session.IsBlackout) return "Fondo negro activo";
+        if (_session.IsTextHidden) return "Logo en pantalla";
+        if (live is null) return "Sin contenido en salida";
         if (live.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true)
             return $"Diapositiva {_powerPointSlideIndex} de {_powerPoint.SlideCount}";
         var orderIndex = _plan.ToList().FindIndex(cue => cue.Id == live.Id);

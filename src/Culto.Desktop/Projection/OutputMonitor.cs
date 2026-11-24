@@ -6,8 +6,8 @@ using System.Windows.Media;
 
 namespace Culto.Desktop.Projection;
 
-// The compositor mirrors the actual output HWND, including video and dissolves.
-// There is no second decoder or audio player to drift from the congregation output.
+// WPF output mirrors the same live visual so console controls can stay on top.
+// Native sources still use DWM; neither path creates a second decoder or player.
 public sealed class OutputMonitor : FrameworkElement, IDisposable
 {
     private Window? _source;
@@ -21,7 +21,9 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     private IntPtr _thumbnail, _destination, _registeredSource;
     private long _retryAfter;
     private ThumbnailProperties _last;
-    public bool IsConnected => _thumbnail != IntPtr.Zero || _embeddedParent != IntPtr.Zero;
+    private bool HasVisualSource => _nativeSource == IntPtr.Zero && _mirrorSource is null
+        && _source is { IsVisible: true, Content: ProjectionSurface } && ReferenceEquals(_localImage?.Visual, _source.Content);
+    public bool IsConnected => HasVisualSource || _thumbnail != IntPtr.Zero || _embeddedParent != IntPtr.Zero;
     public IntPtr NativeSource => _nativeSource;
 
     public OutputMonitor()
@@ -36,7 +38,9 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     public void SetSource(Window? source)
     {
         if (ReferenceEquals(_source, source)) return;
-        Release(); _source = source; Refresh(); InvalidateVisual();
+        Release(); _source = source;
+        if (source?.Content is ProjectionSurface surface) SetLocalSource(surface);
+        Refresh(); InvalidateVisual();
     }
 
     public void SetNativeSource(IntPtr source, bool embedded = false)
@@ -62,6 +66,10 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
 
     public void Refresh()
     {
+        // DWM thumbnails are composed above WPF and would hide the transport.
+        // ProjectionSurface already composites video, captures and transitions
+        // into a WPF visual, including while parented by the HDMI window.
+        if (HasVisualSource) { Release(); return; }
         // Docked content retains its logical owner when floated. Use the visual HWND.
         var destinationSource = PresentationSource.FromVisual(this) as HwndSource;
         if (!IsLoaded || !IsVisible || destinationSource is null
@@ -178,7 +186,7 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
             if (_thumbnail == IntPtr.Zero) DrawStatus(drawing, "PowerPoint · ver En pantalla");
             return;
         }
-        if (_source is not null || _nativeSource != IntPtr.Zero) return;
+        if ((_source is not null && !HasVisualSource) || _nativeSource != IntPtr.Zero) return;
         if (_localImage is not null)
         {
             drawing.DrawRectangle(_localImage, null, new Rect(RenderSize));

@@ -159,7 +159,7 @@ public partial class MainWindow : Window
         ProgramTitleNext.IsEnabled = programTitle && live!.ProgramTitlePage == 0;
         ProgramTitlePageText.Text = live?.ProgramTitlePage == 1 ? "2/2 · Propósito" : "1/2 · Tema";
         UpdateOutputSwitchLabel();
-        if (_outputWindow is null) OutputStatusText.Text = _output is null ? "Salida desactivada" : "Reproducción local · HDMI desactivado";
+        if (_outputWindow is null) OutputStatusText.Text = _output is null ? "HDMI apagado" : "Solo en esta PC · HDMI apagado";
         LiveTitleText.Text = _output is not null && _session.IsTextHidden && !_session.IsBlackout ? "Logo" : live?.Title ?? "Sin contenido";
         LiveReferenceText.Text = _session.IsTextHidden ? Path.GetFileNameWithoutExtension(CurrentBackgroundPath) ?? ""
             : live is null ? "" : string.Join(" · ", new[] { live.Reference, live.Version }.Where(s => !string.IsNullOrWhiteSpace(s)));

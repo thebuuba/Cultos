@@ -1169,3 +1169,17 @@ La prueba de regresión con un motor retrasado falló antes de la corrección y 
 Se actualizó artifacts/CultoStudio a 0.43.3 con el programa cerrado y se verificaron los nueve archivos copiados mediante SHA-256. Respaldo en .tools/first-video-installed-backup-cb2d98b8b0994f0a9413c80131847579. La revisión se distribuye en esta copia local.
 
 Verificación final de 0.44.4: se repitió --capture-local usando el MoveHost de la distribución publicada. Aprobó las 37 comprobaciones, con captura de 1920 × 1080 y 30,0 actualizaciones por segundo. Registro: .tools/capture-1080-release-local.txt.
+
+### Controles HDMI y distribución compacta (0.44.27-lima local)
+
+El monitor de Programa usa el mismo visual WPF de ProjectionSurface cuando está alojado en la ventana HDMI. Así los controles conservan su posición original sobre el video y la miniatura DWM no los tapa. Se mantienen el despliegue de volumen, el comportamiento de ratón/teclado y las rutas nativas de PowerPoint. El selector HDMI queda fuera del desplazamiento de los detalles. Las pestañas miden sus nombres antes de compactarlos; las escenas conservan imágenes/colores personalizados y usan trazos compactos como alternativa predeterminada.
+
+Pasaron `--compact-output`, `--output-controls`, `--tab-text`, `--player`, `--logo-startup`, `--scene-config` y `--workspace-layouts`. La prueba de salida externa conserva el reproductor y la posición, verifica controles dentro del video, pausa/reanudación y volumen, y confirma que cerrar la salida mantiene la reproducción local. Captura: `.tools/hdmi-player-controls.png`. Compilación sin advertencias y 448 pruebas Core + 78 Remote aprobadas.
+
+Se ejecutaron también `--split-controls` y `--production-card`. El primero conserva un fallo anterior que espera que Video prefiera el clip activo sobre uno preparado; los cuatro fallos del segundo comprueban estructura antigua de tarjetas, número antiguo de paneles y gestos/menús anteriores de escenas. Se reprodujeron en una copia aislada de HEAD en `.tools/hdmi-baseline`, sin cambiar el código ni los datos de trabajo. La estabilidad de tamaño de monitores al mostrar audio de fondo sí quedó corregida y aprobada en `--split-controls`.
+
+Se publicó localmente `artifacts/CultoStudio-0.44.27` y ambos lanzadores apuntan primero a esa versión. La revisión visual conserva el espacio de trabajo guardado. Windows sólo detectó una pantalla; se verificó la ventana de salida de ensayo, no un cable/pantalla HDMI físicos.
+
+### Restauración visual solicitada (0.44.28-lima local)
+
+Las escenas recuperan exactamente su contenido visual anterior: imágenes a color, botones de 84 × 84 y etiquetas de hasta dos líneas. Se retiró el ocultamiento adaptativo de los nombres de las pestañas; cada sección conserva el icono de 16 px junto a su nombre y el desplazamiento horizontal anterior. Se mantienen la corrección HDMI y el selector de salida visible. Pasaron `--tab-text` (incluida la presencia de cada nombre) y `--scene-config` (incluidas las imágenes personalizadas).

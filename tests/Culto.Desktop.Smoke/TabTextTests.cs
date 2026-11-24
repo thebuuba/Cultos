@@ -69,6 +69,13 @@ internal static partial class Program
             foreach (var tab in tabs)
             {
                 var labels = Descendants(tab).OfType<TextBlock>().Where(t => t.IsVisible).ToArray();
+                var icon = Descendants(tab).OfType<System.Windows.Shapes.Path>().Single(path => path.Name == "SourceTabIcon");
+                Check(icon.IsVisible && icon.Data is not null && icon.ActualWidth <= 16, "Source tab lost its compact icon");
+                Check(labels.Length == 1 && labels[0].Text == tab.Model.Title
+                    && BoundsWithin(icon, tab).Right <= BoundsWithin(labels[0], tab).Left,
+                    "Source icon is not beside its label");
+                Check(BoundsWithin(tab, dock).Bottom <= BoundsWithin((FrameworkElement)tabs.Single(t => t.Model.IsSelected).Model.Content, dock).Top,
+                    "Source navigation is not above its content");
                 Check(tab.Clip is not RectangleGeometry { RadiusX: > 0 }, "Rounded tab clip cuts into its label");
                 Check(Descendants(dock).OfType<TabItem>().Any(outer => outer.ActualHeight >= 34 && outer.IsAncestorOf(tab)), "Source tabs did not receive header sizing");
                 Check(labels.All(label => label.FontSize >= 13), "Native theme overrides the readable tab font size");

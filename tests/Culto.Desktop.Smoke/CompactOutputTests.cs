@@ -29,17 +29,23 @@ internal static partial class Program
                     var viewport = (FrameworkElement)window.FindName("OutputViewport");
                     CheckWithin(viewport, panel, new Rect(panel.RenderSize), "Compact output picture");
                     Check(Math.Abs(viewport.ActualWidth / viewport.ActualHeight - ((AspectRatioBox)window.FindName("LivePicture")).AspectRatio) < .04, "Compact video lost output aspect ratio");
-                    var scroll = (ScrollViewer)window.FindName("LiveScroll");
-                    foreach (var name in new[] { "ChooseOutputButton", "ToggleOutputButton" })
+                    var production = (FrameworkElement)window.FindName("ProductionPanel");
+                    Call(window, "PlacePlaybackOverlay", window.FindName("LiveOverlayHost"));
+                    Call(window, "ShowPlaybackOverlay", true);
+                    ((UIElement)window.FindName("MediaPlaybackPanel")).CaptureMouse();
+                    window.UpdateLayout(); PumpFor(180);
+                    foreach (var name in new[] { "ChooseOutputButton", "ToggleOutputButton", "PauseButton", "PositionSlider", "MuteButton" })
                     {
                         var control = (FrameworkElement)window.FindName(name);
-                        control.BringIntoView(); window.UpdateLayout(); PumpFor(20);
-                        CheckWithin(control, scroll, new Rect(scroll.RenderSize), "Compact output control " + name);
+                        CheckWithin(control, production, new Rect(production.RenderSize), "Always visible output control " + name);
                     }
+                    var controls = (FrameworkElement)window.FindName("MediaPlaybackPanel");
+                    Check(viewport.IsAncestorOf(controls) && controls.Opacity == 1 && controls.IsHitTestVisible,
+                        "Playback controls did not retain their place inside the video");
                     Check(ReferenceEquals(live, session.Live) && ReferenceEquals(prepared, session.Prepared), "Resizing replaced the presentation");
                 }
             }
-            finally { window.Width = width; window.Height = height; Call(window, "RestoreDockLayout", initial); }
+            finally { System.Windows.Input.Mouse.Capture(null); window.Width = width; window.Height = height; Call(window, "RestoreDockLayout", initial); }
         });
         Test("Monitor shape and media framing follow the output window without replacing playback", () =>
         {
@@ -49,7 +55,9 @@ internal static partial class Program
             {
                 Call(window, "PrepareCue", cue, null); Call(window, "ProjectPrepared");
                 var output = Field<ProjectionSurface>(window, "_output");
-                Until(() => output.IsPlaying && !output.IsTransitioning, "Local video did not start");
+                output.Loop = true;
+                try { Until(() => output.IsPlaying && !output.IsTransitioning, "Local video did not start"); }
+                catch { throw new InvalidOperationException($"Local video did not start: playing={output.IsPlaying}, paused={output.IsPaused}, transition={output.IsTransitioning}, duration={output.Duration}; {((TextBlock)window.FindName("StatusText")).Text}"); }
                 var decoder = Field<LibVLCSharp.Shared.MediaPlayer>(output, "_player");
                 var device = DisplayService.GetDisplays().First();
                 Call(window, "OpenOutput", device, true); PumpFor(120);

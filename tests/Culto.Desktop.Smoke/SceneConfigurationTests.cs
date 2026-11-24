@@ -303,6 +303,8 @@ internal static partial class Program
             var artwork = SceneArtwork.Import(path);
             File.Delete(path);
             Check(artwork.StartsWith("data:image/png;base64,") && SceneArtwork.Decode(artwork) is not null, "Artwork still depends on the original file");
+            var tile = (Grid)SceneTileVisual.Content(new SceneTile { ImageData = artwork });
+            Check(tile.Children.OfType<Image>().Single().Source is BitmapSource, "Custom artwork was replaced with a generated scene icon");
             Check(SceneArtwork.Decode("https://example.com/image.png") is null, "Untrusted remote artwork was accepted");
         });
         return failures == 0 ? 0 : 1;

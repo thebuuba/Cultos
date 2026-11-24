@@ -178,8 +178,12 @@ public partial class MainWindow
                         var color = GetPanelTabColor(id);
                         if (!ReferenceEquals(container.Resources["PanelTabSelectionBrush"], color))
                             container.Resources["PanelTabSelectionBrush"] = color;
+                        tab.Tag = TryFindResource("SourceIcon_" + id) ?? FindResource("SourceIcon_default");
+                        container.ToolTip = tab.Model.Title;
+                        AutomationProperties.SetName(container, tab.Model.Title);
                         break;
                     }
+            tab.Template = (ControlTemplate)FindResource("WorkspaceSourceIconTemplate");
             // This is the label inside the native TabItem, not a card surface.
             tab.FontSize = 13;
             tab.FontFamily = (FontFamily)FindResource("ConsoleFont");

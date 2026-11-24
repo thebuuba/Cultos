@@ -50,6 +50,11 @@ internal static partial class Program
             else
             {
                 Check(session.IsTextHidden && !session.IsBlackout, "Startup is not in logo mode");
+                Check(((TextBlock)window.FindName("NextLiveText")).Text == "Logo en pantalla",
+                    "Startup logo is incorrectly described as empty output");
+                Check(((TextBlock)window.FindName("OutputStatusText")).IsVisible
+                    && ((TextBlock)window.FindName("OutputStatusText")).Text.Contains("HDMI apagado"),
+                    "Local output does not explain that HDMI is off");
                 Check(((TextBlock)window.FindName("LiveTitleText")).Text == "Logo"
                     && ((TextBlock)window.FindName("PreparedTitleText")).Text == "Logo", "Monitors do not identify the startup logo");
                 Check(output!.BackgroundImagePath == Field<WorkspaceData>(window, "_workspace").BackgroundImagePath, "Startup did not use the saved logo");

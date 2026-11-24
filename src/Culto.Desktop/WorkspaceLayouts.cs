@@ -23,7 +23,7 @@ internal static class WorkspaceLayouts
 
     internal static double MinimumHeight(string? id) => id switch
     {
-        "scenes" or "preview" or "output" => 240, "order" => 160, _ => 180
+        "preview" => 300, "scenes" or "output" => 240, "order" => 160, _ => 180
     };
 
     internal static XDocument Create(string preset)
