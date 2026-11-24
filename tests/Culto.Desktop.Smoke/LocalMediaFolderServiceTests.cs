@@ -22,7 +22,6 @@ internal static partial class Program
                 Check(result.Items.All(c => c.HymnNumber is null), "Ordinary numbered filenames became hymns");
                 Check(result.Items.Any(c => c.Kind == CueKind.Image && c.Title == "Foto"), "Nested image was not found");
                 Check(result.Items.All(c => c.FilePath is not null && Path.IsPathFullyQualified(c.FilePath)), "Media paths are not absolute");
-                Check(result.Directories.SequenceEqual([Path.Combine(fixtureRoot, "Subcarpeta")]), "Folder structure was flattened away");
             });
 
             Test("PC folder scan filters media kinds and keeps cue identities across refreshes", () =>
@@ -42,9 +41,8 @@ internal static partial class Program
             {
                 var snapshots = new List<LocalMediaScan>();
                 var result = LocalMediaFolders.Scan(fixtureRoot, progress: snapshots.Add);
-                Check(snapshots.Count > 0 && snapshots[0].Items.Count + snapshots[0].Directories.Count > 0
-                    && snapshots[0].Items.Count + snapshots[0].Directories.Count < result.Items.Count + result.Directories.Count,
-                    "Folder stayed empty until the full scan finished");
+                Check(snapshots.Count > 0 && snapshots[0].Items.Count > 0
+                    && snapshots[0].Items.Count < result.Items.Count, "Folder stayed empty until the full scan finished");
                 using var cancellation = new CancellationTokenSource();
                 var canceled = false;
                 try { LocalMediaFolders.Scan(fixtureRoot, cancellationToken: cancellation.Token, progress: _ => cancellation.Cancel()); }
@@ -58,7 +56,6 @@ internal static partial class Program
                 Directory.CreateDirectory(empty);
                 var emptyResult = LocalMediaFolders.Scan(empty);
                 Check(emptyResult.Items.Count == 0 && emptyResult.Error is null, "Empty available folder reported as unavailable");
-                Check(LocalMediaFolders.Scan(fixtureRoot, CueKind.Video).Directories.Contains(empty), "Empty folders disappeared under the video filter");
                 var missing = LocalMediaFolders.Scan(Path.Combine(fixtureRoot, "Inexistente"));
                 Check(missing.Items.Count == 0 && missing.Error is not null, "Missing folder silently appears empty");
                 Check(LocalMediaFolders.Scan("").Error is not null, "Unconfigured folder silently appears empty");

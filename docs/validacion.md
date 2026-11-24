@@ -1,5 +1,13 @@
 # Validación de Culto Studio
 
+### Medios vuelve a la vista plana — 24 de noviembre de 2026
+
+Respaldo previo: `25a7e38`. Por petición del usuario se retira la navegación por subcarpetas, incluidos Inicio/Subir y el bloque de directorios. Medios vuelve a reunir los archivos de la categoría seleccionada y sus subdirectorios en la lista o galería habitual. Conserva búsqueda, categorías, carpeta personalizada, selección, miniaturas, actualización y arrastre al orden. Se mantiene el menú de notas privadas añadido en el mismo archivo.
+
+Compilación sin advertencias ni errores. Pasaron `--media-folders` y `--reported-input`, con descubrimiento recursivo, búsqueda con acentos, cambios de vista, persistencia, reproducción y actualización de archivos. Evidencias: `.tools/media-flat-build.log`, `.tools/media-flat-folders.log` y `.tools/media-flat-input.log`.
+
+Se publicó en `artifacts/Eleva-0.44.29`, se verificó el hash del binario y se abrió la copia correcta. La ventana real mostró 620 archivos sin el bloque de subcarpetas ni Inicio/Subir. Se cerró normalmente el diálogo remoto que impedía reiniciar. La herramienta de apertura intentó una copia antigua; se detuvo ese proceso recién creado y se abrió directamente el ejecutable actualizado. El mando requiere activarse de nuevo tras este reinicio. Registro: `.tools/media-flat-publish.log`.
+
 ### Mando móvil organizado y contextual — 24 de noviembre de 2026
 
 Respaldo anterior al cambio: `5f2bf01`. El mando tiene cuatro vistas: En vivo, Orden, Buscar y Escenas. Mantiene el tema oscuro, acciones principales azules con texto blanco, controles táctiles grandes y navegación inferior. El estado recibido no cambia la pestaña elegida ni roba el foco. El catálogo, las escenas personalizadas y el orden conservan sus acciones e identificadores existentes.

@@ -763,6 +763,7 @@
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel LastChildFill="True">
+        <Button x:Name="ChooseMediaFolderButton" DockPanel.Dock="Right" Content="&#xED25;" FontFamily="Segoe MDL2 Assets" Click="ChooseMediaFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios"/>
         <ListBox x:Name="MediaFolders" SelectedValuePath="Tag" SelectionChanged="MediaFolderChanged" ItemContainerStyle="{StaticResource FilterChip}" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Carpetas de medios">
           <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
           <ListBoxItem Content="Videos" Tag="2"/><ListBoxItem Content="Imágenes" Tag="3"/><ListBoxItem Content="Descargas" Tag="6"/>
@@ -785,26 +786,12 @@
         </Button>
         <Button x:Name="MediaRefreshButton" Grid.Column="3" Content="&#xE72C;" Click="RefreshFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar medios"/>
       </Grid>
-      <DockPanel Grid.Row="2" x:Name="MediaNavigationBar" LastChildFill="True" Margin="0,0,0,7">
-        <Button x:Name="MediaFolderHomeButton" Content="Inicio" Click="MediaFolderHomeClick" FontSize="11" MinHeight="28" Padding="7,3" Margin="0,0,4,0" ToolTip="Volver a la carpeta principal" AutomationProperties.Name="Carpeta principal de medios"/>
-        <Button x:Name="MediaFolderUpButton" Content="Subir" Click="MediaFolderUpClick" FontSize="11" MinHeight="28" Padding="7,3" Margin="0,0,8,0" ToolTip="Subir una carpeta · Alt+↑" AutomationProperties.Name="Subir una carpeta de medios"/>
-        <Button x:Name="ChooseMediaFolderButton" Content="&#xED25;" FontFamily="Segoe MDL2 Assets" Click="ChooseMediaFolderClick" Style="{StaticResource PlayerButton}" MinHeight="28" Padding="6,3" Margin="0,0,8,0" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios"/>
-        <TextBlock x:Name="MediaFolderPathText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-      </DockPanel>
+      <TextBlock Grid.Row="2" x:Name="MediaFolderPathText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="2,0,0,7" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
       <Grid Grid.Row="3">
-        <Grid.RowDefinitions><RowDefinition x:Name="MediaSubfoldersRow" Height="Auto" MaxHeight="120"/><RowDefinition x:Name="MediaFilesRow" Height="*"/></Grid.RowDefinitions>
-        <ListBox x:Name="MediaSubfolders" Grid.Row="0" MouseDoubleClick="MediaSubfolderDoubleClick" PreviewKeyDown="MediaSubfolderKeyDown" SelectionChanged="MediaSubfolderSelectionChanged" ItemContainerStyle="{StaticResource CompactCueRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,6" AutomationProperties.Name="Subcarpetas de medios">
-          <ListBox.ItemTemplate><DataTemplate>
-            <DockPanel ToolTip="{Binding Path}" LastChildFill="True" MinHeight="30">
-              <Path Data="M 1,4 H 7 L 9,6 H 19 V 17 H 1 Z" Width="20" Height="18" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" StrokeThickness="1.5" Margin="3,0,10,0" VerticalAlignment="Center"/>
-              <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            </DockPanel>
-          </DataTemplate></ListBox.ItemTemplate>
-        </ListBox>
-        <ListBox x:Name="MediaList" Grid.Row="1" SelectionChanged="MediaSelectionChanged" MouseDoubleClick="MediaDoubleClick" PreviewKeyDown="MediaListKeyDown"
+        <ListBox x:Name="MediaList" SelectionChanged="MediaSelectionChanged" MouseDoubleClick="MediaDoubleClick" PreviewKeyDown="MediaListKeyDown"
                  ItemsPanel="{StaticResource MediaTilesPanel}" ItemTemplate="{StaticResource MediaTileTemplate}" ItemContainerStyle="{StaticResource MediaTileItem}"
                  ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Archivos de medios"/>
-        <TextBlock x:Name="MediaEmptyText" Grid.Row="1" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12" IsHitTestVisible="False"/>
+        <TextBlock x:Name="MediaEmptyText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12" IsHitTestVisible="False"/>
       </Grid>
       <Grid Grid.Row="4" Margin="0,7,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

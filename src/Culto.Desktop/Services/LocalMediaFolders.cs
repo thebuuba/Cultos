@@ -11,10 +11,7 @@ using Culto.Core;
 
 namespace Culto.Desktop.Services;
 
-public sealed record LocalMediaScan(IReadOnlyList<Cue> Items, string? Error)
-{
-    public IReadOnlyList<string> Directories { get; init; } = [];
-}
+public sealed record LocalMediaScan(IReadOnlyList<Cue> Items, string? Error);
 
 public static class LocalMediaFolders
 {
@@ -50,20 +47,11 @@ public static class LocalMediaFolders
         }
 
         var items = new List<Cue>();
-        var directories = new List<string>();
         var progressClock = Stopwatch.StartNew();
         var publishedCount = 0;
         var pending = new Stack<string>();
         pending.Push(root);
         string? error = null;
-        LocalMediaScan Snapshot() => new(items.ToArray(), error) { Directories = directories.ToArray() };
-        void ReportProgress()
-        {
-            if (progress is null || publishedCount > 0 && progressClock.ElapsedMilliseconds < 250) return;
-            progress(Snapshot());
-            publishedCount = items.Count + directories.Count;
-            progressClock.Restart();
-        }
         while (pending.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -82,11 +70,7 @@ public static class LocalMediaFolders
                             // Junctions and symbolic links can loop or lead outside the chosen source.
                             // OneDrive cloud placeholders also have ReparsePoint; they are not links.
                             if ((attributes & FileAttributes.ReparsePoint) == 0 || entry.LinkTarget is null)
-                            {
-                                directories.Add(entry.FullName);
                                 pending.Push(entry.FullName);
-                                ReportProgress();
-                            }
                             continue;
                         }
 
@@ -96,7 +80,12 @@ public static class LocalMediaFolders
                         cue.HymnNumber = null;
                         cue.Id = StableId(cue.FilePath!);
                         items.Add(cue);
-                        ReportProgress();
+                        if (progress is not null && (publishedCount == 0 || progressClock.ElapsedMilliseconds >= 250))
+                        {
+                            progress(new(items.ToArray(), error));
+                            publishedCount = items.Count;
+                            progressClock.Restart();
+                        }
                     }
                     catch (Exception ex) when (IsFileSystemError(ex))
                     {
@@ -107,7 +96,7 @@ public static class LocalMediaFolders
             catch (Exception ex) when (IsFileSystemError(ex))
             {
                 if (string.Equals(directory, root, StringComparison.OrdinalIgnoreCase))
-                    return new(items, "La carpeta no está disponible o no se puede acceder a ella.") { Directories = directories };
+                    return new(items, "La carpeta no está disponible o no se puede acceder a ella.");
                 error ??= "Algunos archivos o subcarpetas no se pudieron leer.";
             }
         }
@@ -117,7 +106,7 @@ public static class LocalMediaFolders
             var titleOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Title, right.Title);
             return titleOrder != 0 ? titleOrder : StringComparer.OrdinalIgnoreCase.Compare(left.FilePath, right.FilePath);
         });
-        return new(items, error) { Directories = directories };
+        return new(items, error);
     }
 
     private static Guid StableId(string path)
