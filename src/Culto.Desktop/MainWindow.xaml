@@ -296,8 +296,8 @@
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/><RowDefinition Height="8"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-    <Grid Margin="6,0,6,4">
-      <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid Margin="6,4,6,8" MinHeight="44">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Eleva">
           <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de Eleva"/>
@@ -351,7 +351,7 @@
             <MenuItem x:Name="AutomaticUpdatesMenu" Header="Buscar actualizaciones al abrir" IsCheckable="True" IsChecked="True" Click="ToggleAutomaticUpdatesClick"/>
           </ContextMenu></Button.ContextMenu>
         </Button>
-        <Button x:Name="WorkspaceMenuButton" Content="Espacio de trabajo" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick">
+        <Button x:Name="WorkspaceMenuButton" Content="Vista" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick" ToolTip="Organizar paneles y cambiar la distribución" AutomationProperties.Name="Opciones del espacio de trabajo">
           <Button.ContextMenu><ContextMenu Opened="WorkspacePanelsMenuOpened">
             <MenuItem Header="Reloj y temporizador…" Click="OpenClockPanelClick"/>
             <MenuItem Header="Escenas" Tag="scenes" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
@@ -377,7 +377,7 @@
           </ContextMenu></Button.ContextMenu>
         </Button>
       </StackPanel>
-      <Grid x:Name="ConsoleHeaderDetails" Grid.Row="1" Margin="0,6,0,8">
+      <Grid x:Name="ConsoleHeaderDetails" Grid.Column="1" Margin="12,0,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <Border Background="{StaticResource PanelBrush}" CornerRadius="22" Padding="14,3" Margin="0,0,10,0">
@@ -418,7 +418,19 @@
                 </Style.Triggers>
               </Style></Ellipse.Style>
             </Ellipse>
-            <TextBlock Text="{Binding Text, ElementName=OutputModeText}" Foreground="{Binding Fill, ElementName=OutputIndicator}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Foreground="{Binding Fill, ElementName=OutputIndicator}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip="{Binding Text, ElementName=OutputStatusText}">
+              <TextBlock.Style><Style TargetType="TextBlock">
+                <Setter Property="Text" Value="{Binding Text, ElementName=OutputModeText}"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="LOCAL"><Setter Property="Text" Value="Vista local"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ACTIVA"><Setter Property="Text" Value="En pantalla"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="LOGO"><Setter Property="Text" Value="Logo activo"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="NEGRO"><Setter Property="Text" Value="Pantalla en negro"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="SIN SALIDA"><Setter Property="Text" Value="Sin pantalla"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ENSAYO"><Setter Property="Text" Value="Ensayo"/></DataTrigger>
+                </Style.Triggers>
+              </Style></TextBlock.Style>
+            </TextBlock>
 
           </StackPanel></Border>
         </StackPanel>
@@ -479,7 +491,7 @@
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid>
-              <TextBlock Text="Vista Previa" FontWeight="SemiBold" FontSize="14"/>
+              <TextBlock Text="Vista previa" FontWeight="SemiBold" FontSize="14" ToolTip="Prepara aquí lo siguiente. La salida cambia cuando pulsas Proyectar."/>
               <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" MinHeight="32">
                 <Button x:Name="PreviewFullscreenButton" Click="PreviewFullscreenClick" Style="{StaticResource PlayerButton}" Width="26" Height="24" MinHeight="24" ToolTip="Vista previa a pantalla completa" AutomationProperties.Name="Vista previa a pantalla completa" Content="&#xE740;"/>
                 <Button Content="Vista" Tag="preview" Click="MonitorViewClick" FontSize="11" MinHeight="24" Padding="6,3" Margin="0,0,4,0" ToolTip="Ampliar o ajustar el encuadre de la vista previa" AutomationProperties.Name="Ampliar o ajustar vista previa"/>
@@ -526,9 +538,10 @@
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </StackPanel.Resources>
-          <Button x:Name="ProjectButton" Style="{StaticResource PrimaryButton}" Template="{StaticResource TransitionButtonTemplate}" Click="ProjectClick" Height="40" Padding="10,0" ToolTip="Proyectar contenido preparado · F5" AutomationProperties.Name="Proyectar contenido preparado" AutomationProperties.AcceleratorKey="F5">
-            <TextBlock Text="Proyectar" FontSize="12" VerticalAlignment="Center"/>
+          <Button x:Name="ProjectButton" Style="{StaticResource PrimaryButton}" Template="{StaticResource TransitionButtonTemplate}" Click="ProjectClick" Height="48" Padding="10,0" ToolTip="Proyectar contenido preparado · F5" AutomationProperties.Name="Proyectar contenido preparado" AutomationProperties.AcceleratorKey="F5">
+            <TextBlock Text="Proyectar" FontSize="14" VerticalAlignment="Center"/>
           </Button>
+          <TextBlock Text="También con F5" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
           <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,14,0,6"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
@@ -546,7 +559,7 @@
             <Grid x:Name="LiveHeaderGrid" MinHeight="32">
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <Border Background="{StaticResource LiveSurfaceBrush}" CornerRadius="9" Padding="7,3" Margin="0,0,9,0"><TextBlock Text="Programa" Foreground="{StaticResource TextBrush}" FontSize="12" FontWeight="SemiBold"/></Border>
+              <Border Background="{StaticResource LiveSurfaceBrush}" CornerRadius="9" Padding="7,3" Margin="0,0,9,0"><TextBlock Text="En pantalla" Foreground="{StaticResource TextBrush}" FontSize="12" FontWeight="SemiBold"/></Border>
               <TextBlock Grid.Column="1" x:Name="LiveTitleText" Text="Sin contenido" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
               <StackPanel Grid.Column="2" Orientation="Horizontal"><Button x:Name="ProgramFullscreenButton" Click="ProgramFullscreenClick" Style="{StaticResource PlayerButton}" Width="26" Height="24" MinHeight="24" ToolTip="Programa a pantalla completa" AutomationProperties.Name="Programa a pantalla completa" Content="&#xE740;"/><Button Content="Vista" Tag="program" Click="MonitorViewClick" FontSize="11" MinHeight="24" Padding="6,3" Margin="4,0,0,0" ToolTip="Ampliar o ajustar el encuadre del programa en pantalla" AutomationProperties.Name="Ampliar o ajustar programa"/><TextBlock x:Name="OutputModeText" Text="SIN SALIDA" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="{Binding Text, ElementName=OutputStatusText}"/></StackPanel>
             </Grid>
@@ -707,7 +720,7 @@
           <Grid Grid.Row="1">
             <local:OrderListBox x:Name="PlanList" ItemContainerStyle="{StaticResource OrderRow}" ItemTemplate="{StaticResource OrderItemTemplate}" Style="{StaticResource {x:Type ListBox}}"
                      SelectionChanged="PlanSelectionChanged" AllowDrop="True" PreviewMouseLeftButtonDown="PlanMouseDown" PreviewMouseLeftButtonUp="PlanMouseUp" MouseDoubleClick="PlanDoubleClick" MouseMove="PlanMouseMove" Drop="PlanDrop" AutomationProperties.Name="Orden de culto"/>
-            <TextBlock x:Name="PlanEmptyText" Text="Orden vacío" Style="{StaticResource MutedText}" Margin="12,24" TextAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <TextBlock x:Name="PlanEmptyText" Style="{StaticResource MutedText}" Margin="12,16" TextAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"><Run Text="Tu orden empieza aquí" FontWeight="SemiBold"/><LineBreak/><Run Text="Agrega himnos, lecturas o videos."/></TextBlock>
           </Grid>
           <Grid Grid.Row="2" Margin="0,10,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>

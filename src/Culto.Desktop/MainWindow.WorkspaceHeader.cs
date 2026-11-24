@@ -14,15 +14,12 @@ public partial class MainWindow
     private void InitializeWorkspaceHeader()
     {
         Loaded += (_, _) => UpdateWorkspaceHeader();
-        SizeChanged += (_, _) => UpdateWorkspaceHeader();
         _timer.Tick += (_, _) => UpdateWorkspaceHeader();
     }
 
     private void UpdateWorkspaceHeader()
     {
         if (_closing || Dispatcher.HasShutdownStarted) return;
-        var compact = ActualHeight < 760;
-        ConsoleHeaderDetails.Margin = compact ? new Thickness(0) : new Thickness(0, 6, 0, 8);
         HeaderSaveState.Text = _workspaceSaveOkay == false || _workspaceRecoveryBlocked ? "Revisar"
             : PlanNameBox.Text.Trim() != _workspace.Plan.Name ? "Sin guardar" : _workspaceSaveOkay is null ? "Local" : "Guardado";
         var connected = _remote?.ConnectedClientCount ?? 0;

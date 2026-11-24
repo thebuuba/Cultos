@@ -31,7 +31,7 @@ internal static partial class Program
             Check(((FrameworkElement)window.FindName("PreviewHost")).Visibility == Visibility.Visible, "Video preview is hidden");
             Check(ReferenceEquals(live, session.Live), "Video selection changed live output");
         });
-        Test("Order rows are compact and include a real media thumbnail", () =>
+        Test("Order rows retain media thumbnails and visible selected actions at compact sizes", () =>
         {
             list.ScrollIntoView(video); window.UpdateLayout();
             var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(video);
@@ -40,6 +40,24 @@ internal static partial class Program
             Until(() => Field<System.Windows.Media.Imaging.BitmapSource?>(thumbnail, "_image") is not null
                 && Field<TimeSpan?>(thumbnail, "_duration") > TimeSpan.Zero, "Video frame or duration did not load");
             Check(thumbnail.ShowDuration, "Order thumbnail does not show its duration");
+            var size = new Size(window.Width, window.Height);
+            try
+            {
+                Call(window, "ShowOrderActions", video);
+                foreach (var width in new[] { 1280d, 1200d })
+                {
+                    window.Width = width; window.Height = 680; window.UpdateLayout(); PumpFor(180);
+                    var scroll = (ScrollViewer)((Border)window.FindName("OrderPanel")).Child;
+                    var viewport = Descendants(scroll).OfType<ScrollContentPresenter>().First();
+                    var actions = (FrameworkElement)window.FindName("OrderActionsPanel");
+                    foreach (var button in Descendants(actions).OfType<Button>().Append((Button)window.FindName("AddOrderButton")))
+                        CheckWithin(button, viewport, new Rect(viewport.RenderSize), $"Compact {width} order action {button.Name}");
+                }
+            }
+            finally
+            {
+                window.Width = size.Width; window.Height = size.Height; window.UpdateLayout(); PumpFor(180);
+            }
             Call(window, "UpdatePlanCount");
             CaptureDesignWindow(window, Path.Combine(Environment.CurrentDirectory, ".tools", "compact-order.png"));
             var origin = window.PointToScreen(new Point());

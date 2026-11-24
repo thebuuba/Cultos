@@ -1,5 +1,11 @@
 # Validación de Culto Studio
 
+### Interfaz oscura más sencilla — 24 de noviembre de 2026
+
+Respaldo anterior al cambio: `cc83d34`. La cabecera reúne menús, culto actual y estado de salida en una sola fila. El menú de distribución se llama Vista; los estados usan etiquetas como Vista local y En pantalla. Se mantienen el azul con texto blanco, con superficies oscuras más diferenciadas, controles de forma uniforme, una acción Proyectar más visible con su atajo F5 y orientación cuando el orden está vacío. No se recuperan el título Consola ni la fecha retirados.
+
+El contenido del panel Orden ya no exige 180 px cuando el panel ofrece menos espacio: la lista se adapta y conserva visibles las acciones. La prueba de orden comprueba Agregar y las acciones del elemento seleccionado dentro del viewport del propio panel, a 1280×680 y 1200×680. Pasaron `--visual-theme`, `--compact-order`, `--compact-output` y `--remote-order`; la compilación terminó sin errores ni advertencias. Capturas en `.tools/friendly-dark/` y registros `.tools/friendly-dark-*.log`.
+
 ### Depuración de pruebas — 24 de noviembre de 2026
 
 Respaldo previo de los cambios existentes: `bacfbc4`. La medición de transferencia Full HD falló dentro de la suite paralela (17,7792 ms frente al límite de 16,6667 ms), pero pasó en tres ejecuciones aisladas y en la suite completa sin paralelismo. `ObsLiveMoveTests` ahora usa una colección xUnit sin ejecución simultánea con otras colecciones; conserva el límite, las muestras y el código de transferencia. Con la configuración predeterminada pasaron las 448 pruebas del núcleo y las 78 del mando. También pasaron el smoke JavaScript del mando móvil y las seis pruebas de Stream Deck.

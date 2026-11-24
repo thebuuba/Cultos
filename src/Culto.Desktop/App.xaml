@@ -6,33 +6,33 @@
     <Application.Resources>
         <FontFamily x:Key="ConsoleFont">/CultoStudio;component/Assets/Fonts/#Lexend</FontFamily>
         <!-- Shared surfaces and states for the operator console and dialogs. -->
-        <SolidColorBrush x:Key="CanvasBrush" Color="#191919" />
-        <SolidColorBrush x:Key="PanelBrush" Color="#242424" />
-        <SolidColorBrush x:Key="YouTubePanelBrush" Color="#242424" />
-        <SolidColorBrush x:Key="HymnPanelBrush" Color="#242424" />
-        <SolidColorBrush x:Key="RaisedBrush" Color="#303030" />
+        <SolidColorBrush x:Key="CanvasBrush" Color="#171B22" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#232A34" />
+        <SolidColorBrush x:Key="YouTubePanelBrush" Color="#232A34" />
+        <SolidColorBrush x:Key="HymnPanelBrush" Color="#232A34" />
+        <SolidColorBrush x:Key="RaisedBrush" Color="#303947" />
         <SolidColorBrush x:Key="BorderBrush" Color="#858585" />
-        <SolidColorBrush x:Key="PanelBorderBrush" Color="#353535" />
-        <SolidColorBrush x:Key="TextBrush" Color="#F5F5F5" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#B5B5B5" />
+        <SolidColorBrush x:Key="PanelBorderBrush" Color="#3B4655" />
+        <SolidColorBrush x:Key="TextBrush" Color="#F5F7FC" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#BBC5D3" />
         <SolidColorBrush x:Key="AccentBrush" Color="#0D73E8" />
         <SolidColorBrush x:Key="ActionBrush" Color="#0D73E8" />
         <SolidColorBrush x:Key="AccentTextBrush" Color="#75B7FF" />
         <SolidColorBrush x:Key="OnActionBrush" Color="#171717" />
         <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="AmberBrush" Color="#E7BE90" />
-        <SolidColorBrush x:Key="HoverBrush" Color="#343434" />
+        <SolidColorBrush x:Key="HoverBrush" Color="#364254" />
         <SolidColorBrush x:Key="SelectedBrush" Color="#142F4D" />
         <SolidColorBrush x:Key="FocusSurfaceBrush" Color="#A8D2FF" />
-        <SolidColorBrush x:Key="InputBrush" Color="#303030" />
+        <SolidColorBrush x:Key="InputBrush" Color="#1B222D" />
 
         <SolidColorBrush x:Key="LiveBrush" Color="#24B27E" />
         <SolidColorBrush x:Key="LiveTextBrush" Color="#38D399" />
         <SolidColorBrush x:Key="LiveSurfaceBrush" Color="#243D34" />
-        <CornerRadius x:Key="PanelRadius">24</CornerRadius>
-        <CornerRadius x:Key="WorkspacePanelRadius">12</CornerRadius>
-        <CornerRadius x:Key="ItemRadius">16</CornerRadius>
-        <CornerRadius x:Key="ControlRadius">16</CornerRadius>
+        <CornerRadius x:Key="PanelRadius">20</CornerRadius>
+        <CornerRadius x:Key="WorkspacePanelRadius">14</CornerRadius>
+        <CornerRadius x:Key="ItemRadius">12</CornerRadius>
+        <CornerRadius x:Key="ControlRadius">12</CornerRadius>
         <local:CueKindConverter x:Key="CueKindConverter" />
         <local:PillRadiusConverter x:Key="PillRadiusConverter" />
 
