@@ -8,22 +8,28 @@ namespace Culto.Desktop;
 public partial class MainWindow
 {
     private RemoteSnapshot GetRemoteState() => Dispatcher.CheckAccess() ? BuildRemoteState() : Dispatcher.Invoke(BuildRemoteState);
-    private RemoteSnapshot BuildRemoteState() => new(
-        PlanNameBox.Text, _session.Prepared?.Title ?? "Nada preparado", _output is null ? "Salida cerrada" : (_outputWindow is null ? "Local · " : "") + (_session.Live?.Title ?? "Fondo"),
-        _output is not null && _session.IsBlackout, _pendingCuePlayback.IsPending ? _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused
-            : _session.Live?.Kind == CueKind.PowerPoint ? _isPaused : _output?.IsPaused ?? _isPaused,
-        (int)VolumeSlider.Value, _output?.Position ?? 0, _output?.Duration ?? 0, _workspace.Deck.ToArray(),
-        _plan.Where(cue => cue.Kind != CueKind.Note).Select(cue => new RemoteCue(cue.Id.ToString(), cue.Title, cue.Kind.ToString(), Announcer: cue.Announcer)).ToArray(),
-        _output is null ? null : _session.Live?.Id.ToString(), _session.Prepared?.Id.ToString(),
-        _output is not null, _output is not null && _session.IsTextHidden, _outputWindow is not null,
-        CanControlFileMedia || _output is not null && _session.Live?.Kind == CueKind.PowerPoint
-            && !_session.IsBlackout && !_session.IsTextHidden,
-        _output is not null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.Kind is CueKind.Bible or CueKind.Text
-            ? _session.Live.Body : null,
-        _output is not null && !_session.IsBlackout && !_session.IsTextHidden ? _session.Live?.Reference : null,
-        _output is not null ? _session.Live?.Kind.ToString() : null, BuildRemoteScenes(),
-        VisualChannelTitle, AudioChannelTitle, _output?.HasBackgroundMedia == true, _session.Prepared?.Kind.ToString(),
-        _output is not null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.ProgramTitle is not null ? _session.Live.ProgramTitlePage : null);
+    private RemoteSnapshot BuildRemoteState()
+    {
+        var clockCursor = _clockOverlayOrderCursor is { } cursor && cursor.BaseCueId == _session.Live?.Id
+            ? _clockOverlayOrderCursor : null;
+        return new(
+            PlanNameBox.Text, _session.Prepared?.Title ?? "Nada preparado", _output is null ? "Salida cerrada" : (_outputWindow is null ? "Local · " : "") + (_session.Live?.Title ?? "Fondo"),
+            _output is not null && _session.IsBlackout, _pendingCuePlayback.IsPending ? _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused
+                : _session.Live?.Kind == CueKind.PowerPoint ? _isPaused : _output?.IsPaused ?? _isPaused,
+            (int)VolumeSlider.Value, _output?.Position ?? 0, _output?.Duration ?? 0, _workspace.Deck.ToArray(),
+            _plan.Where(cue => cue.Kind != CueKind.Note).Select(cue => new RemoteCue(cue.Id.ToString(), cue.Title, cue.Kind.ToString(), Announcer: cue.Announcer)).ToArray(),
+            _output is null ? null : _session.Live?.Id.ToString(), _session.Prepared?.Id.ToString(),
+            _output is not null, _output is not null && _session.IsTextHidden, _outputWindow is not null,
+            CanControlFileMedia || _output is not null && _session.Live?.Kind == CueKind.PowerPoint
+                && !_session.IsBlackout && !_session.IsTextHidden,
+            _output is not null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.Kind is CueKind.Bible or CueKind.Text
+                ? _session.Live.Body : null,
+            _output is not null && !_session.IsBlackout && !_session.IsTextHidden ? _session.Live?.Reference : null,
+            _output is not null ? _session.Live?.Kind.ToString() : null, BuildRemoteScenes(),
+            VisualChannelTitle, AudioChannelTitle, _output?.HasBackgroundMedia == true, _session.Prepared?.Kind.ToString(),
+            _output is not null && clockCursor is null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.ProgramTitle is not null ? _session.Live.ProgramTitlePage : null,
+            _output is null ? null : (clockCursor?.CueId ?? _session.Live?.Id)?.ToString());
+    }
 
     private async Task<CommandResult> HandleRemote(RemoteCommand command)
         => await Dispatcher.InvokeAsync(() => ExecuteRemote(command));
@@ -110,8 +116,8 @@ public partial class MainWindow
                         UpdatePowerPointPosition();
                         return new(advanced, advanced ? "Presentación actualizada." : "Fin de la presentación.");
                     }
-                    var before = (_session.Live?.Id, _session.Live?.ProgramTitlePage); AdvancePresentation(action == "next" ? 1 : -1);
-                    var changed = before != (_session.Live?.Id, _session.Live?.ProgramTitlePage);
+                    var before = (_session.Live?.Id, _session.Live?.ProgramTitlePage, _clockOverlayOrderCursor); AdvancePresentation(action == "next" ? 1 : -1);
+                    var changed = before != (_session.Live?.Id, _session.Live?.ProgramTitlePage, _clockOverlayOrderCursor);
                     return new(changed, changed ? "Contenido actualizado." : "No hay otro elemento en esa dirección.");
                 case "blackout": ShowBlackBackdrop(); break;
                 case "background":

@@ -1,5 +1,17 @@
 # Validación de Culto Studio
 
+### Mando móvil organizado y contextual — 24 de noviembre de 2026
+
+Respaldo anterior al cambio: `5f2bf01`. El mando tiene cuatro vistas: En vivo, Orden, Buscar y Escenas. Mantiene el tema oscuro, acciones principales azules con texto blanco, controles táctiles grandes y navegación inferior. El estado recibido no cambia la pestaña elegida ni roba el foco. El catálogo, las escenas personalizadas y el orden conservan sus acciones e identificadores existentes.
+
+En vivo muestra el contenido preparado, avance del culto o lectura, reproducción y retorno al medio según el estado confirmado. El volumen aparece también al preparar audio o video. Conservar audio y Solo audio se ofrecen cuando corresponden al contenido visible y a la reproducción disponible. Las confirmaciones desaparecen a los tres segundos y no reaparecen al consultar estado; los errores permanecen. Las notas privadas no exponen su título en Preparado ni habilitan Proyectar.
+
+El estado remoto publica el cursor de navegación independiente del contenido visible. Así un reloj superpuesto conserva la imagen y permite avanzar desde su posición real en el orden, incluso sin contenido base o sobre un título del programa. Las confirmaciones reconocen esos cambios aunque no cambie la imagen. No se añadieron dependencias ni acciones automáticas de proyección.
+
+Verificación: 78 pruebas Remote aprobadas; compilación sin errores ni advertencias; ensayo de escritorio `--remote-order` sin fallos, incluidas las nuevas regresiones del cursor. Pasaron `mobile-smoke.cjs`, `browser/contextual-mobile.cjs`, `scenes-browser-smoke.cjs`, `browser/editable-scenes.cjs`, las cuatro pruebas de volumen y la recuperación de conexión en Chromium y WebKit. Se revisaron capturas y geometrías a 320, 390, 540 y 1024 píxeles, con navegación, foco, estados sin conexión, notas privadas y controles contextuales. Las pruebas de navegador usan servidores propios; no envían comandos a la consola del usuario. No sustituyen un ensayo en un teléfono físico.
+
+Evidencias: `.tools/mobile-contextual-vm.log`, `.tools/mobile-contextual-browser.log`, `.tools/mobile-remote-dotnet-final.log`, `.tools/mobile-desktop-build-final.log`, `.tools/mobile-desktop-remote-order-final.log` y capturas en `.tools/mobile-contextual/`. Se publicó localmente `artifacts/Eleva-0.44.29`, se comprobaron los hashes de Desktop y Remote y se abrió la aplicación actualizada. Registro de publicación: `.tools/mobile-contextual-publish.log`. El celular debe volver a cargar la página del mando.
+
 ### Carpetas, notas privadas y entrada bíblica — 24 de noviembre de 2026
 
 Respaldo anterior al cambio: `6b65f1d`. Medios muestra las subcarpetas y los archivos de la ubicación actual, con navegación mediante doble clic o Enter y botones Inicio/Subir. La búsqueda incluye descendientes de esa ubicación; al borrarse una carpeta abierta se vuelve a un padre disponible. Las carpetas vacías también aparecen y la navegación no importa ni mueve archivos.

@@ -23,18 +23,29 @@ function element(tag = 'div') {
     replaceWith(other) { const at = this.parentNode.children.indexOf(this); this.parentNode.children[at] = other; other.parentNode = this.parentNode; }
   };
 }
-const elements = new Map([...html.matchAll(/id="([^"]+)"/g)].map(match => [match[1], element()]));
+const elements = new Map([...html.matchAll(/<([\w-]+)\b([^>]*\bid="([^"]+)"[^>]*)>/g)].map(match => {
+  const node = element(match[1]); node.id = match[3]; node.hidden = /\bhidden\b/.test(match[2]);
+  return [match[3], node];
+}));
 const staticButtons = [...html.matchAll(/<button\b([^>]*)>/g)].map(match => {
   const attributes = match[1], id = attributes.match(/id="([^"]+)"/)?.[1];
   const button = id ? elements.get(id) : element('button');
   button.tagName = 'BUTTON'; button.disabled = attributes.includes('disabled');
-  const action = attributes.match(/data-action="([^"]+)"/)?.[1];
-  if (action) button.dataset.action = action;
-  if (attributes.includes('data-preserve-other="true"')) button.dataset.preserveOther = 'true';
+  for (const [, name, value] of attributes.matchAll(/data-([\w-]+)="([^"]+)"/g))
+    button.dataset[name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = value;
   return button;
 });
 const descendants = node => [node, ...node.children.flatMap(descendants)];
 const actionButtons = () => [...staticButtons, ...[...elements.values()].flatMap(descendants)].filter((node, index, all) => node.dataset.action && all.indexOf(node) === index);
+const querySelectorAll = selector => [...new Set([...staticButtons, ...[...elements.values()].flatMap(descendants)])].filter(node =>
+  selector.split(',').some(part => {
+    part = part.trim();
+    if (part.startsWith('#')) return node.id === part.slice(1);
+    const match = part.match(/^(button)?\[data-([\w-]+)(?:="([^"]+)")?\]$/);
+    if (!match) throw Error('Unsupported smoke-test selector: ' + part);
+    const key = match[2].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    return (!match[1] || node.tagName === 'BUTTON') && node.dataset[key] !== undefined && (match[3] === undefined || node.dataset[key] === match[3]);
+  }));
 const storage = new Map(), calls = [], token = 'A'.repeat(64);
 const persistent = new Map(), windowEvents = {}, documentEvents = {}, timers = new Map();
 let timerId = 0;
@@ -51,7 +62,7 @@ let stateHandler = async () => structuredClone(state);
 const context = vm.createContext({
   document: {
     hidden: false, activeElement: null, getElementById: id => elements.get(id),
-    querySelectorAll: selector => selector.includes('#volume') ? [...actionButtons(), elements.get('volume'), elements.get('position')] : actionButtons(),
+    querySelectorAll,
     createElement: element, createElementNS: (_, tag) => element(tag), addEventListener(name, handler) { documentEvents[name] = handler; }
   },
   location: { hash: '#token=' + token, pathname: '/', search: '' },
@@ -77,6 +88,9 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(persistent.has('culto.remote.token'), false);
   assert.equal(calls[0].options.headers.Authorization, undefined);
   assert.equal(elements.get('connection').textContent, 'Conectado');
+  assert.ok(elements.has('view-live'), 'The remote must offer focused live, order, search and scenes views');
+  assert.equal(elements.get('view-live').hidden, false);
+  for (const view of ['order', 'search', 'scenes']) assert.equal(elements.get('view-' + view).hidden, true);
   assert.equal(elements.get('order').children.length, 2, 'The phone must render the real PC order');
   assert.match(cue('cue-a').textContent, /Bienvenida/);
   assert.match(cue('cue-a').textContent, /Anuncia: María <Pérez>/);
@@ -112,6 +126,11 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(cue('cue-b').getAttribute('aria-current'), 'true');
   assert.equal(cue('cue-a').getAttribute('aria-current'), null);
   assert.equal(elements.get('live-title').textContent, 'Lectura');
+  const dismissNotice = [...timers].find(([, timer]) => timer.delay === 3000);
+  assert.ok(dismissNotice, 'Successful confirmation must expire so it cannot cover controls indefinitely');
+  timers.delete(dismissNotice[0]); dismissNotice[1].handler();
+  await run('refresh()');
+  assert.equal(elements.get('notice').hidden, true, 'Polling must not resurrect an expired confirmation');
 
   // PC edits, reorder/removal, identical titles and literal HTML never change ID routing.
   state.order = [{ id: 'cue-b', title: '<img src=x onerror=alert(1)>', kind: 'Bible' }, { id: 'cue-c', title: 'Lectura', kind: 'Video' }];
@@ -123,13 +142,14 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   commandHandler = async () => ({ success: false, message: 'Elemento eliminado en la consola' });
   await cue('cue-c').dispatch('click');
   assert.equal(JSON.parse(commands().at(-1).options.body).cueId, 'cue-c');
+  assert.equal([...timers.values()].some(timer => timer.delay === 3000), false, 'Rejected commands must not schedule their error for dismissal');
 
   state.hasExternalOutput = true; await run('refresh()');
   assert.equal(cue('cue-b').getAttribute('aria-current'), 'true', 'HDMI is a destination, not different cue ownership');
-  assert.match(elements.get('output-target').textContent, /HDMI/);
+  assert.match(elements.get('output-target').textContent, /Pantalla externa/);
   state.hasExternalOutput = false; await run('refresh()');
   assert.equal(cue('cue-b').getAttribute('aria-current'), 'true');
-  assert.match(elements.get('output-target').textContent, /Local/);
+  assert.match(elements.get('output-target').textContent, /Solo en la PC/);
   state.isBlackout = true; await run('refresh()');
   assert.match(elements.get('blackout-state').textContent, /NEGRO/);
   assert.equal(elements.get('blackout').getAttribute('aria-pressed'), 'true');
@@ -252,11 +272,13 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(scene('youtube').disabled, true);
   const beforeUnavailable = commands().length; await scene('youtube').dispatch('click');
   assert.equal(commands().length, beforeUnavailable);
+  state.liveKind = 'Video'; state.canPause = true; state.duration = 120; await run('refresh()');
   const preserveScene = descendants(elements.get('scenes')).find(button => button.dataset.sceneId === 'blackout' && button.dataset.preserveOther === 'true');
+  assert.equal(preserveScene.hidden, false, 'A running video supplies audio that a blackout can preserve');
   commandHandler = async command => { assert.equal(command.preserveOther, true); assert.equal(command.buttonId, 'blackout'); return { success: true }; };
   await preserveScene.dispatch('click');
   const stablePreserve = preserveScene;
-  state.visualTitle = 'Logo'; state.audioTitle = 'Pista'; state.canReturnToMedia = true; state.preparedKind = 'Video'; await run('refresh()');
+  state.visualTitle = 'Logo'; state.audioTitle = 'Pista'; state.isBackground = true; state.canReturnToMedia = true; state.preparedKind = 'Video'; await run('refresh()');
   assert.equal(descendants(elements.get('scenes')).find(button => button === stablePreserve), stablePreserve);
   assert.equal(elements.get('visual-title').textContent, 'Imagen: Logo');
   assert.equal(elements.get('audio-title').textContent, 'Audio: Pista');

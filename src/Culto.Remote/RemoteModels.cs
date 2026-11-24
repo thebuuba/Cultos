@@ -12,7 +12,8 @@ public sealed record RemoteSnapshot(string PlanName, string PreparedTitle, strin
     bool HasOutput = false, bool IsBackground = false, bool HasExternalOutput = false, bool CanPause = true,
     string? LiveBody = null, string? LiveReference = null, string? LiveKind = null, IReadOnlyList<RemoteScene>? Scenes = null,
     string? VisualTitle = null, string? AudioTitle = null, bool CanReturnToMedia = false, string? PreparedKind = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProgramTitlePage = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? ProgramTitlePage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? NavigationCueId = null);
 public sealed record RemoteCommand(string Action, string RequestId, string? ButtonId = null, double? Value = null,
     string? CueId = null, bool? PreserveOther = null);
 public sealed record CommandResult(bool Success, string Message);

@@ -217,7 +217,7 @@ public partial class MainWindow
             catch (Exception error) { StopPowerPointOutput(); SetStatus("PowerPoint: " + error.Message, true); }
             return;
         }
-        if (_output is null || _session.Live is null)
+        if (_output is null || _session.Live is null && _clockOverlayOrderCursor is not { BaseCueId: null })
         {
             if (_session.Prepared is null && _plan.Count > 0) PrepareCue(_plan[0]);
             ProjectPreparedWithoutActivation();

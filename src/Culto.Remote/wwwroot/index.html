@@ -3,159 +3,281 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#191919">
-<title>Culto Deck · Mando del culto</title>
+<meta name="theme-color" content="#171B22">
+<title>Eleva · Control móvil</title>
 <style>
 @font-face{font-family:Lexend;src:url('/assets/lexend-regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:Lexend;src:url('/assets/lexend-semibold.ttf') format('truetype');font-style:normal;font-weight:600 800;font-display:swap}
-:root{color-scheme:dark;--bg:#191919;--surface:#242424;--raised:#303030;--text:#F7F8FA;--muted:#B5B7BF;--accent:#0D73E8;--accent-text:#FFFFFF;--accent-bg:#142F4D;--live:#38D399;--live-bg:#243D34;--amber:#F3CC8B;--danger:#FFB4BA;--shadow:0 10px 24px #00000012}
+:root{
+  color-scheme:dark;
+  --bg:#171B22;
+  --surface:#232A34;
+  --raised:#303947;
+  --text:#F7F9FC;
+  --muted:#B5C0CF;
+  --accent:#0D73E8;
+  --accent-text:#FFFFFF;
+  --accent-bg:#173B64;
+  --live:#8EE2BA;
+  --live-bg:#223D36;
+  --amber:#F3CC8B;
+  --danger:#FFB4BA;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.5 Lexend,"Segoe UI",system-ui,sans-serif}
-main{max-width:540px;margin:auto;padding:calc(26px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:28px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:23px;letter-spacing:-.7px;white-space:nowrap}
-.brand-mark{width:32px;height:32px;flex-shrink:0}
-.status{display:flex;align-items:center;gap:7px;flex-shrink:0;font-size:12px;color:var(--muted)}
-.status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber)}
-.status.connected::before{background:var(--live);box-shadow:0 0 0 4px #8BE9AD0C}
-.remote-layout,.control-column,.support-column{min-width:0}
-.eyebrow{font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);font-weight:600}
-h2{font-size:16px;font-weight:600;letter-spacing:-.3px;margin:0}
-.message{color:var(--muted);margin:0;font-size:12px;min-height:18px;overflow-wrap:anywhere}
-.message.error{color:var(--danger)}
+html{scroll-padding-bottom:210px}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Lexend,"Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit}
+button,input,select,section,aside{min-width:0}
+button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 16px;border:1px solid transparent;border-radius:12px;background:var(--raised);color:var(--text);font-size:14px;font-weight:600;line-height:1.4;text-align:center;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation;transition:background .15s,filter .15s,box-shadow .15s}
+button svg{width:20px;height:20px;flex-shrink:0}
+button:active:not(:disabled){filter:brightness(.87)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary,button.next{background:var(--accent);color:var(--accent-text)}
+button.primary{width:100%;margin-top:16px}
+button[aria-pressed=true]{background:var(--accent-bg);box-shadow:inset 0 0 0 1px #65A7FF;color:var(--accent-text)}
+:focus-visible{outline:3px solid #78B7FF;outline-offset:3px}
+@media(hover:hover){button:hover:not(:disabled){filter:brightness(1.1)}}
+.app-shell{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(206px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.app-header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:24px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand-mark{width:38px;height:38px;flex-shrink:0}
+.brand-copy{display:flex;flex-direction:column;min-width:0}
+.brand-copy strong{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.7px}
+.brand-copy small{margin-top:4px;color:var(--muted);font-size:12px;line-height:1.4}
+.status{display:flex;align-items:center;gap:7px;flex-shrink:0;color:var(--muted);font-size:12px;line-height:1.4}
+.status::before{content:"";width:7px;height:7px;flex-shrink:0;border-radius:50%;background:var(--amber)}
+.status.connected::before{background:var(--live)}
+.plan-name{margin:0 0 22px;color:var(--muted);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.brand-copy .plan-name{margin:4px 0 0;font-size:12px}
+.app-view{min-width:0}
+.view-heading{margin-bottom:22px}
+.view-heading h2{margin:0;font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.7px}
+.view-heading p{margin:7px 0 0;color:var(--muted);font-size:14px;line-height:1.6}
+h2{margin:0;font-size:17px;font-weight:600;line-height:1.35;letter-spacing:-.3px}
+.eyebrow{color:var(--muted);font-size:11px;font-weight:600;line-height:1.5;letter-spacing:1.3px;text-transform:uppercase}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .row>*{min-width:0}
-.live-head{margin:0 3px 10px}
-.live-head .detail{font-size:12px}
-.preview{aspect-ratio:16/10;min-height:190px;border-radius:24px;background:#08090B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;box-shadow:var(--shadow);overflow:hidden}
-.preview-icon{color:#D7D9E0;display:flex;align-items:center;justify-content:center}
-.preview-icon svg{width:38px;height:38px;stroke-width:1.4}
-.preview-body{font-size:19px;line-height:1.45;font-weight:600;letter-spacing:-.35px;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.detail,.section-note{margin:0;color:var(--muted);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.section-head{margin:24px 0 12px}
+.section-head .section-note{font-size:12px;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.live-layout{display:grid;gap:22px;min-width:0}
+.live-actions{display:grid;align-content:start;gap:12px;min-width:0}
+.live-head{margin:0 0 12px}
+.live-head .detail{font-size:12px;text-align:right}
+.preview{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;aspect-ratio:16/10;min-height:190px;padding:24px;border-radius:18px;background:#0D1117;text-align:center;overflow:hidden}
+.preview-icon{display:flex;align-items:center;justify-content:center;color:#C8D5E5}
+.preview-icon svg{width:36px;height:36px;stroke-width:1.5}
+.preview-body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden;color:var(--text);font-size:20px;line-height:1.45;font-weight:600;letter-spacing:-.3px;white-space:pre-line;overflow-wrap:anywhere}
 .preview[data-text=true] .preview-body{font-size:clamp(16px,4.5vw,22px)}
-.preview-reference{font-size:12px;letter-spacing:.4px;color:#C3C6CF;margin:0}
-.preview[data-muted=true] .preview-body{font-size:15px;font-weight:400;color:var(--muted)}
-.live-meta{margin:14px 3px 0}
-.title{font-size:17px;font-weight:600;line-height:1.4;margin:0 0 5px;letter-spacing:-.3px;overflow-wrap:anywhere}
-.detail{color:var(--muted);font-size:12px;margin:0}
-.output-target{font-size:12px;background:var(--raised);padding:3px 9px;border-radius:999px;white-space:normal;max-width:50%;text-align:right}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.controls{margin-top:20px}
-button{display:flex;align-items:center;justify-content:center;gap:9px;font:600 13px/1.4 Lexend,"Segoe UI",system-ui,sans-serif;min-height:50px;padding:13px 16px;border:0;border-radius:999px;background:var(--raised);color:var(--text);cursor:pointer;touch-action:manipulation;overflow-wrap:anywhere;transition:filter .16s,box-shadow .16s,background .16s}
-button svg{width:19px;height:19px;flex-shrink:0}
-button:hover:not(:disabled){filter:brightness(1.12)}
-button:active:not(:disabled){filter:brightness(.86)}
-button.next,button.primary{background:#F4F5F7;color:#202125}
-button.primary{width:100%;margin-top:18px}
-button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent-text);background:var(--accent-bg)}
-button:disabled{opacity:.4;cursor:not-allowed}
-:focus-visible{outline:3px solid var(--accent);outline-offset:4px}
-.section-head{margin:27px 2px 14px}
-.section-note{font-size:12px;color:var(--muted)}
-#deck{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#deck button{background:var(--tile-bg,#12A88A);color:var(--tile-ink,#171717);aspect-ratio:auto;min-height:78px;padding:9px 7px;border-radius:12px;flex-direction:column;gap:6px;box-shadow:0 3px 7px #0004;outline-offset:3px;font-size:12px;line-height:1.35;text-align:center}
-#deck button svg{width:22px;height:22px;stroke-width:1.7}
-#deck button .tile-label{overflow-wrap:anywhere}
-#deck button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor,0 8px 20px #0000001A}
-.scene-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.preview[data-muted=true] .preview-body{color:var(--muted);font-size:16px;font-weight:400}
+.preview-reference{margin:0;color:#C8D5E5;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.live-meta{display:grid;gap:4px;margin-top:14px}
+.title{margin:0;font-size:18px;font-weight:600;line-height:1.4;letter-spacing:-.3px;overflow-wrap:anywhere}
+#live-title{margin-top:5px}
+.live-meta>.row{margin-top:3px}
+.output-target{max-width:45%;padding:3px 8px;border-radius:6px;background:var(--raised);color:var(--text);font-size:11px;text-align:right}
+.panel{margin:0;padding:18px;border-radius:16px;background:var(--surface)}
+.prepared-panel{border-top:2px solid var(--accent)}
+.prepared-title{margin-top:8px;font-size:18px}
+#prepared-hint{margin-top:6px}
+.prepared-panel .preserve-action{margin-top:8px}
+#sequence-hint,#program-title-page{margin:0 0 12px}
+.playback-panel{padding:18px}
+.playback-head{display:flex;align-items:center;gap:9px;margin-bottom:14px;font-size:16px}
+.playback-head svg{width:19px;height:19px;color:var(--muted)}
+.playback-buttons button{min-height:46px;padding:10px 12px;font-size:13px}
+.field{margin-top:16px}
+label{display:block;color:var(--muted);font-size:13px;line-height:1.5}
+input[type=range]{display:block;width:100%;min-height:44px;margin:4px 0 0;accent-color:var(--accent);cursor:pointer}
+input:disabled{opacity:.45}
+output{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#youtube-hint{padding:12px 14px;border-radius:12px;background:var(--surface)}
+.output-controls{gap:10px;margin-top:0}
+.output-controls button{min-height:48px;padding:11px 10px;background:var(--surface);font-size:13px}
+.output-controls button[aria-pressed=true]{background:var(--accent-bg)}
+.preserve-action{width:100%;min-height:44px;margin-top:7px;padding:9px 10px;border-radius:10px;background:var(--raised);font-size:12px;line-height:1.45}
+#return-media{margin-top:0}
+#deck{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#deck button{flex-direction:column;gap:9px;min-height:100px;padding:14px 9px;border-radius:14px;background:var(--tile-bg,var(--raised));color:var(--tile-ink,var(--text));font-size:13px;line-height:1.4}
+#deck button svg{width:28px;height:28px;stroke-width:1.7}
+#deck button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+.tile-label{max-width:100%;overflow-wrap:anywhere}
+.scene-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}
 .scene-slot{display:flex;flex-direction:column;gap:7px;min-width:0}
-.preserve-action{min-height:44px;font-size:12px;padding:8px;border-radius:12px;width:100%;margin-top:6px}
+.scene-key{position:relative;flex-direction:column;gap:8px;width:100%;min-height:120px;padding:17px 12px 13px;border:2px solid transparent;border-radius:14px;background:var(--surface);color:var(--text)}
+.scene-key svg{width:32px;height:32px;max-width:100%;flex-shrink:0;stroke-width:1.8}
+.scene-artwork{width:44px;height:36px;max-width:100%;flex-shrink:0;object-fit:contain}
+.scene-key .tile-label{font-size:14px;line-height:1.4}
+.scene-state{max-width:100%;min-height:16px;color:inherit;font-size:11px;font-weight:400;line-height:1.4;text-align:center;opacity:.85}
+.scene-detail{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;color:inherit;font-size:12px;font-weight:400;line-height:1.4;overflow-wrap:anywhere;opacity:.85}
+.scene-key[data-kind=blackout]{background:#0D1117;color:#FFFFFF}
+.scene-key[aria-pressed=true]{border-color:#65A7FF;box-shadow:0 0 0 1px #65A7FF}
+.scene-key[aria-pressed=true]::after{content:'✓';position:absolute;top:7px;right:7px;display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:var(--accent);color:#FFFFFF;font-size:12px;line-height:1}
+.scene-key:disabled{opacity:.65}
 .scene-slot .preserve-action{margin-top:0}
-.scene-key{width:100%;aspect-ratio:auto;min-height:118px;min-width:0;flex-direction:column;gap:7px;padding:12px 7px 9px;border-radius:12px;background:#F6F8FA;color:#18232F;box-shadow:0 3px 7px #0005;border:2px solid transparent;position:relative}
-.scene-key svg{width:58px;height:58px;max-width:100%;flex-shrink:0;stroke-width:2.1}
-.scene-artwork{width:64px;height:58px;max-width:100%;object-fit:contain;flex-shrink:0}
-.scene-key .tile-label{font-size:12px;line-height:1.4;max-width:100%;overflow-wrap:anywhere}
-.scene-key .scene-state{font-size:12px;line-height:1.25;min-height:12px;color:#48515D;max-width:100%;text-align:center}
-.scene-key .scene-detail{font-size:11px;line-height:1.35;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.scene-key[data-kind=logo]{background:#F5FBF3;color:#167746}
-.scene-key[data-kind=image]{background:#E6F3FC;color:#075A87}
-.scene-key[data-kind=video]{background:#FFF0D7;color:#945000}
-.scene-key[data-kind=youtube]{background:#FFF;color:#D90016}
-.scene-key[data-kind=blackout]{background:#08090C;color:#FFF}
-.scene-key[data-kind=blackout] .scene-state,.scene-key[data-kind=browser] .scene-state{color:#D6E2F2}
-.scene-key[data-kind=browser]{background:#354E6D;color:#FFF}
-.scene-key[aria-pressed=true]{border-color:#54E79C;box-shadow:0 0 0 2px #54E79C55,0 3px 7px #0005}
-.scene-key[aria-pressed=true]::after{content:'✓';position:absolute;top:5px;right:6px;color:#082918;background:#54E79C;border-radius:50%;width:17px;height:17px;font-size:12px;line-height:17px}
-.scene-key:disabled{opacity:.55;box-shadow:none}
-@media(prefers-reduced-motion:reduce){button{transition:none}}
-.output-controls{margin-top:10px;gap:8px}
-.output-controls button{min-height:44px;padding:9px 10px;font-size:12px;background:var(--surface)}
-.panel{background:var(--surface);border-radius:24px;padding:21px;margin-top:24px;box-shadow:var(--shadow)}
-.playback-panel{padding:16px;border-radius:18px}
-.playback-head{display:flex;align-items:center;gap:9px;margin-bottom:10px;font-size:14px}
-.playback-head svg{width:18px;height:18px;color:var(--muted)}
-.playback-buttons button{min-height:44px;padding:9px 12px;font-size:12px}
-.field{margin-top:8px}
-label{display:block;font-size:12px;color:var(--muted)}
-input[type=range]{display:block;width:100%;min-height:44px;margin:1px 0 0;accent-color:var(--accent);cursor:pointer}
-input:disabled{opacity:.4}
-output{font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
-.count{font-size:12px;color:var(--muted);white-space:nowrap}
-#order{list-style:none;padding:0;margin:0;display:grid;gap:10px}
-.cue{width:100%;min-height:80px;display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;background:var(--surface);padding:14px;border-radius:22px;box-shadow:var(--shadow)}
-.cue[aria-current=true]{background:var(--live-bg);box-shadow:inset 0 0 0 1px #8BE9AD45,var(--shadow)}
-.cue-number{display:grid;place-items:center;flex:0 0 32px;height:36px;background:var(--raised);border-radius:11px;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
-.cue[aria-current=true] .cue-number{background:var(--live);color:#171717}
+#view-scenes .section-head:first-child{margin-top:0}
+#order{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+#order>li{min-width:0}
+.cue{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:84px;padding:15px 13px;border-radius:14px;background:var(--surface);text-align:left}
+.cue[aria-current=true]{background:var(--live-bg);box-shadow:inset 3px 0 0 var(--live)}
+.cue-number{display:grid;place-items:center;flex:0 0 30px;height:34px;border-radius:8px;background:var(--raised);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.cue[aria-current=true] .cue-number{background:#33594B;color:#D5F9E6}
 .cue-copy{flex:1;min-width:0}
-.cue-title{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}
-.cue-kind{display:block;color:var(--muted);font-size:12px;font-weight:400;margin-top:4px}
-.cue-state{flex-shrink:0;font-size:12px;color:var(--live);max-width:62px;text-align:right}
+.cue-title{display:block;font-size:14px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.cue-kind{display:block;margin-top:4px;color:var(--muted);font-size:12px;font-weight:400;line-height:1.5}
+.cue-state{flex-shrink:0;max-width:66px;color:var(--live);font-size:11px;line-height:1.4;text-align:right}
 .cue-state.prepared{color:var(--amber)}
 .cue-state:empty{display:none}
-.prepared-title{font-size:17px;margin:9px 0 0}
-.empty{color:var(--muted);font-size:12px;margin:0;padding:20px;background:var(--surface);border-radius:22px}
-#deck-empty{padding:18px;margin-top:0}
-.remote-footer{max-width:500px;margin:0 auto}
-#retry{min-height:46px;width:100%;margin-top:22px;background:transparent;color:var(--muted);font-size:12px}
-footer{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+.count{color:var(--muted);font-size:12px;white-space:nowrap}
+.empty{margin:0;padding:22px 18px;border-radius:14px;background:var(--surface);color:var(--muted);font-size:14px;line-height:1.6}
+.catalog-form{display:grid;gap:12px;margin-top:16px}
+.catalog-search-row{display:flex;align-items:stretch;gap:8px}
+.catalog-source,.catalog-query{width:100%;min-height:48px;margin:0;padding:12px 14px;border:1px solid #455164;border-radius:12px;background:#1C222B;color:var(--text);font-size:16px;line-height:1.5}
+.catalog-source{cursor:pointer}
+.catalog-query{flex:1;min-width:0}
+.catalog-query::placeholder{color:var(--muted);opacity:1}
+.search-submit{min-width:92px;background:var(--accent);color:var(--accent-text)}
+#catalog-status{margin:14px 0 0;font-size:13px}
+#catalog-results{display:grid;gap:12px;margin-top:16px}
+#catalog-results .catalog-result{padding:18px;border-radius:14px;background:var(--surface)}
+#catalog-results strong{display:block;font-size:16px;line-height:1.45;overflow-wrap:anywhere}
+#catalog-results .detail{margin-top:6px;white-space:pre-line}
+#catalog-results button{min-height:44px;background:var(--accent);color:var(--accent-text)}
+#catalog-results .preserve-action{background:#465268}
+.message{position:fixed;z-index:30;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:528px;margin:0;padding:12px 15px;border:1px solid #46546A;border-radius:12px;background:#2B3543;color:var(--text);box-shadow:0 6px 20px #0003;font-size:13px;line-height:1.5;overflow-wrap:anywhere;transform:translateX(-50%)}
+.message.error{border-color:#8C4F5A;background:#3C2932;color:#FFD5DA}
+.mobile-nav{position:fixed;z-index:40;right:0;bottom:0;left:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-width:560px;margin:0 auto;padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));border-top:1px solid #374253;background:#202731}
+.nav-button{flex-direction:column;gap:5px;min-height:58px;padding:7px 3px;border-radius:10px;background:transparent;color:var(--muted);font-size:11px;font-weight:400;line-height:1.4;transition:filter .15s}
+.nav-button svg{width:20px;height:20px}
+.nav-button[aria-selected=true]{background:var(--accent-bg);color:#FFFFFF;font-weight:600}
+.remote-footer{max-width:500px;margin:24px auto 0}
+#retry{width:100%;min-height:44px;background:transparent;color:var(--muted);font-size:13px}
+footer{margin-top:10px;color:var(--muted);font-size:12px;text-align:center}
 noscript{display:block;padding:20px;color:var(--amber)}
 [hidden]{display:none!important}
-@media(min-width:960px){main{max-width:960px;padding:40px 32px}.remote-layout{display:grid;grid-template-columns:minmax(0,500px) minmax(0,304px);justify-content:center;gap:40px}header{max-width:844px;margin:0 auto 32px}.support-column{padding-top:0}.support-column .section-head{margin-top:0}.support-column .panel{margin-top:20px}.preview{min-height:280px}.preview-body{font-size:23px}.preview[data-text=true] .preview-body{font-size:23px}footer{max-width:500px}}
-@media(max-width:370px){main{padding-left:16px;padding-right:16px}.brand{font-size:21px;gap:8px}.brand-mark{width:28px;height:28px}.status{font-size:12px;gap:5px}.preview{padding:20px}.cue{gap:9px;padding:12px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(min-width:480px){.scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:800px){
+  .app-shell{max-width:960px;padding:calc(32px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) calc(190px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
+  .app-header{margin-bottom:22px}
+  .app-view:not(#view-live){max-width:760px;margin:0 auto}
+  .live-layout{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:26px}
+  .preview{min-height:280px}
+  .preview[data-text=true] .preview-body{font-size:22px}
+  .live-meta{gap:6px;margin-top:18px}
+  .mobile-nav{bottom:calc(16px + env(safe-area-inset-bottom));border:1px solid #374253;border-radius:16px;padding-bottom:8px}
+  .message{bottom:calc(104px + env(safe-area-inset-bottom))}
+  .scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #deck{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:350px){
+  .app-shell{padding-right:max(14px,env(safe-area-inset-right));padding-left:max(14px,env(safe-area-inset-left))}
+  .app-header{gap:10px}
+  .brand{gap:8px}
+  .brand-mark{width:32px;height:32px}
+  .brand-copy strong{font-size:22px}
+  .brand-copy small,.status{font-size:11px}
+  .preview{padding:20px;min-height:180px}
+  #deck{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cue{gap:9px;padding:13px 10px}
+  .cue-state{max-width:52px}
+  .search-submit{min-width:76px;padding-right:12px;padding-left:12px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
 <body>
 <noscript>Activa JavaScript para usar el mando local.</noscript>
-<main>
-<header><div class="brand"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 1 15 15-15 15L1 16Z" fill="#12A88A"/><path d="m16 8 8 8-8 8-8-8Z" fill="#191919"/><path d="m16 12 4 4-4 4-4-4Z" fill="#12A88A"/></svg>Culto Deck</div><span id="connection" class="status" role="status">Conectando…</span></header>
-<div class="remote-layout">
-<div class="control-column">
-<section id="scenes-section" aria-labelledby="scenes-label" hidden><div class="row section-head"><h2 id="scenes-label">Escenas</h2><span class="section-note">Toca para proyectar</span></div><div id="scenes" class="scene-grid" role="group" aria-label="Escenas de la consola"></div></section>
-<section class="live" aria-labelledby="live-label">
-<div class="row live-head"><span id="live-label" class="eyebrow">En pantalla</span><span id="blackout-state" class="detail">Sin confirmar</span></div>
-<div id="live-preview" class="preview" data-muted="true"><div id="preview-icon" class="preview-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></div><div id="preview-body" class="preview-body">Esperando la consola</div><p id="preview-reference" class="preview-reference" hidden></p></div>
-<div class="live-meta"><p id="visual-title" class="detail">Imagen: sin confirmar</p><p id="audio-title" class="detail">Audio: sin confirmar</p><div id="live-title" class="title">—</div><div class="row"><p id="play-state" class="detail">Esperando estado</p><span id="output-target" class="detail output-target">—</span></div></div>
+<main class="app-shell">
+<header class="app-header">
+  <div class="brand"><svg class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><g transform="matrix(.58 0 0 .58 -117.2 -136.5)"><path fill="#12A88A" d="M244 519C220 414 313 305 423 281C507 261 563 292 589 327C615 362 605 407 577 428C556 445 523 452 488 463L365 504C349 510 348 516 348 529L348 551Q347 561 360 558L598 483Q604 480 602 489L589 542Q587 559 572 568C506 597 420 631 367 632C305 635 263 609 258 568C251 526 283 506 310 494L501 433Q514 428 518 413L523 360Q524 348 515 349C455 356 408 371 369 390Q350 397 349 413L346 458C299 474 269 488 244 519Z"/></g></svg><span class="brand-copy"><strong>eleva</strong><small>Control móvil</small></span></div>
+  <span id="connection" class="status" role="status">Conectando…</span>
+</header>
+<p id="plan-name" class="plan-name">Conectando con tu culto</p>
+
+<section id="view-live" class="app-view" role="tabpanel" aria-labelledby="tab-live">
+  <div class="live-layout">
+    <section class="live" aria-labelledby="live-label">
+      <div class="row live-head"><h2 id="live-label">En pantalla</h2><span id="blackout-state" class="detail">Sin confirmar</span></div>
+      <div id="live-preview" class="preview" data-muted="true"><div id="preview-icon" class="preview-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></div><div id="preview-body" class="preview-body">Esperando la consola</div><p id="preview-reference" class="preview-reference" hidden></p></div>
+      <div class="live-meta"><div id="live-title" class="title">—</div><div class="row"><p id="play-state" class="detail">Esperando estado</p><span id="output-target" class="detail output-target">—</span></div><div class="channel-meta"><p id="visual-title" class="detail">Imagen: sin confirmar</p><p id="audio-title" class="detail">Audio: sin confirmar</p></div></div>
+      <p id="youtube-hint" class="context-hint" hidden>La reproducción se controla en YouTube desde la PC.</p>
+      <div class="grid output-controls" role="group" aria-label="Salida de proyección">
+        <button data-action="blackout" id="blackout" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M4 8a2 2 0 0 0-1 2v7a2 2 0 0 0 2 2h12M8 5h11a2 2 0 0 1 2 2v9M8 22h8m-4-3v3"/></svg>Pantalla en negro</button>
+        <button data-action="background" id="background" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 16 4-4 3 3 3-5M8 8h.01"/></svg>Mostrar logo</button>
+      </div>
+    </section>
+    <div class="live-actions">
+      <section id="prepared-panel" class="panel prepared-panel" aria-labelledby="prepared-label"><span id="prepared-label" class="eyebrow">Preparado en la PC</span><div id="prepared-title" class="title prepared-title">Nada preparado</div><p id="prepared-hint" class="detail">Prepara contenido desde la PC.</p><button id="prepared-project" class="primary" data-action="project" disabled>Proyectar<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 10 7-10 7Z"/></svg></button><button id="prepared-preserve" class="preserve-action" data-action="project" data-preserve-other="true" hidden disabled>Conservar audio</button></section>
+      <section id="sequence-controls" class="panel" aria-labelledby="sequence-label" hidden><div class="row"><h2 id="sequence-label">Continuar el culto</h2></div><p id="sequence-hint" class="detail"></p><div class="grid controls"><button id="sequence-previous" data-action="previous" disabled>Anterior</button><button id="sequence-next" data-action="next" class="next" disabled>Siguiente</button></div></section>
+      <div id="program-title-controls" class="panel" role="group" aria-label="Título del programa" hidden><p id="program-title-page" class="detail"></p><div class="grid playback-buttons"><button id="program-title-previous" data-action="previous" disabled>Anterior</button><button id="program-title-next" data-action="next" disabled>Siguiente</button></div></div>
+      <section id="playback-panel" class="panel playback-panel" aria-labelledby="playback-label" hidden><h2 id="playback-label" class="playback-head">Reproducción</h2>
+        <div id="transport-controls" class="grid playback-buttons"><button data-action="pause" id="pause" disabled>Reanudar</button><button data-action="restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Reiniciar</button></div>
+        <div id="position-field" class="field"><div class="row"><label for="position">Posición</label><output id="time" for="position">0:00 / 0:00</output></div><input id="position" type="range" min="0" max="1000" step="1" value="0" disabled aria-label="Posición de reproducción"></div>
+        <div class="field"><div class="row"><label for="volume">Volumen del programa</label><output id="volume-value" for="volume">—</output></div><input id="volume" type="range" min="0" max="100" step="1" value="70" disabled></div>
+        <button id="return-media" data-action="return-media" class="preserve-action" hidden disabled>Volver al video completo</button>
+      </section>
+    </div>
+  </div>
 </section>
-<div id="program-title-controls" class="panel" role="group" aria-label="Título del programa" hidden><p id="program-title-page" class="detail"></p><div class="grid playback-buttons"><button id="program-title-previous" data-action="previous" disabled>‹ Anterior</button><button id="program-title-next" data-action="next" disabled>Siguiente ›</button></div></div>
-<section aria-labelledby="deck-label"><div class="row section-head"><h2 id="deck-label">Accesos del culto</h2><span class="section-note">Tu deck</span></div><div id="deck" class="grid"></div><p id="deck-empty" class="empty">Sin accesos configurados.</p></section>
-<div class="grid output-controls" role="group" aria-label="Salida de proyección"><button data-action="blackout" id="blackout" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M4 8a2 2 0 0 0-1 2v7a2 2 0 0 0 2 2h12M8 5h11a2 2 0 0 1 2 2v9M8 22h8m-4-3v3"/></svg>Salida en negro</button><button data-action="background" id="background" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 16 4-4 3 3 3-5M8 8h.01"/></svg>Logo</button></div>
-<button id="return-media" data-action="return-media" class="preserve-action" disabled>Volver al video completo (F9)</button>
-<section class="panel playback-panel" aria-labelledby="playback-label"><h2 id="playback-label" class="playback-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>Reproducción</h2>
-<div class="grid playback-buttons"><button data-action="pause" id="pause" disabled>Reanudar</button><button data-action="restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Reiniciar</button></div>
-<div class="field"><div class="row"><label for="position">Posición</label><output id="time" for="position">0:00 / 0:00</output></div><input id="position" type="range" min="0" max="1000" step="1" value="0" disabled aria-label="Posición de reproducción"></div>
-<div class="field"><div class="row"><label for="volume">Volumen del programa</label><output id="volume-value" for="volume">—</output></div><input id="volume" type="range" min="0" max="100" step="1" value="70" disabled></div>
+
+<section id="view-order" class="app-view" role="tabpanel" aria-labelledby="tab-order" hidden>
+  <div class="view-heading"><div class="row"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div><p class="detail">Toca un elemento para mostrarlo en pantalla.</p></div>
+  <ol id="order" aria-label="Elementos para proyectar"></ol><p id="order-empty" class="empty">Esperando el orden de la PC.</p>
 </section>
-</div>
-<aside class="support-column" aria-label="Orden y contenido preparado">
-<section class="panel" aria-labelledby="catalog-label"><h2 id="catalog-label">Contenido de la PC</h2>
-<form id="catalog-form"><div class="row" style="gap:8px;margin:16px 0"><select id="catalog-source" aria-label="Apartado" style="min-width:0;flex:1;padding:12px;border-radius:22px;background:#343539;color:#fff;border:0;font:inherit"><option value="bible">Biblia</option><option value="hymns">Himnario</option><option value="videos">Videos</option></select><button type="submit">Buscar</button></div>
-<input id="catalog-query" maxlength="200" placeholder="Ej. Juan 3:16 o una frase" aria-label="Buscar contenido en la PC" style="width:100%;box-sizing:border-box;border:0;border-radius:22px;background:#343539;color:#fff;padding:14px;font:inherit"/></form>
-<p id="catalog-status" class="detail" role="status"></p><div id="catalog-results" style="display:grid;gap:8px;margin-top:12px"></div></section>
-<section aria-labelledby="order-label"><div class="row section-head"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div><ol id="order" aria-label="Elementos para proyectar"></ol><p id="order-empty" class="empty">Esperando el orden del equipo.</p></section>
-<section class="panel" aria-labelledby="prepared-label"><span id="prepared-label" class="eyebrow">Preparado en el equipo</span><div id="prepared-title" class="title prepared-title">—</div><button class="primary" data-action="project" disabled>Proyectar preparado<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 10 7-10 7Z"/></svg></button><button id="prepared-preserve" class="preserve-action" data-action="project" data-preserve-other="true" hidden disabled>Conservar audio</button></section>
-</aside>
-</div>
-<div id="notice" class="message" role="status" aria-live="polite" hidden></div>
+
+<section id="view-search" class="app-view" role="tabpanel" aria-labelledby="tab-search" hidden>
+  <div class="view-heading"><h2 id="catalog-label">Buscar contenido</h2><p class="detail">Biblia, himnos y videos de tu PC.</p></div>
+  <form id="catalog-form" class="catalog-form"><label for="catalog-source">Dónde buscar</label><select id="catalog-source" class="catalog-source"><option value="bible">Biblia</option><option value="hymns">Himnario</option><option value="videos">Videos</option></select><label for="catalog-query">Referencia, número o título</label><div class="catalog-search-row"><input id="catalog-query" class="catalog-query" maxlength="200" placeholder="Ej. Juan 3:16 o una frase" enterkeyhint="search"/><button id="catalog-submit" class="search-submit" type="submit" disabled>Buscar</button></div></form>
+  <p id="catalog-status" class="detail" role="status">Escribe lo que necesitas para este momento del culto.</p><div id="catalog-results"></div>
+</section>
+
+<section id="view-scenes" class="app-view" role="tabpanel" aria-labelledby="tab-scenes" hidden>
+  <div class="view-heading"><h2>Escenas y accesos</h2><p class="detail">Cambia la pantalla con un toque.</p></div>
+  <section id="scenes-section" aria-labelledby="scenes-label" hidden><div class="row section-head"><h2 id="scenes-label">Escenas de la PC</h2></div><div id="scenes" class="scene-grid" role="group" aria-label="Escenas de la consola"></div></section>
+  <p id="scenes-empty" class="empty" hidden>No hay escenas configuradas en la PC.</p>
+  <section aria-labelledby="deck-label"><div class="row section-head"><h2 id="deck-label">Accesos del culto</h2><span class="section-note">Personalizados</span></div><div id="deck" class="grid"></div><p id="deck-empty" class="empty">Configura tus accesos desde el mando en la PC.</p></section>
+</section>
+
+<div id="notice" class="message" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <div class="remote-footer"><button id="retry" type="button">Volver a conectar</button><footer>Eleva · Control local</footer></div>
+<nav class="mobile-nav" role="tablist" aria-label="Control del culto">
+  <button id="tab-live" class="nav-button" type="button" role="tab" aria-selected="true" aria-controls="view-live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span>En vivo</span></button>
+  <button id="tab-order" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-order" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg><span>Orden</span></button>
+  <button id="tab-search" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-search" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Buscar</span></button>
+  <button id="tab-scenes" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-scenes" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Escenas</span></button>
+</nav>
 </main>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const views = ['live', 'order', 'search', 'scenes'];
+let activeView = 'live';
+function selectView(name) {
+  if (!views.includes(name)) return;
+  activeView = name;
+  views.forEach(view => {
+    $('view-' + view).hidden = view !== name;
+    $('tab-' + view).setAttribute('aria-selected', String(view === name));
+    $('tab-' + view).setAttribute('tabindex', view === name ? '0' : '-1');
+  });
+  globalThis.scrollTo?.({ top: 0, behavior: 'auto' });
+}
+views.forEach((view, index) => {
+  $('tab-' + view).addEventListener('click', () => selectView(view));
+  $('tab-' + view).addEventListener('keydown', event => {
+    const next = event.key === 'ArrowRight' ? (index + 1) % views.length : event.key === 'ArrowLeft' ? (index + views.length - 1) % views.length
+      : event.key === 'Home' ? 0 : event.key === 'End' ? views.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault(); selectView(views[next]); $('tab-' + views[next]).focus();
+  });
+});
+selectView('live');
 let connected = false, pending = false, current = null, polling = null, deckSignature = '', orderSignature = '', sceneSignature = '', commandNotice = null;
 let volumeTarget = null, volumeSending = false, volumeTimer = null, volumeVersion = 0;
 const orderButtons = new Map(), deckButtons = new Map(), sceneButtons = new Map();
 const activeRequests = new Set();
-let pollTimer = null, resuming = null;
+let pollTimer = null, resuming = null, noticeTimer = null;
 function remembered(key) {
   try { if (sessionStorage.getItem(key + '.fallback') === 'true') return sessionStorage.getItem(key) || ''; } catch (_) {}
   try { const value = localStorage.getItem(key); if (value) return value; } catch (_) {}
@@ -171,7 +293,20 @@ const savedClient = remembered('culto.remote.client');
 if (/^[0-9a-f]{32}$/.test(savedClient)) clientId = savedClient;
 remember('culto.remote.client', clientId);
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-function message(text, error = false) { $('notice').textContent = text; $('notice').hidden = !text; $('notice').classList.toggle('error', error); }
+function message(text, error = false) {
+  const notice = $('notice');
+  if (notice.textContent !== text || error) {
+    clearTimeout(noticeTimer); noticeTimer = null;
+    notice.textContent = text;
+  }
+  notice.hidden = !text; notice.classList.toggle('error', error);
+  if (text && !error && commandNotice?.text === text && !commandNotice.error && noticeTimer === null) {
+    noticeTimer = setTimeout(() => {
+      noticeTimer = null;
+      if (commandNotice?.text === text && !commandNotice.error) { commandNotice = null; message(''); }
+    }, 3000);
+  }
+}
 function enableControls() {
   document.querySelectorAll('[data-action],#volume,#position').forEach(element => element.disabled = !connected || pending);
   sceneButtons.forEach(({ button, preserve, available }) => { if (!available) { button.disabled = true; if (preserve) preserve.disabled = true; } });
@@ -180,6 +315,14 @@ function enableControls() {
   if (current?.canPause === false) document.querySelectorAll('[data-action="pause"],[data-action="restart"],[data-playback],#position').forEach(element => element.disabled = true);
   $('program-title-previous').disabled = !connected || pending || current?.programTitlePage !== 1;
   $('program-title-next').disabled = !connected || pending || current?.programTitlePage !== 0;
+  const context = contextualControls(current);
+  $('prepared-project').disabled = $('prepared-preserve').disabled = !connected || pending || !context.prepared;
+  document.querySelectorAll('[data-preserve-other="true"]').forEach(button => {
+    button.hidden = !canPreserve(button.dataset.preserveKind, current);
+  });
+  $('sequence-previous').disabled = !connected || pending || !context.previous;
+  $('sequence-next').disabled = !connected || pending || !context.next;
+  $('catalog-submit').disabled = !connected || pending;
   $('retry').disabled = pending;
   $('order').setAttribute('aria-busy', String(pending));
   $('deck').setAttribute('aria-busy', String(pending));
@@ -187,13 +330,14 @@ function enableControls() {
 function connection(ok) {
   connected = ok; $('connection').textContent = ok ? 'Conectado' : 'Sin conexión';
   $('connection').classList.toggle('connected', ok); enableControls();
+  $('retry').hidden = ok;
 }
 function time(seconds) {
   const value = Math.max(0, Math.floor(Number(seconds) || 0));
   return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
 }
 function kindLabel(kind) {
-  return ({ text: 'Texto', bible: 'Biblia', image: 'Imagen', video: 'Vídeo', audio: 'Audio', windowcapture: 'YouTube', powerpoint: 'PowerPoint', 0: 'Texto', 1: 'Biblia', 2: 'Imagen', 3: 'Vídeo', 4: 'Audio', 5: 'PowerPoint', 6: 'YouTube' })[String(kind).toLowerCase()] || 'Contenido';
+  return ({ text: 'Texto', bible: 'Biblia', image: 'Imagen', video: 'Video', audio: 'Audio', windowcapture: 'YouTube', powerpoint: 'PowerPoint', browsersource: 'Navegador', scene: 'Escena', 0: 'Texto', 1: 'Biblia', 2: 'Imagen', 3: 'Video', 4: 'Audio', 5: 'PowerPoint', 6: 'YouTube' })[String(kind).toLowerCase()] || 'Contenido';
 }
 function icon(name) {
   const paths = {
@@ -221,24 +365,68 @@ function icon(name) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', data); svg.appendChild(path);
   });
-  if (name === 'youtube') {
-    svg.children[0].setAttribute('fill', 'currentColor');
-    svg.children[1].setAttribute('fill', '#FFFFFF'); svg.children[1].setAttribute('stroke', 'none');
-  }
   return svg;
 }
 function contentKind(kind) {
-  return ({ 0: 'text', 1: 'bible', 2: 'image', 3: 'video', 4: 'audio', 5: 'powerpoint', 6: 'windowcapture' })[kind] || String(kind || '').toLowerCase();
+  return ({ 0: 'text', 1: 'bible', 2: 'image', 3: 'video', 4: 'audio', 5: 'powerpoint', 6: 'windowcapture', 7: 'browsersource', 8: 'scene', 9: 'note' })[kind] || String(kind || '').toLowerCase();
+}
+function contextualControls(state) {
+  state ||= {};
+  const order = Array.isArray(state.order) ? state.order : [];
+  const index = order.findIndex(item => item.id === (state.navigationCueId ?? state.liveCueId));
+  const kind = contentKind(state.liveKind ?? order.find(item => item.id === state.liveCueId)?.kind);
+  const preparedKind = contentKind(state.preparedKind ?? order.find(item => item.id === state.preparedCueId)?.kind);
+  const hasOutput = state.hasOutput !== false;
+  const transport = hasOutput && state.canPause !== false
+    && (state.duration > 0 || ['video', 'audio', 'powerpoint'].includes(kind) || !!state.canReturnToMedia);
+  const sequence = hasOutput && !state.isBlackout && !state.isBackground && ![0, 1].includes(state.programTitlePage)
+    && (index >= 0 || ['bible', 'powerpoint'].includes(kind));
+  // PowerPoint navigation changes slides before advancing to the next order item.
+  const slides = kind === 'powerpoint';
+  return { kind, preparedKind, index, order, transport, sequence,
+    prepared: preparedKind !== 'note' && !!(state.preparedCueId || preparedKind),
+    previous: sequence && (slides || index < 0 || index > 0),
+    next: sequence && (slides || index < 0 || index + 1 < order.length) };
+}
+function renderContext(state) {
+  const context = contextualControls(state);
+  $('plan-name').textContent = state.planName || 'Tu culto';
+  $('prepared-title').textContent = context.preparedKind === 'note' ? 'Nota privada en la PC' : state.preparedTitle || 'Nada preparado';
+  $('prepared-hint').textContent = context.preparedKind === 'note' ? 'Las notas del orden no se proyectan.'
+    : context.prepared ? 'Se mostrará cuando pulses Proyectar.' : 'Prepara contenido desde la PC.';
+  $('playback-panel').hidden = !context.transport && !state.canReturnToMedia && !['video', 'audio'].includes(context.preparedKind);
+  $('transport-controls').hidden = !context.transport;
+  $('position-field').hidden = !context.transport || !(state.duration > 0);
+  $('playback-label').textContent = state.canReturnToMedia ? 'Audio de fondo' : !context.transport ? 'Volumen del próximo medio' : context.kind === 'powerpoint' ? 'Presentación' : 'Reproducción';
+  $('return-media').hidden = !state.canReturnToMedia;
+  $('youtube-hint').hidden = state.hasOutput === false || state.isBlackout || state.isBackground || context.kind !== 'windowcapture' || context.transport;
+  $('sequence-controls').hidden = !context.sequence;
+  const reading = context.kind === 'bible' && context.index < 0, slides = context.kind === 'powerpoint';
+  $('sequence-label').textContent = reading ? 'Lectura bíblica' : slides ? 'Diapositivas' : 'Continuar el culto';
+  $('sequence-previous').textContent = reading ? 'Versículo anterior' : 'Anterior';
+  $('sequence-next').textContent = reading ? 'Versículo siguiente' : 'Siguiente';
+  $('sequence-hint').textContent = reading ? 'Avanza por la lectura que está en pantalla.' : slides ? 'Controla la presentación abierta en la PC.'
+    : context.order[context.index + 1] ? 'Sigue: ' + context.order[context.index + 1].title : 'Último elemento del orden.';
+  $('visual-title').hidden = !state.canReturnToMedia;
+  $('audio-title').hidden = !state.canReturnToMedia;
 }
 function preserveLabel(kind) {
   kind = contentKind(kind);
   return ['video', 'audio'].includes(kind) ? 'Solo audio' : ['text', 'bible', 'image', 'logo', 'blackout'].includes(kind) ? 'Conservar audio' : '';
 }
+function canPreserve(kind, state) {
+  if (!state || state.hasOutput === false) return false;
+  kind = contentKind(kind);
+  const liveKind = contextualControls(state).kind;
+  if (['video', 'audio'].includes(kind)) return state.isBlackout || state.isBackground || ['text', 'bible', 'image'].includes(liveKind);
+  return ['text', 'bible', 'image', 'logo', 'blackout'].includes(kind)
+    && (!!state.canReturnToMedia || (state.canPause !== false && (state.duration > 0 || ['video', 'audio'].includes(liveKind))));
+}
 function preserveButton(kind, action, extra) {
   const label = preserveLabel(kind);
   if (!label) return null;
   const button = document.createElement('button');
-  button.className = 'preserve-action'; button.dataset.action = action; button.dataset.preserveOther = 'true';
+  button.className = 'preserve-action'; button.dataset.action = action; button.dataset.preserveOther = 'true'; button.dataset.preserveKind = contentKind(kind);
   button.textContent = label;
   button.addEventListener('click', () => send(action, { ...extra, preserveOther: true }));
   return button;
@@ -288,14 +476,14 @@ function renderScenes(state) {
   const scenes = Array.isArray(state.scenes) ? state.scenes : [];
   const sceneName = scene => scene.label || scene.detail || ({ logo: 'Logo', blackout: 'Fondo negro', image: 'Imagen', video: 'Video', audio: 'Audio', youtube: 'YouTube', browser: 'Navegador' }[scene.kind] || 'Escena');
   $('scenes-section').hidden = scenes.length === 0;
+  $('scenes-empty').hidden = scenes.length > 0;
   const signature = JSON.stringify(scenes.map(scene => [scene.id, scene.label, scene.kind, scene.detail, scene.imageData, scene.color]));
   if (signature !== sceneSignature) {
     sceneSignature = signature; $('scenes').replaceChildren(); sceneButtons.clear();
     scenes.forEach(scene => {
       const button = document.createElement('button'), label = document.createElement('span'), status = document.createElement('span');
       button.className = 'scene-key'; button.dataset.action = 'scene'; button.dataset.sceneId = scene.id; button.dataset.kind = scene.kind;
-      label.className = 'tile-label'; label.textContent = scene.label;
-      label.hidden = !scene.label?.trim();
+      label.className = 'tile-label'; label.textContent = sceneName(scene);
       status.className = 'scene-state';
       button.title = sceneName(scene);
       if (/^#[0-9a-f]{6}$/i.test(scene.color)) {
@@ -373,19 +561,18 @@ function render(state, force = false, preserveVolume = false) {
   if (keepVolume && current) state = { ...state, volume: current.volume };
   current = state;
   $('live-title').textContent = state.hasOutput === false ? 'Sin contenido en pantalla' : state.isBackground ? 'Logo' : state.liveTitle || 'Sin contenido en vivo';
-  $('prepared-title').textContent = state.preparedTitle || 'Sin contenido preparado';
   const preparedKind = state.preparedKind ?? (Array.isArray(state.order) ? state.order.find(item => item.id === state.preparedCueId)?.kind : '');
   const preparedLabel = preserveLabel(preparedKind);
-  $('prepared-preserve').hidden = !preparedLabel;
+  $('prepared-preserve').dataset.preserveKind = contentKind(preparedKind);
   $('prepared-preserve').textContent = preparedLabel === 'Solo audio' ? 'Solo audio del preparado' : 'Proyectar conservando audio';
   $('visual-title').textContent = 'Imagen: ' + (state.visualTitle ?? (state.hasOutput === false ? 'Sin salida' : state.isBlackout ? 'Negro' : state.isBackground ? 'Logo' : state.liveTitle || 'Sin contenido'));
   $('audio-title').textContent = 'Audio: ' + (state.audioTitle ?? 'Sin información');
   $('blackout-state').textContent = state.hasOutput === false ? 'Sin salida' : state.isBlackout ? 'SALIDA EN NEGRO' : state.isBackground ? 'Logo' : 'Salida visible';
-  $('output-target').textContent = state.hasExternalOutput ? 'HDMI' : 'Local';
+  $('output-target').textContent = state.hasExternalOutput ? 'Pantalla externa' : 'Solo en la PC';
   $('blackout').setAttribute('aria-pressed', String(state.isBlackout));
   $('background').setAttribute('aria-pressed', String(!!state.isBackground));
   const liveKind = contentKind(state.liveKind ?? (Array.isArray(state.order) ? state.order.find(item => item.id === state.liveCueId)?.kind : ''));
-  $('pause').textContent = liveKind === 'windowcapture' ? 'Control en YouTube' : state.isPaused ? 'Reanudar' : 'Pausar';
+  $('pause').textContent = liveKind === 'windowcapture' && !state.canReturnToMedia ? 'Control en YouTube' : state.isPaused ? 'Reanudar' : 'Pausar';
   $('play-state').textContent = state.hasOutput === false ? 'Sin proyección activa' : state.isBlackout ? 'Contenido oculto' : state.isBackground ? 'Logo en pantalla' : liveKind === 'windowcapture' ? 'Reproducción desde YouTube' : state.duration > 0 ? state.isPaused ? 'Reproducción pausada' : 'Reproduciendo' : 'Contenido en pantalla';
   $('time').textContent = time(state.position) + ' / ' + time(state.duration);
   if (!keepVolume && (force || document.activeElement !== $('volume'))) {
@@ -394,6 +581,7 @@ function render(state, force = false, preserveVolume = false) {
   if (force || document.activeElement !== $('position')) $('position').value = state.duration > 0 ? Math.round(state.position / state.duration * 1000) : 0;
   renderOrder(state);
   renderPreview(state); renderDeck(state); renderScenes(state);
+  renderContext(state);
   enableControls();
 }
 async function request(path, options = {}) {
@@ -509,8 +697,8 @@ async function searchCatalog() {
     $('catalog-status').textContent = items.length ? items.length + (items.length === 100 ? ' resultados · afina la búsqueda' : ' resultados') : 'Sin resultados. Comprueba el contenido cargado en la PC.';
     items.forEach(item => {
       const row = document.createElement('div'), title = document.createElement('strong'), body = document.createElement('p'), play = document.createElement('button');
-      row.className = 'panel'; row.style.padding = '14px'; title.textContent = item.title; body.textContent = item.body || ''; body.className = 'detail';
-      play.textContent = 'Proyectar'; play.dataset.action = 'library'; play.style.marginTop = '10px';
+      row.className = 'catalog-result'; title.textContent = item.title; body.textContent = item.body || ''; body.className = 'detail';
+      play.textContent = 'Proyectar'; play.dataset.action = 'library'; play.className = 'primary';
       play.addEventListener('click', () => send('library', { cueId: item.id }));
       row.append(title); if (item.body) row.append(body); row.append(play);
       const preserve = preserveButton(item.kind, 'library', { cueId: item.id });

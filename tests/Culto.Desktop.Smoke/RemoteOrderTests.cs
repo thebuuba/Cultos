@@ -94,6 +94,58 @@ internal static partial class Program
                 Check(!Command("previous").Success && ReferenceEquals(session.Live, live), "Previous at the start changed output or reported success");
             });
 
+            Test("Remote navigation follows an overlaid clock without replacing the visible cue", () =>
+            {
+                ResetPlan();
+                var clock = new Cue { Title = "Reloj del orden", Clock = new() { Overlay = true } };
+                plan.Insert(1, clock);
+                Check(Command("cue", first.Id.ToString()).Success, "Could not project the first item");
+                Check(Command("next").Success, "Advancing to a clock overlay was incorrectly reported as unchanged");
+                var state = State();
+                Check(state.LiveCueId == first.Id.ToString() && state.NavigationCueId == clock.Id.ToString(),
+                    "Clock overlay lost the visible cue or failed to publish its navigation position");
+                Check(Command("previous").Success && session.Live?.Id == first.Id && State().NavigationCueId == first.Id.ToString(),
+                    "Returning from the overlay to its unchanged base cue was incorrectly rejected");
+                Check(Command("next").Success && State().NavigationCueId == clock.Id.ToString(), "Could not return to the clock");
+                Check(Command("next").Success && session.Live?.Id == second.Id && State().NavigationCueId == second.Id.ToString(),
+                    "Next repeated the clock instead of advancing from its position");
+                Check(Command("previous").Success && State().NavigationCueId == clock.Id.ToString() && State().LiveCueId == second.Id.ToString(),
+                    "Previous did not navigate to the overlay while preserving the current image");
+
+                Call(window, "PrepareCue", libraryOnly, null); Call(window, "ProjectPrepared");
+                Check(Command("cue", clock.Id.ToString()).Success, "Could not overlay the clock on library content");
+                state = State();
+                Check(state.LiveCueId == libraryOnly.Id.ToString() && state.NavigationCueId == clock.Id.ToString(),
+                    "A clock over content outside the order has no remote navigation position");
+                Check(Command("next").Success && session.Live?.Id == second.Id, "A clock over library content could not advance through the order");
+                Call(window, "CloseOutput");
+                Check(State().NavigationCueId is null, "Closed output kept a navigation cursor");
+                session.RestoreOutput(null, false, false);
+                Check(Command("cue", clock.Id.ToString()).Success && State().LiveCueId is null && State().NavigationCueId == clock.Id.ToString(),
+                    "A clock projected before other content did not publish its position");
+                Check(Command("previous").Success && session.Live?.Id == first.Id, "A clock with no base cue could not go to the previous order item");
+                Call(window, "CloseOutput"); session.RestoreOutput(null, false, false);
+                Check(Command("cue", clock.Id.ToString()).Success, "Could not project a clock without a base cue");
+                Check(Command("next").Success && session.Live?.Id == second.Id, "A clock with no base cue repeated itself instead of advancing");
+            });
+
+            Test("Clock order navigation takes priority over a program title behind it", () =>
+            {
+                ResetPlan();
+                var image = Path.Combine(Field<WorkspaceStore>(window, "_store").DirectoryPath, "remote-title.png");
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[] { 30, 80, 40, 255 }, 4)));
+                using (var stream = File.Create(image)) encoder.Save(stream);
+                var title = new Cue { Title = "Tema del programa", Kind = CueKind.Image, FilePath = image, ProgramTitle = new(image, image) };
+                var clock = new Cue { Title = "Reloj del orden", Clock = new() { Overlay = true } };
+                plan.Clear(); plan.Add(title); plan.Add(clock); plan.Add(second);
+                Check(Command("cue", title.Id.ToString()).Success && State().ProgramTitlePage == 0, "Program title fixture did not reach the output");
+                Check(Command("cue", clock.Id.ToString()).Success, "Could not overlay the clock on the title");
+                Check(State().NavigationCueId == clock.Id.ToString() && State().ProgramTitlePage is null,
+                    "The remote still offers title pages instead of the active clock's order navigation");
+                Check(Command("next").Success && session.Live?.Id == second.Id, "Clock navigation advanced the title page instead of the order");
+            });
+
             Test("Remote invalid deleted and library-only cue IDs preserve live and prepared output", () =>
             {
                 ResetPlan();

@@ -22,6 +22,7 @@ const commands = [];
       return route.fulfill({ status: 404 });
     });
     await page.goto('http://culto.test/#' + 'A'.repeat(64));
+    await page.locator('#tab-scenes').click();
     const tile = page.locator('.scene-key[data-scene-id="own-1"]');
     await tile.waitFor();
     assert.equal(await tile.locator('img').getAttribute('src'), png);
@@ -35,6 +36,7 @@ const commands = [];
     assert.match(await tile.textContent(), /Nombre editado/);
     assert.equal(await tile.evaluate(el => getComputedStyle(el).color), 'rgb(24, 35, 47)');
     const folder = path.join(root, '.tools/deckboard'); fs.mkdirSync(folder, { recursive: true });
+    await page.waitForFunction(() => document.getElementById('notice').hidden, null, { timeout: 4500 });
     for (const width of [320, 390, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `Overflow at ${width}`);
