@@ -84,6 +84,60 @@ internal static partial class Program
                 Call(window, "ResolveBibleBookText");
                 Check(results.Items.Count == 0 && ReferenceEquals(previousLive, session.Live), "Invalid book entry retained stale results or projected");
             });
+            Test("Bible arrows move between selected reference fields without changing the live output", () =>
+            {
+                var previousLive = session.Live;
+                query.Text = "Juan 3:16-17";
+                query.Select(0, 4);
+                SendKey(Key.Right);
+                Check(query.SelectedText == "3", "Right did not move from the selected book to its chapter");
+                SendKey(Key.Right);
+                Check(query.SelectedText == "16-17", "Right did not select the complete verse range");
+                SendKey(Key.Left);
+                Check(query.SelectedText == "3", "Left did not return to the chapter");
+                SendKey(Key.Left);
+                Check(query.SelectedText == "Juan", "Left did not return to the book");
+                Check(ReferenceEquals(previousLive, session.Live), "Reference arrows projected content");
+            });
+            Test("Bible right arrow opens the next missing reference field once", () =>
+            {
+                query.Text = "1 Juan";
+                query.CaretIndex = query.Text.Length;
+                SendKey(Key.Right);
+                Check(query.Text == "1 Juan " && query.SelectionLength == 0 && query.CaretIndex == 7,
+                    "Right did not leave a space and caret ready for the chapter");
+                SendKey(Key.Right);
+                Check(query.Text == "1 Juan ", "Repeated Right inserted a second chapter separator");
+                query.SelectedText = "3";
+                query.CaretIndex = query.Text.Length;
+                SendKey(Key.Right);
+                Check(query.Text == "1 Juan 3:" && query.CaretIndex == 9, "Right did not leave the verse field ready");
+                SendKey(Key.Right);
+                Check(query.Text == "1 Juan 3:", "Repeated Right inserted a second verse separator");
+                query.SelectedText = "16";
+                Check(query.Text == "1 Juan 3:16", "Typing the verse overwrote another reference field");
+            });
+            Test("Bible book picker accepts its selected completion before typing chapter and verse", () =>
+            {
+                var book = (ComboBox)window.FindName("BibleBookPicker");
+                book.ApplyTemplate();
+                var editor = (TextBox)book.Template.FindName("PART_EditableTextBox", book);
+                book.Text = "Juan";
+                editor.Select(2, 2);
+                editor.Focus();
+                editor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Right)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                Check(book.Text == "Juan " && editor.CaretIndex == 5 && editor.SelectionLength == 0,
+                    "Right did not accept the suggested book and open its chapter field");
+                editor.SelectedText = "3";
+                editor.CaretIndex = editor.Text.Length;
+                editor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Right)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                editor.SelectedText = "17";
+                book.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, Key.Enter)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                Check(session.Prepared?.Reference == "Juan 3:17", "Keyboard completion did not resolve the typed chapter and verse");
+            });
             Test("Incomplete Bible citations clear stale results and Escape clears the query", () =>
             {
                 var lastPrepared = session.Prepared;

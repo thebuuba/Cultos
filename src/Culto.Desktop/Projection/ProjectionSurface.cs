@@ -133,6 +133,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
 
     public void ShowCue(Cue? cue, bool blackout = false, bool hideText = false)
     {
+        if (cue?.Kind == CueKind.Note) return;
         SuppressClockOverlay(blackout);
         if (_mixer is not null) _mixer.ShowCue(cue, blackout, hideText);
         else Present(CreatePresentation(cue, blackout, hideText, false));

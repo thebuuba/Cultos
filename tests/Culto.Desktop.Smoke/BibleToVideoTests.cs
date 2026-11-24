@@ -20,6 +20,9 @@ internal static partial class Program
         var media = (ListBox)window.FindName("MediaList");
         var originalItems = media.ItemsSource;
         var originalFolderItems = Field<IReadOnlyList<Cue>>(window, "_folderItems");
+        var folderPaths = Field<Dictionary<int, string>>(window, "_folderPaths");
+        var activeFolder = Field<int>(window, "_activeFolderFilter");
+        var originalFolderPath = folderPaths[activeFolder];
         var session = Field<PresentationSession>(window, "_session");
         var video = new Cue { Title = "Video sintético después de Biblia", Kind = CueKind.Video,
             FilePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "test.mkv") };
@@ -48,6 +51,8 @@ internal static partial class Program
         media.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, countPress, true);
         try
         {
+            Call(window, "DisposeLibraryFolders");
+            folderPaths[activeFolder] = Path.Combine(AppContext.BaseDirectory, "fixtures");
             Test("A folder rescan during a media press still prepares the same file on release", () =>
             {
                 Call(window, "PrepareCue", bible, null); Call(window, "ProjectPrepared");
@@ -120,6 +125,7 @@ internal static partial class Program
             media.RemoveHandler(UIElement.PreviewMouseLeftButtonDownEvent, countPress);
             media.ItemsSource = originalItems;
             SetField(window, "_folderItems", originalFolderItems);
+            folderPaths[activeFolder] = originalFolderPath;
             Call(window, "CloseOutput");
         }
     }

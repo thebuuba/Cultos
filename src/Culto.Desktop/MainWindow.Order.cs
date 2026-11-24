@@ -36,6 +36,7 @@ public partial class MainWindow
             || OrderCueAt(e.OriginalSource) is not Cue cue) return;
         e.Handled = true;
         PlanList.SelectedItem = cue;
+        if (cue.Kind == CueKind.Note) { EditOrderNote(cue); return; }
         if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
         if (cue.YouTubeUrl is not null && Keyboard.Modifiers == ModifierKeys.Shift)
         {

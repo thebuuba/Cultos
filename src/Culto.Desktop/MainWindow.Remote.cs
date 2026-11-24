@@ -13,7 +13,7 @@ public partial class MainWindow
         _output is not null && _session.IsBlackout, _pendingCuePlayback.IsPending ? _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused
             : _session.Live?.Kind == CueKind.PowerPoint ? _isPaused : _output?.IsPaused ?? _isPaused,
         (int)VolumeSlider.Value, _output?.Position ?? 0, _output?.Duration ?? 0, _workspace.Deck.ToArray(),
-        _plan.Select(cue => new RemoteCue(cue.Id.ToString(), cue.Title, cue.Kind.ToString(), Announcer: cue.Announcer)).ToArray(),
+        _plan.Where(cue => cue.Kind != CueKind.Note).Select(cue => new RemoteCue(cue.Id.ToString(), cue.Title, cue.Kind.ToString(), Announcer: cue.Announcer)).ToArray(),
         _output is null ? null : _session.Live?.Id.ToString(), _session.Prepared?.Id.ToString(),
         _output is not null, _output is not null && _session.IsTextHidden, _outputWindow is not null,
         CanControlFileMedia || _output is not null && _session.Live?.Kind == CueKind.PowerPoint
@@ -54,6 +54,7 @@ public partial class MainWindow
             {
                 var cue = Guid.TryParse(command.CueId, out var cueId) ? _plan.FirstOrDefault(c => c.Id == cueId) : null;
                 if (cue is null) return new(false, "Este elemento ya no pertenece al orden del culto.");
+                if (cue.Kind == CueKind.Note) return new(false, "Las notas del culto son privadas y no se proyectan.");
                 if (!CheckMedia(cue)) return new(false, "No se encuentra el archivo en la computadora.");
                 PrepareCue(cue);
                 if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
@@ -95,6 +96,7 @@ public partial class MainWindow
                     if (TryHandlePreparedScene(activate: !_handlingStreamDeck, preserve: command.PreserveOther == true, out var projectedScene))
                         return new(projectedScene, StatusText.Text);
                     if (_session.Prepared is null) return new(false, "No hay contenido preparado.");
+                    if (_session.Prepared.Kind == CueKind.Note) return new(false, "Las notas del culto son privadas y no se proyectan.");
                     if (!CheckMedia(_session.Prepared)) return new(false, "No se encuentra el archivo en la computadora.");
                     if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
                     ProjectPrepared();
@@ -128,7 +130,7 @@ public partial class MainWindow
 
     private async void RemoteClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new RemoteDialog(_remote, _workspace.Deck, _workspace.Library.Concat(_workspace.YouTubeSources).Concat(_plan).DistinctBy(c => c.Id).ToArray()) { Owner = this };
+        var dialog = new RemoteDialog(_remote, _workspace.Deck, _workspace.Library.Concat(_workspace.YouTubeSources).Concat(_plan).Where(cue => cue.Kind != CueKind.Note).DistinctBy(c => c.Id).ToArray()) { Owner = this };
         dialog.SnapshotRequested = GetRemoteState;
         dialog.StartRequested = async () =>
         {

@@ -24,7 +24,7 @@ public sealed class PresentationSession
     public void Prepare(Cue cue)
     {
         ArgumentNullException.ThrowIfNull(cue);
-        if (cue.ProgramTitle is { } program)
+        if (cue.Kind != CueKind.Note && cue.ProgramTitle is { } program)
         {
             cue = cue.Copy();
             var path = cue.ProgramTitlePage == 0 ? program.ThemeImagePath : program.PurposeImagePath;
@@ -40,7 +40,7 @@ public sealed class PresentationSession
 
     public void GoLive()
     {
-        if (Prepared is null) return;
+        if (Prepared is null || Prepared.Kind == CueKind.Note) return;
         Live = Prepared.Copy();
         IsBlackout = false;
         IsTextHidden = false;
@@ -49,6 +49,7 @@ public sealed class PresentationSession
 
     public void RestoreOutput(Cue? cue, bool blackout, bool hidden)
     {
+        if (cue?.Kind == CueKind.Note) return;
         Live = cue is null ? null : cue.Copy();
         IsBlackout = blackout;
         IsTextHidden = hidden;
@@ -88,6 +89,8 @@ public sealed class PresentationSession
         if (Live is null || delta == 0) return false;
         var current = plan.Items.FindIndex(cue => cue.Id == Live.Id);
         var next = (long)current + delta;
+        while (next >= 0 && next < plan.Items.Count && plan.Items[(int)next].Kind == CueKind.Note)
+            next += Math.Sign(delta);
         if (current < 0 || next < 0 || next >= plan.Items.Count) return false;
         Prepared = plan.Items[(int)next];
         GoLive();

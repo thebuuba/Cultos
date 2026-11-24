@@ -45,9 +45,6 @@ public partial class MainWindow
             ? "Detener audio por completo" : "Quitar video por completo";
         ReturnToMediaButton.Visibility = background ? Visibility.Visible : Visibility.Collapsed;
         ReturnToMediaButton.IsEnabled = background;
-        BackgroundMediaText.Visibility = _output is not null ? Visibility.Visible : Visibility.Collapsed;
-        BackgroundMediaText.Text = "Imagen: " + VisualChannelTitle + " · Audio: " + AudioChannelTitle;
-        BackgroundMediaText.ToolTip = BackgroundMediaText.Text;
         UpdatePlaybackAvailability();
         UpdatePlaybackOverlay();
     }

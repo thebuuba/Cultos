@@ -11,6 +11,7 @@ public partial class MainWindow
     private readonly Dictionary<int, string> _folderPaths = [];
     private readonly Dictionary<int, (string Path, LocalMediaScan Scan)> _folderCache = [];
     private IReadOnlyList<Cue> _folderItems = [];
+    private IReadOnlyList<string> _folderDirectories = [];
     private int _activeFolderFilter = -1;
     private bool _folderLoading;
     private string? _folderError;
@@ -27,6 +28,8 @@ public partial class MainWindow
         DisposeLibraryFolders();
         _activeFolderFilter = filter;
         _folderItems = [];
+        _folderDirectories = [];
+        _mediaNavigationPath = null;
         _folderError = null;
         _folderLoading = false;
         if (!IsFolderFilter(filter)) return;
@@ -35,6 +38,7 @@ public partial class MainWindow
             && string.Equals(cached.Path, CurrentFolderPath, StringComparison.OrdinalIgnoreCase))
         {
             _folderItems = cached.Scan.Items;
+            _folderDirectories = cached.Scan.Directories;
             _folderError = cached.Scan.Error;
         }
         WatchLibraryFolder();
@@ -63,12 +67,14 @@ public partial class MainWindow
             {
                 if (!showProgress || token.IsCancellationRequested || _closing || filter != _activeFolderFilter || !_folderLoading) return;
                 _folderItems = partial.Items;
+                _folderDirectories = partial.Directories;
                 RefreshMedia();
             });
             var result = await Task.Run(() => LocalMediaFolders.Scan(path, kind, token,
                 showProgress ? progress.Report : null), token);
             if (token.IsCancellationRequested || _closing || filter != _activeFolderFilter) return;
             _folderItems = result.Items;
+            _folderDirectories = result.Directories;
             _folderError = result.Error;
             _folderCache[filter] = (path, result);
         }
@@ -77,6 +83,7 @@ public partial class MainWindow
         {
             if (token.IsCancellationRequested || _closing) return;
             _folderItems = [];
+            _folderDirectories = [];
             _folderError = "No se pudo leer la carpeta.";
         }
         if (token.IsCancellationRequested || _closing) return;
@@ -139,6 +146,8 @@ public partial class MainWindow
         if (e.ChangeType == WatcherChangeTypes.Changed && !supported) return;
         var oldPath = e is RenamedEventArgs renamed ? renamed.OldFullPath : e.FullPath;
         if (supported || MediaLibrary.IsSupported(oldPath) || Directory.Exists(e.FullPath)
+            || _folderDirectories.Any(path => string.Equals(path, oldPath, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(oldPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             || _folderItems.Any(cue => cue.FilePath?.StartsWith(oldPath + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase) == true)) QueueFolderRefresh();
     }

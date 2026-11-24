@@ -1,5 +1,17 @@
 # Validación de Culto Studio
 
+### Carpetas, notas privadas y entrada bíblica — 24 de noviembre de 2026
+
+Respaldo anterior al cambio: `6b65f1d`. Medios muestra las subcarpetas y los archivos de la ubicación actual, con navegación mediante doble clic o Enter y botones Inicio/Subir. La búsqueda incluye descendientes de esa ubicación; al borrarse una carpeta abierta se vuelve a un padre disponible. Las carpetas vacías también aparecen y la navegación no importa ni mueve archivos.
+
+La acción Texto del orden ahora se llama Nota y crea un elemento privado: editor sin número de himno, cuerpo visible en el orden y acción Editar nota. No se prepara su cuerpo para la pantalla, no se proyecta desde el mando y el avance la salta. El tipo privado se conserva al copiar y guardar, y no se admite como capa de escena. Los textos anteriores no se migran automáticamente, pues también incluyen himnos y anuncios: el menú contextual ofrece Convertir en nota privada. La conversión se rechaza mientras ese mismo contenido siga en la salida, incluso si está oculto.
+
+En los campos bíblicos, la flecha derecha acepta el libro y deja un espacio para el capítulo; después del capítulo añade dos puntos para escribir el versículo. Las flechas recorren los segmentos completos seleccionados y conservan la edición normal dentro del texto. Se retiró del panel Escenas la línea de nombres «Imagen: … · Audio: …».
+
+Verificación: 452 pruebas Core y 78 Remote aprobadas; compilación sin errores ni advertencias. Pasaron los ensayos de escritorio `--media-folders`, `--order`, `--bible-tools`, `--compact-order`, `--visual-theme`, `--remote-order`, `--reported-input`, `--bible-to-video`, `--hymn-isolation` y `--split-controls`. Las regresiones de carpetas, notas y flechas fallaron antes del cambio y pasaron después. La prueba de carpetas comprueba que la primera miniatura y su nombre caben juntos, con carpetas presentes, a 1480×900 y 1200×680. Evidencias en `.tools/media-folders-*`, `.tools/private-notes-*`, `.tools/bible-arrows-*` y `.tools/requested-usability-*`.
+
+La revisión de audio encontró una expectativa antigua que contradecía la prioridad del video preparado: se usa la acción explícita `return-media` para recuperar el archivo que sigue sonando. Además, el escenario largo usa el clip de tres segundos en bucle y espera que termine la pausa gradual antes de comparar posiciones. Se conservan las comprobaciones de decodificador, posición y pausa; no cambió el reproductor. Resultado final en `.tools/split-controls-pause-green.log`.
+
 ### Interfaz oscura más sencilla — 24 de noviembre de 2026
 
 Respaldo anterior al cambio: `cc83d34`. La cabecera reúne menús, culto actual y estado de salida en una sola fila. El menú de distribución se llama Vista; los estados usan etiquetas como Vista local y En pantalla. Se mantienen el azul con texto blanco, con superficies oscuras más diferenciadas, controles de forma uniforme, una acción Proyectar más visible con su atajo F5 y orientación cuando el orden está vacío. No se recuperan el título Consola ni la fecha retirados.

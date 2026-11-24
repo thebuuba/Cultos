@@ -18,7 +18,7 @@ public partial class MainWindow
         // Independent video previews use VLC's no-audio mode. Once on air,
         // mirror the output and release the extra decoder.
         _preview.ShowCue(cue is { YouTubeUrl: not null, Capture: null } ? new Cue { Kind = CueKind.Text, Title = cue.Title, Body = "YouTube\n" + cue.Title }
-            : cue?.Kind == CueKind.Audio || (cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
+            : cue?.Kind is CueKind.Audio or CueKind.Note || (cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
             : cue?.Kind == CueKind.PowerPoint ? PowerPointPreview(cue) : cue);
         SyncPreviewSource();
     }

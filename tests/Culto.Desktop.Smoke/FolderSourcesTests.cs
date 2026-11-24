@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Culto.Core;
@@ -19,6 +20,7 @@ internal static partial class Program
         var pictures = Path.Combine(root, "Pictures");
         var downloads = Path.Combine(root, "Downloads");
         Directory.CreateDirectory(Path.Combine(videos, "Nested"));
+        Directory.CreateDirectory(Path.Combine(videos, "Empty"));
         Directory.CreateDirectory(pictures);
         Directory.CreateDirectory(downloads);
 
@@ -71,6 +73,8 @@ internal static partial class Program
         {
             search.Clear();
             filter.SelectedValue = index.ToString();
+            Until(Ready, "Folder category did not finish loading");
+            if (index == 2) Call(window, "NavigateMediaFolder", Path.Combine(videos, "Nested"));
             Until(() => Ready() && HasPaths(expected), "Folder category did not show exactly its expected files");
         }
         void CheckLibraryUnchanged() => Check(workspace.Library.Select(cue => cue.Id).SequenceEqual(oldLibrary.Select(cue => cue.Id)),
@@ -97,7 +101,37 @@ internal static partial class Program
             File.WriteAllText(downloadVideo, "Synthetic discovery fixture; never played");
             File.WriteAllText(Path.Combine(downloads, "Ignored.pdf"), "Unsupported content");
 
-            Test("Folder categories discover nested media and filter Windows sources without importing", () =>
+            Test("Media folders keep nested files separate and preserve projection while navigating", () =>
+            {
+                filter.SelectedValue = "2";
+                Until(Ready, "Videos did not finish discovering folders");
+                Check(view.Count == 0, "Nested videos are mixed into the root folder");
+                var folders = (ListBox)window.FindName("MediaSubfolders");
+                Check(folders.Items.Count == 2, "Nested or empty folders are not visible");
+                var prepared = session.Prepared;
+                var live = session.Live;
+                folders.SelectedIndex = 0;
+                Check(ReferenceEquals(session.Prepared, prepared) && ReferenceEquals(session.Live, live),
+                    "Selecting a folder changes the prepared or live scene");
+                folders.SelectedIndex = 1;
+                var enter = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Enter)
+                    { RoutedEvent = UIElement.PreviewKeyDownEvent, Source = folders };
+                folders.RaiseEvent(enter);
+                Check(enter.Handled, "Enter does not open a selected folder");
+                Check(HasPaths(nestedVideo), "Opening a folder does not show its own files");
+                ((Button)window.FindName("MediaFolderUpButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(view.Count == 0 && folders.Items.Count == 2, "Up does not return to the parent folder");
+                search.Text = "Folder video";
+                Check(HasPaths(nestedVideo), "Searching the root cannot find a nested file");
+                search.Clear();
+                Check(view.Count == 0, "Clearing search leaves nested files mixed together");
+                Call(window, "NavigateMediaFolder", Path.Combine(videos, "Empty"));
+                Directory.Delete(Path.Combine(videos, "Empty"));
+                Until(() => Ready() && ((TextBlock)window.FindName("MediaFolderPathText")).Text == videos && folders.Items.Count == 1,
+                    "Deleting an empty open folder does not return to its surviving parent");
+            });
+
+            Test("Folder categories navigate nested media and filter Windows sources without importing", () =>
             {
                 SelectFolder(2, nestedVideo);
                 Check(view.Single().Kind == CueKind.Video && view.Single().HymnNumber is null,
@@ -122,6 +156,46 @@ internal static partial class Program
                 filter.SelectedValue = "10";
                 Check(HasPaths(imagePath, Path.Combine(pictures, "Wrong category.mp4")), "Returning to Documents cleared its discovered files");
                 Until(Ready, "Documents did not finish revalidating its files");
+            });
+
+            Test("Folders and files stay reachable together in the compact media panel", () =>
+            {
+                Call(window, "ActivateWorkspacePanel", "media");
+                var folderNames = new[] { "Culto de jóvenes", "Música especial", "Fotos del bautismo" };
+                foreach (var name in folderNames) Directory.CreateDirectory(Path.Combine(downloads, name));
+                SelectFolder(6, downloadAudio, downloadImage, downloadVideo);
+                Wait((Task)Call(window, "LoadLibraryFolderAsync")!);
+                var folders = (ListBox)window.FindName("MediaSubfolders");
+                var oldWidth = window.Width; var oldHeight = window.Height;
+                try
+                {
+                    foreach (var width in new[] { 1480, 1200 })
+                    {
+                        window.Width = width; window.Height = width == 1200 ? 680 : 900;
+                        window.UpdateLayout(); PumpFor(150);
+                        library.ScrollIntoView(view.First()); window.UpdateLayout();
+                        CaptureDesignWindow(window, Path.Combine(Environment.CurrentDirectory, ".tools", $"media-folders-{width}.png"));
+                        Check(folders.Items.Count == 3 && folders.ActualHeight >= 30,
+                            $"The media panel hides its folders at {width}: count={folders.Items.Count}, height={folders.ActualHeight}");
+                        Check(library.ActualHeight >= 100, $"Folders consume the file viewport at {width}: height={library.ActualHeight}");
+                        var firstRow = (ListBoxItem)library.ItemContainerGenerator.ContainerFromItem(view.First());
+                        var caption = Descendants(firstRow).OfType<TextBlock>().Single(text => text.Text == view.First().Title);
+                        var captionBounds = caption.TransformToAncestor(library).TransformBounds(new Rect(caption.RenderSize));
+                        var thumbnail = Descendants(firstRow).OfType<MediaThumbnail>().Single();
+                        var thumbnailBounds = thumbnail.TransformToAncestor(library).TransformBounds(new Rect(thumbnail.RenderSize));
+                        Check(thumbnailBounds.Top >= -1 && captionBounds.Bottom <= library.ActualHeight + 1,
+                            $"The first media thumbnail and its name do not fit together at {width}: top={thumbnailBounds.Top}, caption={captionBounds.Bottom}, viewport={library.ActualHeight}");
+                        library.ScrollIntoView(view.Last()); window.UpdateLayout();
+                        Check(library.ItemContainerGenerator.ContainerFromItem(view.Last()) is ListBoxItem { IsVisible: true },
+                            "The last media file is unreachable at " + width);
+                    }
+                }
+                finally
+                {
+                    window.Width = oldWidth; window.Height = oldHeight;
+                    foreach (var name in folderNames) Directory.Delete(Path.Combine(downloads, name));
+                    Wait((Task)Call(window, "LoadLibraryFolderAsync")!);
+                }
             });
 
             Test("Folder search and refresh retain file identity and selection", () =>

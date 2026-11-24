@@ -75,20 +75,28 @@ public sealed class CueEditDialog : Window
     public string Body => _body.Text;
     public CueEditDialog(Cue cue)
     {
-        var panel = DialogUi.Panel(this, "Editar contenido", "Los cambios de biblioteca no alteran elementos ya añadidos al orden.");
+        var privateNote = cue.Kind == CueKind.Note;
+        var panel = DialogUi.Panel(this, privateNote ? "Nota privada del culto" : "Editar contenido", privateNote
+            ? "Anota recordatorios e indicaciones para el equipo. Esta nota permanece en el orden y no se proyecta."
+            : "Los cambios de biblioteca no alteran elementos ya añadidos al orden.");
         _title = new TextBox { Text = cue.Title }; _number = new TextBox { Text = cue.HymnNumber?.ToString() ?? "" };
         var fields = new Grid(); fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) }); fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         var titleField = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }; DialogUi.Label(titleField, "Título", _title); titleField.Children.Add(_title); fields.Children.Add(titleField);
-        var numberField = new StackPanel(); DialogUi.Label(numberField, "N.º de himno (opcional)", _number); numberField.Children.Add(_number); Grid.SetColumn(numberField, 1); fields.Children.Add(numberField); panel.Children.Add(fields);
+        if (privateNote) { fields.ColumnDefinitions[1].Width = new GridLength(0); titleField.Margin = new Thickness(0); }
+        else
+        {
+            var numberField = new StackPanel(); DialogUi.Label(numberField, "N.º de himno (opcional)", _number); numberField.Children.Add(_number); Grid.SetColumn(numberField, 1); fields.Children.Add(numberField);
+        }
+        panel.Children.Add(fields);
         _body = new TextBox { Text = cue.Body, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 120, MaxHeight = 200, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top };
-        if (cue.Kind == CueKind.Text) { DialogUi.Label(panel, "Texto para proyectar", _body); panel.Children.Add(_body); }
+        if (cue.Kind is CueKind.Text or CueKind.Note) { DialogUi.Label(panel, privateNote ? "Nota privada" : "Texto para proyectar", _body); panel.Children.Add(_body); }
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("AmberBrush"), Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed }; panel.Children.Add(error);
         var actions = DialogUi.Actions(panel);
         var cancel = DialogUi.Button("Cancelar", () => DialogResult = false); cancel.IsCancel = true; cancel.Margin = new Thickness(0, 0, 8, 0); actions.Children.Add(cancel);
         var save = DialogUi.Button("Guardar cambios", () =>
         {
             if (CueTitle.Length == 0) { error.Visibility = Visibility.Visible; error.Text = "Escribe un título."; _title.Focus(); return; }
-            if (_number.Text.Trim().Length > 0 && HymnNumber is null) { error.Visibility = Visibility.Visible; error.Text = "El número debe ser un entero positivo."; _number.Focus(); return; }
+            if (!privateNote && _number.Text.Trim().Length > 0 && HymnNumber is null) { error.Visibility = Visibility.Visible; error.Text = "El número debe ser un entero positivo."; _number.Focus(); return; }
             DialogResult = true;
         }, true); save.Margin = new Thickness(0); actions.Children.Add(save);
         Loaded += (_, _) => { _title.Focus(); _title.SelectAll(); };

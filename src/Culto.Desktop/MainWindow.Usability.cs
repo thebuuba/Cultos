@@ -64,6 +64,7 @@ public partial class MainWindow
     private void UpdateUsabilityState()
     {
         if (!_ready) return;
+        ProjectButton.IsEnabled = _session.Prepared?.Kind != CueKind.Note;
         UpdatePlaybackAvailability();
         UpdatePowerPointPanel();
         PlanList.LiveCueId = _output is not null ? _session.Live?.Id : null;
@@ -107,7 +108,8 @@ public partial class MainWindow
             return $"Diapositiva {_powerPointSlideIndex} de {_powerPoint.SlideCount}";
         var orderIndex = _plan.ToList().FindIndex(cue => cue.Id == live.Id);
         if (orderIndex >= 0)
-            return orderIndex + 1 < _plan.Count ? "Siguiente: " + _plan[orderIndex + 1].Title : "Fin del orden";
+            return _plan.Skip(orderIndex + 1).FirstOrDefault(cue => cue.Kind != CueKind.Note) is { } next
+                ? "Siguiente: " + next.Title : "Fin del orden";
         if (_liveReading is not null)
         {
             var readingIndex = _liveReading.ToList().FindIndex(cue => cue.Id == live.Id);

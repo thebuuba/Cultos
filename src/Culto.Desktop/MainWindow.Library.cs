@@ -177,9 +177,9 @@ public partial class MainWindow
     }
     private void AddOrderTextClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new CueEditDialog(new Cue { Kind = CueKind.Text, Title = "Texto" }) { Owner = this };
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.Body)) return;
-        AddToPlan(new Cue { Kind = CueKind.Text, Title = dialog.CueTitle, Body = dialog.Body });
+        var dialog = new CueEditDialog(new Cue { Kind = CueKind.Note, Title = "Nota del culto" }) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        AddToPlan(new Cue { Kind = CueKind.Note, Title = dialog.CueTitle, Body = dialog.Body });
     }
     private void MoveUpClick(object sender, RoutedEventArgs e) => MoveSelected(-1);
     private void MoveDownClick(object sender, RoutedEventArgs e) => MoveSelected(1);

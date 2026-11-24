@@ -41,7 +41,9 @@ internal static partial class Program
                 PumpFor(5200);
                 Check(search.Text == "" && media.Text == "nueva busqueda", "Playback reset touched a different source search");
                 var folders = Field<IReadOnlyList<Cue>>(window, "_folderItems");
-                var mediaCue = new Cue { Title = "medio sintetico", Kind = CueKind.Text, Body = "Medio" };
+                var folderRoot = Field<Dictionary<int, string>>(window, "_folderPaths")[Field<int>(window, "_activeFolderFilter")];
+                var mediaCue = new Cue { Title = "medio sintetico", Kind = CueKind.Text, Body = "Medio",
+                    FilePath = System.IO.Path.Combine(folderRoot, "medio-sintetico.txt") };
                 try
                 {
                     SetField(window, "_folderItems", new[] { mediaCue });

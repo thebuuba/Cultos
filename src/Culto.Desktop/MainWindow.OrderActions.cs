@@ -49,6 +49,11 @@ public partial class MainWindow
         var pasteMenu = new ContextMenu();
         var paste = new MenuItem { Header = "Pegar enlace de YouTube", InputGestureText = "Ctrl+V" };
         paste.Click += PasteYouTubeLinkClick; pasteMenu.Items.Add(paste); PlanList.ContextMenu = pasteMenu;
+        pasteMenu.Opened += (_, _) =>
+        {
+            while (pasteMenu.Items.Count > 1) pasteMenu.Items.RemoveAt(1);
+            if (PlanList.SelectedItem is Cue cue) AddOrderNoteMenuItems(pasteMenu, cue);
+        };
         PlanList.PreviewKeyDown += (_, e) =>
         {
             if (!_ready || e.Key != Key.V || Keyboard.Modifiers != ModifierKeys.Control || e.OriginalSource is TextBoxBase) return;
@@ -78,6 +83,9 @@ public partial class MainWindow
         _orderActionCue = cue;
         OrderActionsPanel.Tag = cue;
         OrderActionsPanel.ToolTip = cue.Title;
+        OrderPlayButton.Content = cue.Kind == CueKind.Note ? "Editar nota" : "Reproducir";
+        System.Windows.Automation.AutomationProperties.SetName(OrderPlayButton,
+            cue.Kind == CueKind.Note ? "Editar nota privada del culto" : "Reproducir elemento del orden");
         // Reserve the same space while hidden so the first click cannot move the
         // clicked row before a second click or the start of a drag.
         OrderActionsPanel.Visibility = Visibility.Visible;
@@ -95,8 +103,51 @@ public partial class MainWindow
     {
         if (!_ready || _orderActionCue is not Cue cue || !_plan.Contains(cue)) return;
         PlanList.SelectedItem = cue;
+        if (cue.Kind == CueKind.Note) { EditOrderNote(cue); return; }
         if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
         ProjectPreparedFromInput();
+    }
+
+    private void EditOrderNote(Cue cue)
+    {
+        if (cue.Kind != CueKind.Note || !_plan.Contains(cue)) return;
+        var dialog = new CueEditDialog(cue) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        var previous = (cue.Title, cue.Body);
+        cue.Title = dialog.CueTitle; cue.Body = dialog.Body;
+        if (!SaveWorkspace()) (cue.Title, cue.Body) = previous;
+        PlanList.Items.Refresh(); PrepareCue(cue); ShowOrderActions(cue);
+    }
+
+    private void AddOrderNoteMenuItems(ContextMenu menu, Cue cue)
+    {
+        if (!_plan.Contains(cue)) return;
+        if (cue.Kind == CueKind.Note)
+        {
+            var edit = new MenuItem { Header = "Editar nota privada…" };
+            edit.Click += (_, _) => EditOrderNote(cue);
+            menu.Items.Add(edit);
+        }
+        else if (cue is { Kind: CueKind.Text, Clock: null, ProgramTitle: null })
+        {
+            var convert = new MenuItem { Header = "Convertir en nota privada" };
+            convert.Click += (sender, e) => { PlanList.SelectedItem = cue; ConvertOrderTextToNoteClick(sender!, e); };
+            menu.Items.Add(convert);
+        }
+    }
+
+    private void ConvertOrderTextToNoteClick(object sender, RoutedEventArgs e)
+    {
+        if (PlanList.SelectedItem is not Cue { Kind: CueKind.Text, Clock: null, ProgramTitle: null } cue) return;
+        if (_session.Live?.Id == cue.Id)
+        {
+            SetStatus("Cambia el contenido en pantalla antes de convertir este texto en nota privada.");
+            return;
+        }
+        cue.Kind = CueKind.Note;
+        if (!SaveWorkspace()) { cue.Kind = CueKind.Text; return; }
+        PlanList.Items.Refresh(); PrepareCue(cue); ShowOrderActions(cue);
+        SetStatus("Convertido en nota privada. Su contenido se conserva y ya no se proyectará.");
     }
 
     private void DeleteOrderActionClick(object sender, RoutedEventArgs e)

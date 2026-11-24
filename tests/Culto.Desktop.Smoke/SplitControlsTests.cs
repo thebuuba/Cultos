@@ -78,6 +78,8 @@ internal static partial class Program
             var clip = new Cue { Kind = CueKind.Video, Title = "Himno para audio", FilePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "test.mkv") };
             Call(window, "PrepareCue", clip, null); Call(window, "ProjectPrepared");
             var output = Field<ProjectionSurface>(window, "_output");
+            // This multi-step scenario must outlive the three-second fixture.
+            output.Loop = true;
             output.PlaybackError += message => Console.WriteLine("PLAYBACK ERROR " + message);
             try { UntilSplit(() => !output.IsTransitioning && output.IsPlaying, "Initial video never started"); }
             finally { Console.WriteLine($"START displayed={output.DisplayedCue?.Title}, transition={output.IsTransitioning}, playing={output.IsPlaying}, pause={output.IsPaused}, position={output.Position}, status={((TextBlock)window.FindName("StatusText")).Text}"); }
@@ -88,14 +90,16 @@ internal static partial class Program
             var otherVideo = clip.Copy(newId: true); otherVideo.Title = "Otro video preparado";
             Call(window, "PrepareCue", otherVideo, null);
             var videoScene = ((Culto.Remote.RemoteSnapshot)Call(window, "BuildRemoteState")!).Scenes!.Single(scene => scene.Id == "video");
-            Check(videoScene.Available && videoScene.Detail == clip.Title, "Video scene did not prefer the already playing clip");
+            Check(videoScene.Available && videoScene.Detail == otherVideo.Title, "Video scene did not advertise the prepared clip");
             var position = output.Position;
             var videoResult = (Culto.Remote.CommandResult)Call(window, "ExecuteRemote",
-                new Culto.Remote.RemoteCommand("scene", "scene-playing-video", ButtonId: "video"))!;
+                new Culto.Remote.RemoteCommand("return-media", "return-playing-video"))!;
             UntilSplit(() => !output.IsTransitioning && !session.IsTextHidden, "Video scene did not restore the picture");
             Check(videoResult.Success && ReferenceEquals(playing, output.ActiveSurface) && output.Position >= position - .2,
-                "Video scene restarted the playing clip or chose the prepared clip");
+                "Return to media restarted the playing clip or chose the prepared clip");
             Call(window, "TogglePause");
+            // IsPaused reports intent immediately; the decoder stops after its audio fade.
+            UntilSplit(() => output.IsPaused && !output.IsPlaying && !output.HasEnded, "Video did not finish pausing");
             position = output.Position;
             Call(window, "ExecuteRemote", new Culto.Remote.RemoteCommand("scene", "scene-repeat-paused", ButtonId: "video"));
             PumpFor(300);
@@ -124,7 +128,6 @@ internal static partial class Program
             UntilSplit(() => !output.IsTransitioning && output.HasBackgroundMedia && output.IsPlaying, "Audio-only selected file never started");
             Check(session.IsTextHidden, "Audio-only file removed the logo from the visual session");
             Call(window, "UpdateBackgroundAudioState");
-            Check(((TextBlock)window.FindName("BackgroundMediaText")).Text.Contains("Himno para audio"), "Separate audio label missing");
             Check(((FrameworkElement)window.FindName("MediaPlaybackPanel")).Visibility == Visibility.Visible, "Logo background audio has no volume/transport");
             Call(window, "ShowPlaybackOverlay", false);
             Call(window, "UpdateBackgroundAudioState");

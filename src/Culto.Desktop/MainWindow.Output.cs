@@ -60,6 +60,7 @@ public partial class MainWindow
     }
     private bool CheckMedia(Cue cue)
     {
+        if (cue.Kind == CueKind.Note) { SetStatus("Esta nota es privada y no se proyecta."); return false; }
         if (cue.Clock is { } clock)
         {
             try
@@ -267,6 +268,8 @@ public partial class MainWindow
         else if (index >= 0)
         {
             var nextIndex = index + delta;
+            while (nextIndex >= 0 && nextIndex < _plan.Count && _plan[nextIndex].Kind == CueKind.Note)
+                nextIndex += Math.Sign(delta);
             if (nextIndex < 0 || nextIndex >= _plan.Count) { SetStatus("Has llegado al límite del orden de culto."); return; }
             if (_plan[nextIndex].YouTubeUrl is not null || _plan[nextIndex].Clock is not null || clockCursor is not null)
             {

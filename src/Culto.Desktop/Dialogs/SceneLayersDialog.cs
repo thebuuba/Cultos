@@ -72,7 +72,7 @@ public sealed class SceneLayersDialog : Window
         AddButton(layerActions, "Hacia atrás ↓", () => Reorder(-1));
         AddButton(layerActions, "Hacia delante ↑", () => Reorder(1));
         DialogUi.Label(panel, "Añadir fuente guardada", _sources);
-        foreach (var source in sources.Where(c => c.Kind is not (CueKind.Scene or CueKind.PowerPoint)).DistinctBy(c => c.Id))
+        foreach (var source in sources.Where(c => c.Kind is not (CueKind.Scene or CueKind.PowerPoint or CueKind.Note)).DistinctBy(c => c.Id))
             _sources.Items.Add(source);
         if (_sources.Items.Count > 0) _sources.SelectedIndex = 0;
         panel.Children.Add(_sources);

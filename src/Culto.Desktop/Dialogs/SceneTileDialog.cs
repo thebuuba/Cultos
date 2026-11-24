@@ -199,7 +199,7 @@ public sealed class SceneTileDialog : Window
         "image" => cue.Kind == CueKind.Image, "video" => cue.Kind == CueKind.Video, "audio" => cue.Kind == CueKind.Audio,
         "browser" => cue.Kind == CueKind.BrowserSource, "youtube" => cue.Kind == CueKind.WindowCapture,
         "scene" => cue.Kind == CueKind.Scene, "powerpoint" => cue.Kind == CueKind.PowerPoint,
-        "cue" => true, _ => false
+        "cue" => cue.Kind != CueKind.Note, _ => false
     };
     private void FillContent()
     {

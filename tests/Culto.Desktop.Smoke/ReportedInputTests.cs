@@ -40,12 +40,13 @@ internal static partial class Program
             var previous = Field<IReadOnlyList<Cue>>(window, "_folderItems");
             var query = (TextBox)window.FindName("MediaSearch");
             var oldQuery = query.Text;
+            var folderRoot = Field<Dictionary<int, string>>(window, "_folderPaths")[Field<int>(window, "_activeFolderFilter")];
             var cues = new[]
             {
-                new Cue { Kind = CueKind.Video, Title = "Canción de adoración", FilePath = "cancion.mp4" },
-                new Cue { Kind = CueKind.Video, Title = "Otro", FilePath = "BENDICIÓN.mp4" },
-                new Cue { Kind = CueKind.Video, Title = "Jesus", FilePath = "normal.mp4" },
-                new Cue { Kind = CueKind.Video, Title = "Sin coincidencia", FilePath = "otro.mp4" }
+                new Cue { Kind = CueKind.Video, Title = "Canción de adoración", FilePath = Path.Combine(folderRoot, "cancion.mp4") },
+                new Cue { Kind = CueKind.Video, Title = "Otro", FilePath = Path.Combine(folderRoot, "BENDICIÓN.mp4") },
+                new Cue { Kind = CueKind.Video, Title = "Jesus", FilePath = Path.Combine(folderRoot, "normal.mp4") },
+                new Cue { Kind = CueKind.Video, Title = "Sin coincidencia", FilePath = Path.Combine(folderRoot, "otro.mp4") }
             };
             try
             {

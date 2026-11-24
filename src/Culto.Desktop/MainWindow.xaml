@@ -199,9 +199,11 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="52"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="OrderNumber" Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.AbsoluteIndex), Converter={StaticResource OrderNumberConverter}}"
                    FontSize="10" Style="{StaticResource ItemMetadataText}" VerticalAlignment="Center"/>
-        <local:MediaThumbnail Grid.Column="1" Cue="{Binding}" Width="46" Height="34" ShowDuration="True"/>
+        <local:MediaThumbnail x:Name="OrderThumbnail" Grid.Column="1" Cue="{Binding}" Width="46" Height="34" ShowDuration="True"/>
+        <TextBlock x:Name="OrderNoteIcon" Grid.Column="1" Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Nota privada, no se proyecta" AutomationProperties.Name="Nota privada, no se proyecta"/>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
           <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="OrderPrivateNote" Text="{Binding Body, StringFormat='Nota privada: {0}'}" ToolTip="{Binding Body}" FontSize="11" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Opacity="0.8"/>
           <TextBlock x:Name="OrderAnnouncer" Text="{Binding Announcer, StringFormat='Anuncia: {0}'}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Announcer}" Opacity="0.8"/>
         </StackPanel>
         <TextBlock Grid.Column="3" Text="EN VIVO" FontSize="9" FontWeight="Bold" Foreground="{StaticResource OnActionBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
@@ -212,6 +214,11 @@
         </Border>
       </Grid>
       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="Note">
+          <Setter TargetName="OrderThumbnail" Property="Visibility" Value="Collapsed"/>
+          <Setter TargetName="OrderNoteIcon" Property="Visibility" Value="Visible"/>
+          <Setter TargetName="OrderPrivateNote" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
         <DataTrigger Binding="{Binding YouTubeUrl}" Value="{x:Null}"><Setter TargetName="OrderYouTubeBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding YouTubeUrl}" Value=""><Setter TargetName="OrderYouTubeBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding Announcer}" Value=""><Setter TargetName="OrderAnnouncer" Property="Visibility" Value="Collapsed"/></DataTrigger>
@@ -479,7 +486,6 @@
   </ScrollViewer>
   <StackPanel Grid.Row="2">
       <Button x:Name="ReturnToMediaButton" Content="Volver al video" Click="ReturnToMediaClick" Visibility="Collapsed" FontSize="12" Padding="8,5" MinHeight="30" ToolTip="Volver al video · F9"/>
-      <TextBlock x:Name="BackgroundMediaText" Visibility="Collapsed" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="3,3"/>
   </StackPanel>
   </Grid>
 </Border>
@@ -699,13 +705,13 @@
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <WrapPanel>
               <TextBlock Text="Elementos del culto" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-              <Button Content="+ Texto" Click="AddOrderTextClick" MinHeight="28" Padding="7,3" Margin="8,0,0,0" FontSize="12" AutomationProperties.Name="Agregar texto al orden de culto"/>
+              <Button Content="+ Nota" Click="AddOrderTextClick" MinHeight="28" Padding="7,3" Margin="8,0,0,0" FontSize="12" ToolTip="Anotación privada para organizar el culto; no se proyecta" AutomationProperties.Name="Agregar nota privada al orden de culto"/>
             </WrapPanel>
             <TextBlock Grid.Column="1" x:Name="PlanCountText" Text="0" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0"/>
             <Button Grid.Column="2" Content="⋯" Click="OpenActionsClick" Padding="8,2" MinHeight="30" FontSize="18" AutomationProperties.Name="Organizar el orden">
               <Button.ContextMenu><ContextMenu>
                 <MenuItem Header="Pegar enlace de YouTube" InputGestureText="Ctrl+V" Click="PasteYouTubeLinkClick"/>
-                <MenuItem Header="Agregar texto o anuncio…" Click="AddOrderTextClick"/>
+                <MenuItem Header="Agregar nota privada…" Click="AddOrderTextClick"/>
                 <MenuItem Header="Subir elemento" Click="MoveUpClick"/>
                 <MenuItem Header="Bajar elemento" Click="MoveDownClick"/>
                 <Separator/>
@@ -736,7 +742,7 @@
                 <Button.ContextMenu><ContextMenu>
                   <MenuItem x:Name="AddOrderLibrary" Header="Himno o contenido de biblioteca…" Tag="0" Click="AddOrderSourceClick"/>
                   <MenuItem x:Name="AddOrderBible" Header="Pasaje de la Biblia…" Tag="1" Click="AddOrderSourceClick"/>
-                  <MenuItem x:Name="AddOrderText" Header="Texto o anuncio…" Click="AddOrderTextClick"/>
+                  <MenuItem x:Name="AddOrderText" Header="Nota privada del culto…" Click="AddOrderTextClick"/>
                   <MenuItem Header="Reloj y temporizador…" Click="OpenClockPanelClick"/>
                   <MenuItem Header="Colección de videos…" Click="VideoCollectionsClick"/>
                   <MenuItem Header="Culto guardado…" Click="SavedServicesClick"/>
@@ -757,7 +763,6 @@
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel LastChildFill="True">
-        <Button x:Name="ChooseMediaFolderButton" DockPanel.Dock="Right" Content="&#xED25;" FontFamily="Segoe MDL2 Assets" Click="ChooseMediaFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios"/>
         <ListBox x:Name="MediaFolders" SelectedValuePath="Tag" SelectionChanged="MediaFolderChanged" ItemContainerStyle="{StaticResource FilterChip}" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Carpetas de medios">
           <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
           <ListBoxItem Content="Videos" Tag="2"/><ListBoxItem Content="Imágenes" Tag="3"/><ListBoxItem Content="Descargas" Tag="6"/>
@@ -780,12 +785,26 @@
         </Button>
         <Button x:Name="MediaRefreshButton" Grid.Column="3" Content="&#xE72C;" Click="RefreshFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar medios"/>
       </Grid>
-      <TextBlock Grid.Row="2" x:Name="MediaFolderPathText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="2,0,0,7" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <DockPanel Grid.Row="2" x:Name="MediaNavigationBar" LastChildFill="True" Margin="0,0,0,7">
+        <Button x:Name="MediaFolderHomeButton" Content="Inicio" Click="MediaFolderHomeClick" FontSize="11" MinHeight="28" Padding="7,3" Margin="0,0,4,0" ToolTip="Volver a la carpeta principal" AutomationProperties.Name="Carpeta principal de medios"/>
+        <Button x:Name="MediaFolderUpButton" Content="Subir" Click="MediaFolderUpClick" FontSize="11" MinHeight="28" Padding="7,3" Margin="0,0,8,0" ToolTip="Subir una carpeta · Alt+↑" AutomationProperties.Name="Subir una carpeta de medios"/>
+        <Button x:Name="ChooseMediaFolderButton" Content="&#xED25;" FontFamily="Segoe MDL2 Assets" Click="ChooseMediaFolderClick" Style="{StaticResource PlayerButton}" MinHeight="28" Padding="6,3" Margin="0,0,8,0" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios"/>
+        <TextBlock x:Name="MediaFolderPathText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </DockPanel>
       <Grid Grid.Row="3">
-        <ListBox x:Name="MediaList" SelectionChanged="MediaSelectionChanged" MouseDoubleClick="MediaDoubleClick" PreviewKeyDown="MediaListKeyDown"
+        <Grid.RowDefinitions><RowDefinition x:Name="MediaSubfoldersRow" Height="Auto" MaxHeight="120"/><RowDefinition x:Name="MediaFilesRow" Height="*"/></Grid.RowDefinitions>
+        <ListBox x:Name="MediaSubfolders" Grid.Row="0" MouseDoubleClick="MediaSubfolderDoubleClick" PreviewKeyDown="MediaSubfolderKeyDown" SelectionChanged="MediaSubfolderSelectionChanged" ItemContainerStyle="{StaticResource CompactCueRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" Margin="0,0,0,6" AutomationProperties.Name="Subcarpetas de medios">
+          <ListBox.ItemTemplate><DataTemplate>
+            <DockPanel ToolTip="{Binding Path}" LastChildFill="True" MinHeight="30">
+              <Path Data="M 1,4 H 7 L 9,6 H 19 V 17 H 1 Z" Width="20" Height="18" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" StrokeThickness="1.5" Margin="3,0,10,0" VerticalAlignment="Center"/>
+              <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+          </DataTemplate></ListBox.ItemTemplate>
+        </ListBox>
+        <ListBox x:Name="MediaList" Grid.Row="1" SelectionChanged="MediaSelectionChanged" MouseDoubleClick="MediaDoubleClick" PreviewKeyDown="MediaListKeyDown"
                  ItemsPanel="{StaticResource MediaTilesPanel}" ItemTemplate="{StaticResource MediaTileTemplate}" ItemContainerStyle="{StaticResource MediaTileItem}"
                  ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Archivos de medios"/>
-        <TextBlock x:Name="MediaEmptyText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12" IsHitTestVisible="False"/>
+        <TextBlock x:Name="MediaEmptyText" Grid.Row="1" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12" IsHitTestVisible="False"/>
       </Grid>
       <Grid Grid.Row="4" Margin="0,7,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -957,7 +976,7 @@
               </Grid>
               <Grid Grid.Row="2" Margin="0,0,0,10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="62"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <ComboBox x:Name="BibleBookPicker" Margin="0,0,5,0" Padding="10,5,28,5" MinHeight="32" FontSize="12" SelectionChanged="BibleBookChanged" PreviewKeyDown="BibleBookKeyDown" LostKeyboardFocus="BibleBookLostFocus" MaxDropDownHeight="360" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" ToolTip="Libro o cita completa, como Lucas 5:14. Pulsa Enter para buscar." AutomationProperties.Name="Libro de la Biblia"/>
+                <ComboBox x:Name="BibleBookPicker" Margin="0,0,5,0" Padding="10,5,28,5" MinHeight="32" FontSize="12" SelectionChanged="BibleBookChanged" PreviewKeyDown="BibleBookKeyDown" LostKeyboardFocus="BibleBookLostFocus" MaxDropDownHeight="360" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" ToolTip="Libro o cita completa, como Lucas 5:14. Pulsa → para escribir capítulo y versículo, y Enter para buscar." AutomationProperties.Name="Libro de la Biblia"/>
                 <ComboBox Grid.Column="1" x:Name="BibleChapterPicker" Margin="0,0,5,0" Padding="8,5,26,5" MinHeight="32" FontSize="12" SelectionChanged="BibleChapterChanged" MaxDropDownHeight="300" ToolTip="Capítulo" AutomationProperties.Name="Capítulo de la Biblia"/>
                 <ComboBox Grid.Column="2" x:Name="BibleVersePicker" Margin="0,0,5,0" Padding="8,5,26,5" MinHeight="32" FontSize="12" SelectionChanged="BibleVerseChanged" MaxDropDownHeight="300" ToolTip="Versículo" AutomationProperties.Name="Versículo de la Biblia"/>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
@@ -968,7 +987,7 @@
               <StackPanel Grid.Row="1" Margin="0,0,0,10">
 
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBox x:Name="BibleQuery" TextChanged="BibleQueryChanged" PreviewKeyDown="BibleQueryKeyDown" AutomationProperties.Name="Cita o palabras de la Biblia" FontSize="13" MinHeight="40" ToolTip="Génesis 1:1-5 · Jn 3 16 · una frase"/>
+                  <TextBox x:Name="BibleQuery" TextChanged="BibleQueryChanged" PreviewKeyDown="BibleQueryKeyDown" AutomationProperties.Name="Cita o palabras de la Biblia" FontSize="13" MinHeight="40" ToolTip="Génesis 1:1-5 · Jn 3 16 · una frase. Usa ← y → para pasar entre libro, capítulo y versículo."/>
                   <TextBlock Text="Ej. Juan 3:16" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BibleQuery}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                   </TextBlock>

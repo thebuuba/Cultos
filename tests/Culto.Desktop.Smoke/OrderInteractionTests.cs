@@ -30,6 +30,16 @@ internal static partial class Program
         // These WPF mouse events are direct; preserve the hit row as their source.
         void DoubleClick(Cue cue) => list.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
             { RoutedEvent = Control.MouseDoubleClickEvent, Source = Row(cue) });
+        ContextMenu OpenContext(Cue cue)
+        {
+            var row = Row(cue);
+            list.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Right)
+                { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent, Source = row });
+            window.UpdateLayout();
+            return PresentationSource.CurrentSources.Cast<PresentationSource>().Select(source => source.RootVisual)
+                .OfType<System.Windows.Media.Visual>().SelectMany(Descendants).OfType<ContextMenu>()
+                .Single(menu => menu.IsOpen && ReferenceEquals(menu.PlacementTarget, row));
+        }
         try
         {
             plan.Clear(); plan.Add(a); plan.Add(b); plan.Add(video); Call(window, "UpdatePlanCount");
@@ -203,6 +213,103 @@ internal static partial class Program
                         "Add menu opened wrong source");
                 }
                 Check(ReferenceEquals(live, session.Live), "Add menu changed live output");
+            });
+
+            Test("Order text creates an editable private note and cannot change the projection", () =>
+            {
+                Call(window, "PrepareCue", a, null); Call(window, "ProjectPrepared");
+                var live = session.Live;
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var editor = Application.Current.Windows.OfType<Culto.Desktop.Dialogs.CueEditDialog>().Single();
+                    Check(editor.Title == "Nota privada del culto", "Order note opens a projection editor");
+                    Check(!Descendants(editor).OfType<TextBlock>().Any(text => text.Text == "N.º de himno (opcional)"),
+                        "Private note editor asks for a hymn number");
+                    Field<TextBox>(editor, "_title").Text = "Recordatorio";
+                    Field<TextBox>(editor, "_body").Text = "Esperar al director antes de continuar";
+                    if (Environment.GetEnvironmentVariable("ELEVA_CAPTURE_NOTES_DIR") is { Length: > 0 } captureFolder)
+                    {
+                        Directory.CreateDirectory(captureFolder); editor.UpdateLayout();
+                        CaptureDesignWindow(editor, Path.Combine(captureFolder, "nota-privada-editor.png"));
+                    }
+                    Descendants(editor).OfType<Button>().Single(button => button.Content as string == "Guardar cambios")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }));
+                Call(window, "AddOrderTextClick", window, new RoutedEventArgs());
+                var note = plan.Last();
+                Check(note.Kind == CueKind.Note && note.Body == "Esperar al director antes de continuar", "Order note is not private or lost its text");
+                Call(window, "ProjectPrepared");
+                Check(ReferenceEquals(session.Live, live), "Projecting a note changed the live content");
+                var output = Field<ProjectionSurface>(window, "_output");
+                var displayed = output.DisplayedCue;
+                output.ShowCue(note);
+                Check(ReferenceEquals(output.DisplayedCue, displayed), "Renderer accepted a private note");
+                Check(Field<ProjectionSurface>(window, "_preview").DisplayedCue?.Kind != CueKind.Note,
+                    "Private note was rendered as a projection preview");
+                Check(!((Button)window.FindName("ProjectButton")).IsEnabled, "Private note still enables Project");
+                var remote = (Culto.Remote.RemoteSnapshot)Call(window, "BuildRemoteState")!;
+                Check(remote.Order!.All(cue => cue.Id != note.Id.ToString()), "Private note is offered as a remote projection cue");
+                var rejected = (Culto.Remote.CommandResult)Call(window, "ExecuteRemote", new Culto.Remote.RemoteCommand("cue", "private-note", CueId: note.Id.ToString()))!;
+                Check(!rejected.Success && ReferenceEquals(session.Live, live), "Remote command projected a private note");
+                Call(window, "ShowOrderActions", note);
+                var noteMenu = OpenContext(note);
+                Check(noteMenu.Items.OfType<MenuItem>().Any(item => item.Header as string == "Editar nota privada…"),
+                    "Right click does not offer editing the private note");
+                noteMenu.IsOpen = false;
+                if (Environment.GetEnvironmentVariable("ELEVA_CAPTURE_NOTES_DIR") is { Length: > 0 } captureFolder)
+                {
+                    window.UpdateLayout(); CaptureDesignWindow(window, Path.Combine(captureFolder, "nota-privada-orden.png"));
+                }
+                Check(((Button)window.FindName("OrderPlayButton")).Content as string == "Editar nota", "Private note offers a playback action");
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var editor = Application.Current.Windows.OfType<Culto.Desktop.Dialogs.CueEditDialog>().Single();
+                    Field<TextBox>(editor, "_body").Text = "Nota revisada";
+                    Descendants(editor).OfType<Button>().Single(button => button.Content as string == "Guardar cambios")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }));
+                DoubleClick(note);
+                Check(note.Body == "Nota revisada" && ReferenceEquals(session.Live, live), "Double click did not edit the note privately");
+                plan.Remove(note);
+            });
+            Test("A short private reminder can be saved with only a title", () =>
+            {
+                var count = plan.Count;
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var editor = Application.Current.Windows.OfType<Culto.Desktop.Dialogs.CueEditDialog>().Single();
+                    Field<TextBox>(editor, "_title").Text = "Esperar al director";
+                    Field<TextBox>(editor, "_body").Text = "";
+                    Descendants(editor).OfType<Button>().Single(button => button.Content as string == "Guardar cambios")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }));
+                Call(window, "AddOrderTextClick", window, new RoutedEventArgs());
+                Check(plan.Count == count + 1 && plan.Last() is { Kind: CueKind.Note, Title: "Esperar al director", Body: "" },
+                    "Saving a title-only reminder silently discarded it");
+                plan.RemoveAt(plan.Count - 1);
+            });
+            Test("Existing order text can become a private note without changing the library or live copy", () =>
+            {
+                var text = new Cue { Title = "Anotación antigua", Body = "Mantener este contenido" };
+                plan.Add(text);
+                Call(window, "PrepareCue", text, null); Call(window, "ProjectPrepared");
+                var live = session.Live;
+                list.SelectedItem = text;
+                var context = OpenContext(text);
+                context.Items.OfType<MenuItem>().Single(item => item.Header as string == "Convertir en nota privada")
+                    .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                context.IsOpen = false;
+                Check(text.Kind == CueKind.Text && ReferenceEquals(session.Live, live),
+                    "A visible text was labeled private while its projected copy remained public");
+                Call(window, "PrepareCue", a, null); Call(window, "ProjectPrepared");
+                live = session.Live;
+                list.SelectedItem = text;
+                Call(window, "ConvertOrderTextToNoteClick", window, new RoutedEventArgs());
+                Check(text.Kind == CueKind.Note && text.Body == "Mantener este contenido", "Conversion changed the note text");
+                Check(ReferenceEquals(session.Live, live) && session.Live?.Kind == CueKind.Text, "Conversion changed the existing live snapshot");
+                Call(window, "ProjectPrepared");
+                Check(ReferenceEquals(session.Live, live), "Converted note can still be projected");
+                plan.Remove(text);
             });
 
             Test("Library double click projects its row and ignores empty space", () =>

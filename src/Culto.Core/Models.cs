@@ -1,6 +1,6 @@
 namespace Culto.Core;
 
-public enum CueKind { Text, Bible, Image, Video, Audio, PowerPoint, WindowCapture, BrowserSource, Scene }
+public enum CueKind { Text, Bible, Image, Video, Audio, PowerPoint, WindowCapture, BrowserSource, Scene, Note }
 
 public sealed record ProgramTitle(string ThemeImagePath, string PurposeImagePath, string ThemeText = "", string PurposeText = "");
 
