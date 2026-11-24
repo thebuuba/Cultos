@@ -9,7 +9,7 @@ namespace Culto.Desktop.Dialogs;
 
 public static class DialogUi
 {
-    public static StackPanel Panel(Window window, string title, string description)
+    public static StackPanel Panel(Window window, string title, string? description = null)
     {
         window.Style = (Style)Application.Current.FindResource(typeof(Window));
         window.Title = title; window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -18,8 +18,9 @@ public static class DialogUi
         window.MaxWidth = Math.Max(420, SystemParameters.WorkArea.Width - 48);
         window.ResizeMode = ResizeMode.CanResize;
         var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 16), Style = (Style)window.FindResource("MutedText") });
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        if (!string.IsNullOrWhiteSpace(description))
+            panel.Children.Add(new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16), Style = (Style)window.FindResource("MutedText") });
         window.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         return panel;
     }
@@ -76,10 +77,9 @@ public sealed class CueEditDialog : Window
     public CueEditDialog(Cue cue)
     {
         var privateNote = cue.Kind == CueKind.Note;
-        var panel = DialogUi.Panel(this, privateNote ? "Nota privada del culto" : "Editar contenido", privateNote
-            ? "Anota recordatorios e indicaciones para el equipo. Esta nota permanece en el orden y no se proyecta."
-            : "Los cambios de biblioteca no alteran elementos ya añadidos al orden.");
+        var panel = DialogUi.Panel(this, privateNote ? "Nota privada del culto" : "Editar contenido");
         _title = new TextBox { Text = cue.Title }; _number = new TextBox { Text = cue.HymnNumber?.ToString() ?? "" };
+        _title.ToolTip = privateNote ? "No se proyecta" : "Los cambios de biblioteca no alteran elementos ya añadidos al orden.";
         var fields = new Grid(); fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) }); fields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         var titleField = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }; DialogUi.Label(titleField, "Título", _title); titleField.Children.Add(_title); fields.Children.Add(titleField);
         if (privateNote) { fields.ColumnDefinitions[1].Width = new GridLength(0); titleField.Margin = new Thickness(0); }
@@ -111,8 +111,8 @@ public sealed class DisplayDialog : Window
     public DisplayDialog(IReadOnlyList<DisplayInfo> displays, string? selectedDevice, bool capture = false)
     {
         var panel = DialogUi.Panel(this, capture ? "Capturar pantalla" : "Pantalla de la iglesia",
-            capture ? "La consola se minimizará durante 1,5 segundos. Se guardará una imagen de la pantalla elegida para que puedas revisarla antes de proyectar."
-                : displays.Count == 0 ? "Sin pantalla externa disponible" : "Salida HDMI");
+            capture ? "La consola se minimizará durante 1,5 segundos para tomar la captura."
+                : displays.Count == 0 ? "Sin pantalla externa disponible" : null);
         _screens = new ComboBox { ItemsSource = displays, DisplayMemberPath = "Label", Margin = new Thickness(0, 0, 0, 12) };
         _screens.SelectedItem = displays.FirstOrDefault(d => d.DeviceName == selectedDevice) ?? displays.FirstOrDefault(d => !d.IsPrimary) ?? displays.FirstOrDefault();
         DialogUi.Label(panel, "Pantalla de salida", _screens);

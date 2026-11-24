@@ -25,16 +25,14 @@ public sealed partial class TransitionDialog
         var title = new StackPanel { Orientation = Orientation.Horizontal };
         title.Children.Add(new Border { Width = 8, Height = 8, Background = Violet, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0) });
         title.Children.Add(Text("Efecto del fundido de audio", 17, bold: true)); fields.Children.Add(title);
-        var description = Text("La reverberación se aplica solo al audio que sale. El siguiente archivo conserva su audio original, sin efecto.", 12, Muted);
-        description.Margin = new Thickness(0, 8, 0, 14); fields.Children.Add(description);
-        _audioFadeEffect = new ComboBox { Name = "AudioFadeEffect", SelectedValuePath = "Tag", Margin = new Thickness(0, 0, 0, 4) };
+        _audioFadeEffect = new ComboBox { Name = "AudioFadeEffect", SelectedValuePath = "Tag", Margin = new Thickness(0, 12, 0, 4), ToolTip = "Se aplica solo al audio saliente" };
         _audioFadeEffect.Items.Add(new ComboBoxItem { Tag = "Normal", Content = "Fundido normal" });
         _audioFadeEffect.Items.Add(new ComboBoxItem { Tag = "Cathedral", Content = "Fundido con reverberación catedral" });
         AutomationProperties.SetName(_audioFadeEffect, "Efecto del fundido de audio"); fields.Children.Add(_audioFadeEffect);
 
         _cathedralIntensity = AddCathedralSlider(fields, "Intensidad", "CathedralIntensity", 0, 60, 1, Violet, out _cathedralIntensityValue);
         _cathedralTail = AddCathedralSlider(fields, "Cola de reverberación", "CathedralTail", 500, 8000, 100, Cyan, out _cathedralTailValue);
-        var notice = Text("Si activas este efecto mientras un video está reproduciéndose, se aplicará a partir del próximo contenido que inicies.", 12, Muted);
+        var notice = Text("Se aplica desde el próximo contenido que inicies.", 12, Muted);
         notice.Margin = new Thickness(0, 12, 0, 14); fields.Children.Add(notice);
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         _previewCathedralAudio = Button("Probar audio", "PreviewCathedralAudio", () => { }, true);
@@ -42,7 +40,8 @@ public sealed partial class TransitionDialog
         _stopCathedralAudio = Button("Detener", "StopCathedralAudio", () => StopCathedralAudioPreview());
         _stopCathedralAudio.Margin = new Thickness(8, 0, 0, 0); _stopCathedralAudio.IsEnabled = false;
         actions.Children.Add(_previewCathedralAudio); actions.Children.Add(_stopCathedralAudio); fields.Children.Add(actions);
-        _audioPreviewStatus = Text("La prueba usa un sonido de muestra independiente.", 12, Muted);
+        _previewCathedralAudio.ToolTip = "Reproducir un sonido de muestra";
+        _audioPreviewStatus = Text("Listo", 12, Muted);
         _audioPreviewStatus.Name = "CathedralAudioPreviewStatus"; _audioPreviewStatus.Margin = new Thickness(0, 10, 0, 0);
         AutomationProperties.SetLiveSetting(_audioPreviewStatus, AutomationLiveSetting.Polite); fields.Children.Add(_audioPreviewStatus);
         var card = Card(fields, 22); card.Margin = new Thickness(0, 0, 0, 24); parent.Children.Add(card);

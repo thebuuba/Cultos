@@ -86,14 +86,13 @@ public sealed class RemoteDialog : Window
         header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var heading = new StackPanel();
         heading.Children.Add(new TextBlock { Text = "Control remoto", FontSize = 22, FontWeight = FontWeights.Bold });
-        heading.Children.Add(Muted("Controla la proyección desde tu teléfono.", new Thickness(0, 7, 0, 0)));
         heading.MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 1) DragMove(); };
         header.Children.Add(heading);
         var close = new Button
         {
             Content = Glyph("M6 6 L18 18 M18 6 L6 18", 16), IsCancel = true, Width = 32, Height = 32, MinHeight = 32,
             Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Top, Style = (Style)FindResource("QuietButton"),
-            ToolTip = "Cerrar"
+            ToolTip = "Cerrar ventana; el mando permanece activo"
         };
         AutomationProperties.SetName(close, "Cerrar control remoto");
         close.Click += (_, _) => Close(); Grid.SetColumn(close, 1); header.Children.Add(close); root.Children.Add(header);
@@ -150,11 +149,10 @@ public sealed class RemoteDialog : Window
         var refresh = new Button { Content = "Actualizar red", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), FontSize = 12, MinHeight = 32 };
         refresh.Click += (_, _) => { RefreshAddresses(); RefreshConnection(); }; options.Children.Add(refresh);
         DialogUi.Label(options, "Dirección del mando", _url); options.Children.Add(_url);
-        options.Children.Add(Muted("Los dispositivos de esta red pueden controlar el programa desde esta dirección mientras el mando esté activado.", new Thickness(0, 8, 0, 0)));
+        options.Children.Add(Muted("Accesible para los dispositivos de esta red mientras el mando esté activo.", new Thickness(0, 8, 0, 0)));
         connection.Children.Add(new Expander { Header = "Opciones de conexión", Foreground = (Brush)FindResource("TextBrush"), Content = options, Margin = new Thickness(0, 16, 0, 0), FontSize = 12 });
         var edit = new Button { Content = "Editar botones", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("QuietButton"), Margin = new Thickness(-10, 12, 0, 0), FontSize = 12 };
         edit.Click += (_, _) => ShowDeck(true); connection.Children.Add(edit);
-        var hint = Muted("Cerrar esta ventana mantiene el mando activo.", new Thickness(0, 7, 0, 2)); hint.FontSize = 12; connection.Children.Add(hint);
         columns.Children.Add(Scroll(connection));
         var preview = BuildPhonePanel(); Grid.SetColumn(preview, 2); columns.Children.Add(preview);
         return columns;
@@ -262,7 +260,6 @@ public sealed class RemoteDialog : Window
         {
             var empty = new StackPanel { Margin = new Thickness(13, 11, 13, 11) };
             empty.Children.Add(new TextBlock { Text = "Aún no hay dispositivos", FontSize = 12, FontWeight = FontWeights.Medium });
-            var hint = Muted(_host is null ? "Activa el mando para conectar tu teléfono." : "Escanea el QR para empezar.", new Thickness(0, 4, 0, 0)); hint.FontSize = 12; empty.Children.Add(hint);
             _devices.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = ColorBrush("#303030"), Child = empty }); return;
         }
         foreach (var client in clients.OrderByDescending(client => client.IsConnected).ThenByDescending(client => client.LastSeen))
@@ -358,10 +355,9 @@ public sealed class RemoteDialog : Window
         _list.ItemsSource = _buttons; _list.ItemTemplate = DeckTemplate(); _list.SelectionChanged += (_, _) => SelectButton();
         AutomationProperties.SetName(_list, "Botones del mando: selecciona uno para editar");
         preview.Children.Add(_list);
-        preview.Children.Add(Muted("Selecciona un acceso para editarlo. El color también se verá en el teléfono.", new Thickness(0, 12, 0, 0)));
         var previewCard = DialogUi.Card(preview); previewCard.Margin = new Thickness(0, 0, 14, 0); previewCard.Padding = new Thickness(14); columns.Children.Add(previewCard);
         var editor = new StackPanel();
-        editor.Children.Add(_editorHeading); editor.Children.Add(Muted("Los cambios se guardan al pulsar Guardar botón.", new Thickness(0, 5, 0, 8)));
+        editor.Children.Add(_editorHeading);
         DialogUi.Label(editor, "Nombre del botón", _label); editor.Children.Add(_label);
         DialogUi.Label(editor, "Acción", _action); _action.ItemsSource = ActionLabels; _action.SelectedIndex = 0;
         _action.SelectionChanged += (_, _) => _cue.IsEnabled = _action.SelectedIndex == 7; editor.Children.Add(_action);
@@ -371,7 +367,7 @@ public sealed class RemoteDialog : Window
         _cue.SetValue(VirtualizingPanel.IsVirtualizingProperty, true); _cue.SetValue(VirtualizingPanel.VirtualizationModeProperty, VirtualizationMode.Recycling);
         _cue.ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(VirtualizingStackPanel)));
         editor.Children.Add(_cue);
-        editor.Children.Add(Muted("Escribe el número o el comienzo del título para encontrarlo.", new Thickness(0, 5, 0, 0)));
+        _cue.ToolTip = "Buscar por número o título";
         DialogUi.Label(editor, "Color del acceso", _color); _color.ItemsSource = new[] { "Turquesa", "Azul", "Ámbar", "Rosa" }; _color.SelectedIndex = 0; editor.Children.Add(_color);
         var actions = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
         var save = DialogUi.Button("Guardar botón", SaveButton, true); save.Margin = new Thickness(0, 0, 8, 8); actions.Children.Add(save);
@@ -451,17 +447,17 @@ public sealed class RemoteDialog : Window
         var canConnect = active && address is not null;
         _stateLabel.Text = active ? "MANDO ACTIVO" : "MANDO DESACTIVADO";
         _stateLabel.Foreground = (Brush)FindResource(active ? "LiveTextBrush" : "MutedBrush");
-        _status.Text = active ? (canConnect ? "Listo para vincular. Escanea el QR desde tu teléfono." : "Sin conexión de red. Conecta la PC y pulsa Actualizar red.") : "Actívalo cuando quieras conectar el teléfono.";
+        _status.Text = active ? (canConnect ? "Listo para vincular" : "Sin red. Conecta la PC y pulsa Actualizar red.") : "Activa el mando para vincular un dispositivo.";
         _qrFrame.Background = Brushes.White;
         _qrFrame.BorderThickness = new Thickness(0);
         _qr.Visibility = canConnect ? Visibility.Visible : Visibility.Collapsed; _qrEmpty.Visibility = canConnect ? Visibility.Collapsed : Visibility.Visible;
-        _qrEmpty.Text = active ? "Sin dirección de red" : "El QR aparecerá aquí\nal activar el mando.";
+        _qrEmpty.Text = active ? "Sin dirección de red" : "Mando desactivado";
         _qrEmpty.Foreground = ColorBrush("#555860");
         _addressLabel.Text = canConnect ? $"{address}:{_host!.Port}" : active ? "Red no disponible" : "Mando desactivado";
         _accessLabel.Text = active ? "Acceso por red local" : "Enlace al activar";
         _accessLabel.Foreground = (Brush)FindResource(active ? "LiveTextBrush" : "MutedBrush");
         RefreshDevices(); RefreshPreview();
-        if (_host is null) { _url.Text = "Activa el mando para generar el enlace de vinculación."; _qr.Source = null; _qrUrl = null; return; }
+        if (_host is null) { _url.Text = "Mando desactivado"; _qr.Source = null; _qrUrl = null; return; }
         if (address is null) { _url.Text = "Sin dirección de red disponible."; _qr.Source = null; _qrUrl = null; return; }
         _url.Text = $"http://{address}:{_host.Port}/";
         if (_qrUrl == _url.Text && _qr.Source is not null) return;

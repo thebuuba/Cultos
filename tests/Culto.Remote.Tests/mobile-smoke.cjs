@@ -88,6 +88,7 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(persistent.has('culto.remote.token'), false);
   assert.equal(calls[0].options.headers.Authorization, undefined);
   assert.equal(elements.get('connection').textContent, 'Conectado');
+  assert.equal(elements.get('connection-tools').hidden, true);
   assert.ok(elements.has('view-live'), 'The remote must offer focused live, order, search and scenes views');
   assert.equal(elements.get('view-live').hidden, false);
   for (const view of ['order', 'search', 'scenes']) assert.equal(elements.get('view-' + view).hidden, true);
@@ -342,10 +343,12 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   context.fetch = async () => ({ status: 503, ok: false });
   await run('refresh()');
   assert.equal(elements.get('connection').textContent, 'Sin conexión');
+  assert.equal(elements.get('connection-tools').hidden, false);
   assert.ok([...timers.values()].some(timer => timer.delay === 1500), 'Retry polling remains scheduled while the console is stopped');
   context.fetch = workingFetch;
   await run('refresh()');
   assert.equal(elements.get('connection').textContent, 'Conectado');
+  assert.equal(elements.get('connection-tools').hidden, true);
   const fallbackStorage = new Map();
   const fallback = vm.createContext({ ...context, location: { hash: '#token=' + token, pathname: '/', search: '' },
     history: { replaceState() {} },

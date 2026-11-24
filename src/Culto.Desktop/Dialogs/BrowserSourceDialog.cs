@@ -22,8 +22,7 @@ public sealed class BrowserSourceDialog : Window
     {
         _id = source?.Id ?? Guid.NewGuid();
         var options = source?.Browser ?? new BrowserSourceOptions();
-        var panel = DialogUi.Panel(this, source is null ? "Añadir navegador" : "Propiedades del navegador",
-            "Carga un HTML local o una página web como escena. Ajusta su tamaño y comprueba el resultado antes de proyectar.");
+        var panel = DialogUi.Panel(this, source is null ? "Añadir navegador" : "Propiedades del navegador");
         Width = 760;
         var previewHost = new Border { Height = 220, Background = new SolidColorBrush(Color.FromRgb(60, 63, 67)),
             BorderBrush = (Brush)FindResource("BorderBrush"), BorderThickness = new Thickness(1), Child = _preview };

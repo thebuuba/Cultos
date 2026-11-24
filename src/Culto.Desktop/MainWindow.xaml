@@ -547,7 +547,6 @@
           <Button x:Name="ProjectButton" Style="{StaticResource PrimaryButton}" Template="{StaticResource TransitionButtonTemplate}" Click="ProjectClick" Height="48" Padding="10,0" ToolTip="Proyectar contenido preparado · F5" AutomationProperties.Name="Proyectar contenido preparado" AutomationProperties.AcceleratorKey="F5">
             <TextBlock Text="Proyectar" FontSize="14" VerticalAlignment="Center"/>
           </Button>
-          <TextBlock Text="También con F5" Foreground="{StaticResource MutedBrush}" FontSize="11" HorizontalAlignment="Center" Margin="0,6,0,0"/>
           <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,14,0,6"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
@@ -726,7 +725,7 @@
           <Grid Grid.Row="1">
             <local:OrderListBox x:Name="PlanList" ItemContainerStyle="{StaticResource OrderRow}" ItemTemplate="{StaticResource OrderItemTemplate}" Style="{StaticResource {x:Type ListBox}}"
                      SelectionChanged="PlanSelectionChanged" AllowDrop="True" PreviewMouseLeftButtonDown="PlanMouseDown" PreviewMouseLeftButtonUp="PlanMouseUp" MouseDoubleClick="PlanDoubleClick" MouseMove="PlanMouseMove" Drop="PlanDrop" AutomationProperties.Name="Orden de culto"/>
-            <TextBlock x:Name="PlanEmptyText" Style="{StaticResource MutedText}" Margin="12,16" TextAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"><Run Text="Tu orden empieza aquí" FontWeight="SemiBold"/><LineBreak/><Run Text="Agrega himnos, lecturas o videos."/></TextBlock>
+            <TextBlock x:Name="PlanEmptyText" Text="Orden vacío" Style="{StaticResource MutedText}" Margin="12,16" TextAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>
           <Grid Grid.Row="2" Margin="0,10,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -847,7 +846,7 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="1.1*" MinHeight="72"/><RowDefinition Height="Auto"/><RowDefinition Height="1.4*" MinHeight="90"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,8">
         <Button DockPanel.Dock="Right" Content="+ Agregar" Click="ImportPowerPointClick" MinHeight="30" Padding="12,4" AutomationProperties.Name="Agregar presentaciones de PowerPoint"/>
-        <StackPanel VerticalAlignment="Center"><TextBlock Text="Presentaciones" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="PowerPointFileCountText" Text="Arrastra un .pptx para agregar" Style="{StaticResource MutedText}" FontSize="11" Margin="0,3,8,0"/></StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="Presentaciones" FontSize="15" FontWeight="SemiBold"/><TextBlock x:Name="PowerPointFileCountText" Text="0 archivos" Style="{StaticResource MutedText}" FontSize="11" Margin="0,3,8,0"/></StackPanel>
       </DockPanel>
       <Grid Grid.Row="1" Margin="0,0,0,8">
         <TextBox x:Name="PowerPointSearch" TextChanged="PowerPointSearchChanged" MinHeight="32" Padding="12,6" AutomationProperties.Name="Buscar presentación"/>
@@ -867,7 +866,7 @@
             </Button>
           </Grid></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock x:Name="PowerPointEmpty" Text="Agrega o arrastra una presentación de PowerPoint." Style="{StaticResource MutedText}" TextAlignment="Center" TextWrapping="Wrap" Margin="10" IsHitTestVisible="False"/>
+        <TextBlock x:Name="PowerPointEmpty" Text="Sin presentaciones" Style="{StaticResource MutedText}" TextAlignment="Center" TextWrapping="Wrap" Margin="10" IsHitTestVisible="False"/>
       </Grid>
       <StackPanel Grid.Row="3" Margin="0,10,0,5">
         <DockPanel><Button DockPanel.Dock="Right" Content="↻" Click="RefreshPowerPointPreviewsClick" MinHeight="24" Width="26" Padding="0" Background="Transparent" BorderBrush="Transparent" ToolTip="Actualizar miniaturas"/><TextBlock Text="DIAPOSITIVAS" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
@@ -924,8 +923,7 @@
                 <TextBlock Text="Controlar con presentador USB" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
                 <CheckBox x:Name="PowerPointUsbCheck" Grid.Column="1" Click="TogglePresenterClick" Style="{StaticResource ServiceSwitch}" AutomationProperties.Name="Controlar con presentador USB" Margin="8,0,0,0"/>
               </Grid>
-              <TextBlock Text="Avanza o retrocede diapositivas&#x0a;aunque otra ventana esté activa." Foreground="#70747D" FontSize="11" LineHeight="20" Margin="0,7,0,12"/>
-              <Border BorderBrush="#E5E5E7" BorderThickness="0,1,0,0" Margin="-16,0,-16,12"/>
+              <Border BorderBrush="#E5E5E7" BorderThickness="0,1,0,0" Margin="-16,12,-16,12"/>
               <TextBlock Text="Teclas del control" Foreground="#70747D" FontSize="11" FontWeight="Medium" Margin="0,0,0,7"/>
               <ComboBox x:Name="PowerPointUsbKeys" SelectionChanged="PowerPointUsbKeysChanged" AutomationProperties.Name="Teclas del presentador USB" MinHeight="36" Background="White" Foreground="#24272C" BorderBrush="#DADADD" FontSize="12">
                 <ComboBox.Template><ControlTemplate TargetType="ComboBox"><Grid>
@@ -1089,7 +1087,7 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <DockPanel Margin="0,0,0,12">
         <Button DockPanel.Dock="Right" Content="＋ Nueva" Click="NewNoteClick" MinHeight="34" Padding="12,5" VerticalAlignment="Top" AutomationProperties.Name="Crear nota"/>
-        <StackPanel><TextBlock Text="Notas del culto" FontSize="14" FontWeight="SemiBold"/><TextBlock Text="Solo tú las ves, a menos que las proyectes" Style="{StaticResource MutedText}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"/></StackPanel>
+        <TextBlock Text="Notas del culto" FontSize="14" FontWeight="SemiBold"/>
       </DockPanel>
       <Grid Grid.Row="1" Margin="0,0,0,10">
         <TextBox x:Name="NotesSearchBox" TextChanged="NotesSearchChanged" AutomationProperties.Name="Buscar en las notas" ToolTip="Buscar en títulos y contenido" Padding="32,7,12,7" MinHeight="34"/>
@@ -1150,7 +1148,7 @@
       <ComboBox x:Name="NotesCategoryBox" Grid.Row="1" SelectedValuePath="Tag" SelectionChanged="NoteCategoryChanged" Margin="0,12,0,7" AutomationProperties.Name="Categoría de la nota"><ComboBoxItem Tag="sermon" Content="Sermón"/><ComboBoxItem Tag="anuncio" Content="Anuncio"/><ComboBoxItem Tag="oracion" Content="Oración"/><ComboBoxItem Tag="recordatorio" Content="Recordatorio"/></ComboBox>
       <StackPanel Grid.Row="2" Margin="0,4,0,6"><TextBlock Text="Título" Style="{StaticResource MutedText}" FontSize="11"/><TextBox x:Name="NotesTitleBox" FontSize="18" FontWeight="SemiBold" TextChanged="NotesChanged" Background="Transparent" Foreground="{StaticResource TextBrush}" BorderThickness="0" AutomationProperties.Name="Título de la nota"/></StackPanel>
       <Grid Grid.Row="3"><TextBox x:Name="NotesBodyBox" TextChanged="NotesChanged" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" FontSize="14" Background="Transparent" Foreground="{StaticResource TextBrush}" BorderThickness="0" AutomationProperties.Name="Contenido de la nota"/>
-        <TextBlock Text="Escribe aquí tus notas para el culto…" Margin="13,9,0,0" VerticalAlignment="Top" IsHitTestVisible="False" FontSize="12" TextWrapping="Wrap"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=NotesBodyBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+        <TextBlock Text="Nota…" Margin="13,9,0,0" VerticalAlignment="Top" IsHitTestVisible="False" FontSize="12" TextWrapping="Wrap"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=NotesBodyBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </Grid>
       <Grid Grid.Row="4" Margin="0,12,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions><CheckBox x:Name="NotesModeratorCheck" Style="{StaticResource ServiceSwitch}" Click="NoteOptionsChanged" AutomationProperties.Name="Mostrar nota en vista de moderador"/><TextBlock Grid.Column="1" Text="Mostrar en vista de moderador" FontSize="11" Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="9,0,0,0"/></Grid>
       <StackPanel Grid.Row="5" Margin="0,0,0,10"><TextBlock x:Name="NotesModifiedText" Style="{StaticResource MutedText}" FontSize="10"/><TextBlock x:Name="NotesSaveState" Style="{StaticResource MutedText}" FontSize="10" Margin="0,3,0,0"/></StackPanel>
@@ -1175,7 +1173,6 @@
               </Grid>
               <StackPanel Grid.Row="2" Margin="2,0,0,8">
                 <TextBlock x:Name="YouTubeCountText" Foreground="{StaticResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
-                <TextBlock Text="Audio independiente: Chrome o Windows." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
               </StackPanel>
               <Grid Grid.Row="3">
                 <ListBox x:Name="YouTubeList" SelectionChanged="YouTubeSelectionChanged" MouseDoubleClick="YouTubeDoubleClick" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Ventanas de YouTube">
@@ -1197,7 +1194,7 @@
                     <TextBlock Text="{Binding Detail}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" ToolTip="{Binding Detail}"/>
                   </StackPanel></DataTemplate></ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock x:Name="YouTubeEmpty" Text="Pulsa Abrir YouTube para proyección para mantener la imagen aunque otra aplicación tape Chrome. También puedes elegir una ventana de YouTube ya abierta." TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="16,22" IsHitTestVisible="False"/>
+                <TextBlock x:Name="YouTubeEmpty" Text="Sin ventanas de YouTube" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="16,22" IsHitTestVisible="False"/>
               </Grid>
               <Grid Grid.Row="4" Margin="0,10,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>

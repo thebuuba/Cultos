@@ -202,10 +202,59 @@ internal static partial class Program
                 JsonFileStore.Save(Path.Combine(Field<WorkspaceStore>(window, "_store").DirectoryPath, "biblia.json"), new BibleDocument
                 { Name = "Prueba", Attribution = "Sintético", Verses = [new BibleVerse("Juan", 3, 16, "Texto sintético para el mando")] });
                 Call(window, "LoadSavedBible");
+                var partial = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "bible", "Juan 3:")!; Wait(partial);
+                Check(partial.Result.Count == 0, "An unfinished Bible reference failed instead of waiting for more input");
                 var bible = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "bible", "Juan 3:16")!; Wait(bible);
                 Check(bible.Result.Single().Body == "Texto sintético para el mando", "Bible search has no readable verse");
                 Check(Command("library", bible.Result.Single().Id).Success && session.Live?.Kind == CueKind.Bible, "Remote Bible failed to project");
                 workspace.Library.Remove(hymn);
+            });
+
+            Test("Remote live hymn search matches number prefixes and unaccented titles", () =>
+            {
+                var hymns = new[]
+                {
+                    new Cue { Title = "Himno largo de prueba", HymnNumber = 120 },
+                    new Cue { Title = "Cántico Áureo de prueba remota", HymnNumber = 12 },
+                    new Cue { Title = "Otro himno de prueba", HymnNumber = 212 }
+                };
+                workspace.Library.AddRange(hymns);
+                try
+                {
+                    var prefix = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "hymns", "012")!; Wait(prefix);
+                    var fixtureMatches = prefix.Result.Where(item => hymns.Any(hymn => hymn.Id.ToString() == item.Id));
+                    Check(fixtureMatches.Select(item => item.Id).SequenceEqual(new[] { hymns[1].Id.ToString(), hymns[0].Id.ToString() }),
+                        "Number prefixes lost a match, included an unrelated number, or failed to rank the exact hymn first");
+                    var title = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "hymns", "cantico aureo de prueba remota")!; Wait(title);
+                    Check(title.Result.Single().Id == hymns[1].Id.ToString(), "Typing without accents did not find the hymn title");
+                }
+                finally { foreach (var hymn in hymns) workspace.Library.Remove(hymn); }
+            });
+
+            Test("Remote video searches share a complete snapshot and refresh expired or changed roots", () =>
+            {
+                var directory = Path.Combine(Field<WorkspaceStore>(window, "_store").DirectoryPath, "remote-catalog");
+                var firstFolder = Path.Combine(directory, "first");
+                var secondFolder = Path.Combine(directory, "second");
+                Directory.CreateDirectory(firstFolder); Directory.CreateDirectory(secondFolder);
+                File.WriteAllText(Path.Combine(firstFolder, "Primero.mp4"), "fixture");
+                File.WriteAllText(Path.Combine(secondFolder, "Segundo.mp4"), "fixture");
+                Task<Cue[]> Scan(string path) => (Task<Cue[]>)Call(window, "GetRemoteVideoFiles", (object)new[] { path })!;
+                var first = Scan(firstFolder);
+                var overlapping = Scan(firstFolder);
+                Check(ReferenceEquals(first, overlapping), "Overlapping keystrokes started duplicate folder scans");
+                Wait(Task.WhenAll(first, overlapping));
+                Check(first.Result.Single().Title == "Primero", "Initial searches returned an empty or incomplete snapshot");
+                var firstId = first.Result.Single().Id;
+                File.WriteAllText(Path.Combine(firstFolder, "Nuevo.mp4"), "fixture");
+                var cached = Scan(firstFolder); Wait(cached);
+                Check(ReferenceEquals(first, cached) && cached.Result.Length == 1, "A successive keystroke rescanned the folder");
+                SetField(window, "_remoteVideoExpiresAt", DateTime.MinValue);
+                var refreshed = Scan(firstFolder); Wait(refreshed);
+                Check(refreshed.Result.Length == 2 && refreshed.Result.Single(item => item.Title == "Primero").Id == firstId,
+                    "Expired snapshots missed new files or changed stable catalog IDs");
+                var changedRoot = Scan(secondFolder); Wait(changedRoot);
+                Check(changedRoot.Result.Single().Title == "Segundo", "Changing the configured folder reused stale catalog results");
             });
 
             Test("Remote background blackout and closed-output states match the console", () =>

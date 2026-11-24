@@ -69,7 +69,7 @@ public sealed class RemoteHost : IAsyncDisposable
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.XContentTypeOptions = "nosniff";
             context.Response.Headers["Referrer-Policy"] = "no-referrer";
-            context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+            context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
             try
             {
                 if (context.Request.Path.StartsWithSegments("/api"))
@@ -107,6 +107,15 @@ public sealed class RemoteHost : IAsyncDisposable
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var page = await reader.ReadToEndAsync();
         app.MapGet("/", () => Results.Content(page, "text/html", Encoding.UTF8));
+        foreach (var asset in new[] { "qr-scanner.js", "jsQR.js", "jsQR.LICENSE.txt" })
+        {
+            using var assetStream = typeof(RemoteHost).Assembly.GetManifestResourceStream($"Culto.Remote.wwwroot.{asset}")
+                ?? throw new InvalidOperationException("No se encontró el lector QR del mando.");
+            using var assetReader = new StreamReader(assetStream, Encoding.UTF8);
+            var content = await assetReader.ReadToEndAsync();
+            var contentType = asset.EndsWith(".js", StringComparison.Ordinal) ? "text/javascript" : "text/plain";
+            app.MapGet($"/assets/{asset}", () => Results.Content(content, contentType, Encoding.UTF8));
+        }
         foreach (var weight in new[] { "regular", "semibold" })
         {
             using var font = typeof(RemoteHost).Assembly.GetManifestResourceStream($"Culto.Remote.wwwroot.lexend-{weight}.ttf")

@@ -20,10 +20,10 @@ public sealed class AppUpdateDialog : Window
     {
         _client = client; _release = release; _directory = directory;
         var panel = DialogUi.Panel(this, "Actualización de Eleva",
-            $"Versión {release.Version} disponible · {release.Size / 1_000_000d:F0} MB.\nPuedes descargarla y decidir cuándo cerrar el programa para instalarla. Tus cultos y ajustes se conservan.");
+            $"Versión {release.Version} · {release.Size / 1_000_000d:F0} MB");
         if (!string.IsNullOrWhiteSpace(release.Notes))
             panel.Children.Add(new TextBlock { Text = release.Notes, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, Margin = new Thickness(0, 0, 0, 12) });
-        _status = new TextBlock { Text = "La instalación comenzará solo cuando la aceptes.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
+        _status = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 8) };
         panel.Children.Add(_status);
         _progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 12, Visibility = Visibility.Collapsed };
         System.Windows.Automation.AutomationProperties.SetName(_progress, "Progreso de descarga");
@@ -41,9 +41,10 @@ public sealed class AppUpdateDialog : Window
         if (InstallerPath is not null) { DialogResult = true; return; }
         _action.IsEnabled = false;
         _progress.Visibility = Visibility.Visible;
+        _status.Visibility = Visibility.Visible;
         try
         {
-            _status.Text = "Descargando… puedes cancelar y seguir trabajando.";
+            _status.Text = "Descargando…";
             InstallerPath = await _client.DownloadAsync(_release, _directory, new Progress<double>(value => {
                 if (_cancellation.IsCancellationRequested) return;
                 _progress.Value = value;

@@ -13,6 +13,10 @@ let stateReads = 0, commands = 0, stallState = false, stallCommand = false, stop
 const server = http.createServer(async (req, res) => {
   if (req.url === '/') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(html); return; }
   if (req.url === '/away') { res.end('<title>Otra pagina</title>'); return; }
+  if (/^\/assets\/(jsQR|qr-scanner)\.js$/.test(req.url)) {
+    res.setHeader('Content-Type', 'application/javascript');
+    res.end(fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot', path.basename(req.url)))); return;
+  }
   if (req.url.startsWith('/assets/')) { res.statusCode = 404; res.end(); return; }
   assert.equal(req.headers.authorization, undefined);
   if (stopped) { res.writeHead(503); res.end(); return; }

@@ -31,7 +31,10 @@ const server = http.createServer(async (req, res) => {
       state.hasOutput = true; state.liveTitle = 'YouTube'; state.liveKind = 'WindowCapture'; state.scenes[4].active = true;
     }
     res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ success: true, message: 'YouTube en pantalla' }));
-  } else if (req.url.startsWith('/assets/')) {
+  } else if (/^\/assets\/(jsQR|qr-scanner)\.js$/.test(req.url)) {
+    res.setHeader('Content-Type', 'application/javascript');
+    res.end(fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot', path.basename(req.url))));
+  } else if (req.url.startsWith('/assets/lexend-')) {
     const name = req.url.endsWith('semibold.ttf') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf';
     const font = path.join(root, 'src/Culto.Desktop/Assets/Fonts', name);
     if (fs.existsSync(font)) { res.setHeader('Content-Type', 'font/ttf'); res.end(fs.readFileSync(font)); }
@@ -72,7 +75,7 @@ const server = http.createServer(async (req, res) => {
     assert.equal(commands[3].action, 'cue'); assert.equal(commands[3].cueId, 'local-video'); assert.equal(commands[3].preserveOther, true);
     assert.equal(await page.locator('#order .preserve-action').count(), 1);
     await page.locator('#tab-search').click();
-    await page.locator('#catalog-source').selectOption('videos');
+    await page.locator('#source-videos').click();
     await page.locator('#catalog-results .preserve-action').waitFor();
     await page.locator('#catalog-results .preserve-action').click();
     await page.waitForFunction(() => !document.querySelector('#catalog-results .preserve-action').disabled);

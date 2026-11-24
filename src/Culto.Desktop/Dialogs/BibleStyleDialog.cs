@@ -55,7 +55,6 @@ public sealed partial class BibleStyleDialog : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var header = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         header.Children.Add(Text(Title, 26, bold: true));
-        header.Children.Add(Text("Personaliza el texto, la referencia y el fondo de tus pasajes.", 12, Muted));
         root.Children.Add(header);
 
         var body = new Grid();
@@ -117,7 +116,6 @@ public sealed partial class BibleStyleDialog : Window
             RefreshPreview();
         };
         AddField(controls, "Fuente de la referencia", referenceFamily);
-        controls.Children.Add(Text("Se aplica al libro, capítulo y versículo, como «Génesis 1:5».", 12, Muted));
         var sameColor = new CheckBox { Name = "BibleReferenceSameColor", Content = "Usar el color del texto",
             IsChecked = _draft.ReferenceColor is null, Margin = new Thickness(0, 16, 0, 12) };
         AutomationProperties.SetName(sameColor, "Usar el color del texto en la referencia");

@@ -25,7 +25,7 @@ public partial class MainWindow
             YouTubeProjectionBrowser.Open(_store.DirectoryPath, (YouTubeList.SelectedItem as YouTubeSource)?.Cue.Capture);
             SelectContentSource(3);
             _youTubeTimer.Start();
-            SetStatus("YouTube para proyección abierto. Elige el video en esa ventana y pulsa Proyectar.");
+            SetStatus("YouTube para proyección abierto.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { _projectionYouTubePreviousWindows = null; SetStatus("No se pudo abrir YouTube: " + error.Message, true); }

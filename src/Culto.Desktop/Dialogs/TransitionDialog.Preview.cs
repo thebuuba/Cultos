@@ -20,8 +20,8 @@ public sealed partial class TransitionDialog
         var second = PreviewImage("ALABANZA", "Cantemos juntos", Color.FromRgb(73, 53, 102));
         var host = new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(16), ClipToBounds = true,
             Child = new Image { Source = first, Stretch = Stretch.Uniform } };
-        parent.Children.Add(new AspectRatioBox { Child = host });
-        var status = Text("Prueba el efecto con imágenes de muestra, sin cambiar la salida del culto.", 12, Muted);
+        parent.Children.Add(new AspectRatioBox { Child = host, Margin = new Thickness(0, 12, 0, 0) });
+        var status = Text("Listo", 12, Muted);
         status.Margin = new Thickness(0, 10, 0, 10);
         var play = Button("▶  Probar transición", "PreviewTransition", () => { });
         play.Background = Brushes.WhiteSmoke; play.Foreground = Brush("#191919"); play.Height = 38; parent.Children.Add(play); parent.Children.Add(status);
@@ -53,7 +53,7 @@ public sealed partial class TransitionDialog
                 _transitionPreview.TransitionTo(to);
                 var deadline = DateTime.UtcNow.AddSeconds(35);
                 while (_transitionPreview.IsTransitioning && IsVisible && DateTime.UtcNow < deadline) await Task.Delay(25);
-                if (status.Text == "Reproduciendo vista previa…") status.Text = _transitionPreview.IsTransitioning ? "El motor no terminó la vista previa." : "Vista previa terminada. Puedes volver a probarla.";
+                if (status.Text == "Reproduciendo vista previa…") status.Text = _transitionPreview.IsTransitioning ? "El motor no terminó la vista previa." : "Vista previa terminada";
             }
             catch (Exception error) { status.Text = "No se pudo mostrar la vista previa: " + error.Message; }
             finally { _previewPlaying = false; play.IsEnabled = true; }

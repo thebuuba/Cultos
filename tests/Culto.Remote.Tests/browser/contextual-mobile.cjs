@@ -30,7 +30,8 @@ let stopped = false;
     await page.route('http://culto.test/**', async route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot/index.html')) });
-      if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'font/ttf', body: fs.readFileSync(path.join(root, 'src/Culto.Desktop/Assets/Fonts', url.pathname.includes('semibold') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf')) });
+      if (/^\/assets\/(jsQR|qr-scanner)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot', path.basename(url.pathname))) });
+      if (url.pathname.startsWith('/assets/lexend-')) return route.fulfill({ contentType: 'font/ttf', body: fs.readFileSync(path.join(root, 'src/Culto.Desktop/Assets/Fonts', url.pathname.includes('semibold') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf')) });
       assert.equal(route.request().headers().authorization, undefined, 'IP access must not acquire a bearer token');
       if (stopped) return route.fulfill({ status: 503 });
       if (url.pathname === '/api/state') return route.fulfill({ json: state });
@@ -90,7 +91,7 @@ let stopped = false;
     assert.equal(await page.locator('#order [data-preserve-kind="video"]').isVisible(), true);
     assert.equal(await page.locator('#order [data-preserve-kind="bible"]').isVisible(), false);
     await show('search');
-    await page.locator('#catalog-source').selectOption('videos');
+    await page.locator('#source-videos').click();
     const catalogPreserve = page.locator('#catalog-results .preserve-action');
     await catalogPreserve.waitFor();
     await refresh({ hasOutput: false });
@@ -195,7 +196,7 @@ let stopped = false;
       for (const view of ['live', 'order', 'search', 'scenes']) {
         await show(view);
         if (view === 'search') {
-          await page.locator('#catalog-source').selectOption('videos');
+          await page.locator('#source-videos').click();
           await page.locator('#catalog-results button').first().waitFor();
         }
         const geometry = await page.evaluate(view => {
@@ -220,6 +221,8 @@ let stopped = false;
     stopped = true;
     await page.evaluate(() => refresh());
     assert.equal(await page.locator('#connection').textContent(), 'Sin conexión');
+    assert.equal(await page.locator('#connection-tools').isVisible(), true, 'Reconnect and QR controls remain available offline');
+    assert.equal(await page.locator('#notice').isVisible(), false, 'Generic disconnection must not duplicate the connection panel in a floating notice');
     assert.equal(await page.locator('#blackout').isDisabled(), true);
     const beforeOfflineNavigation = commands.length;
     await show('order'); await show('live');
@@ -227,6 +230,7 @@ let stopped = false;
     await page.screenshot({ path: path.join(folder, 'live-offline-390.png'), fullPage: true });
     stopped = false; await page.evaluate(() => refresh());
     assert.equal(await page.locator('#blackout').isEnabled(), true);
+    assert.equal(await page.locator('#connection-tools').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('PASS contextual mobile: navigation/focus, private notes, contextual preserve actions, prepared volume, expiring confirmations, sequence/media/YouTube controls, offline access and responsive screenshots at 320/390/540/1024px');
   } finally { await browser.close(); }

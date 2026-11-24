@@ -10,7 +10,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel><TextBlock Text="Reloj y temporizador" FontSize="22" FontWeight="SemiBold"/><TextBlock Text="Prepara el tiempo y elige cuándo mostrarlo." Foreground="#B5B7BF" Margin="0,5,0,0"/></StackPanel>
+   <TextBlock Text="Reloj y temporizador" FontSize="22" FontWeight="SemiBold"/>
    <Button x:Name="ClockNew" Grid.Column="1" Content="Nuevo" Click="NewClick" Padding="12,6" VerticalAlignment="Top" MinHeight="34" ToolTip="Crear otro reloj sin cambiar el que está en pantalla"/>
   </Grid>
   <Border Grid.Row="1" Background="#101722" CornerRadius="12" Height="150" Margin="0,16,0,4" ClipToBounds="True">
@@ -49,7 +49,7 @@
      <ComboBox x:Name="ClockPositionPicker" SelectedIndex="1" SelectionChanged="PositionChanged" MinHeight="36" AutomationProperties.Name="Posición de la superposición">
       <ComboBoxItem Content="Arriba a la izquierda"/><ComboBoxItem Content="Arriba a la derecha"/><ComboBoxItem Content="Abajo a la izquierda"/><ComboBoxItem Content="Abajo a la derecha"/>
      </ComboBox>
-     <TextBlock Text="Sobre videos, imágenes, textos, Biblia y YouTube. Para PowerPoint, usa pantalla completa." Foreground="#B5B7BF" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+     <TextBlock Text="PowerPoint requiere pantalla completa." Foreground="#B5B7BF" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
     </StackPanel>
     <TextBlock x:Name="ClockInputError" Foreground="#FFB4BA" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,10,0,0"/>
    </StackPanel>
@@ -61,7 +61,6 @@
     <Button x:Name="ClockAddToOrder" Content="Añadir al orden" Click="AddClick" MinHeight="38"/>
    </UniformGrid>
    <Button x:Name="ClockHideOverlay" Content="Ocultar reloj superpuesto" Click="HideOverlayClick" MinHeight="34" Margin="0,9,0,0" ToolTip="Retira solo el reloj; la escena y su audio continúan"/>
-   <TextBlock Text="El temporizador termina en 00:00, sin sonido." Foreground="#B5B7BF" FontSize="11" TextAlignment="Center" Margin="0,9,0,0"/>
   </StackPanel>
  </Grid>
 </UserControl>

@@ -1,5 +1,19 @@
 # Validación de Culto Studio
 
+### Escaneo QR, búsqueda inmediata y textos breves — 24 de noviembre de 2026
+
+Respaldo previo: `9f8f1d8`. El mando desconectado ofrece Escanear QR y Reconectar. Como el acceso local usa HTTP, el botón abre la captura nativa de una foto; el QR se decodifica en el teléfono con jsQR 1.4.0 incluido en la aplicación, sin CDN ni envío de imágenes. El lector ya cargado funciona cuando la consola deja de responder. Acepta enlaces HTTP(S) de IP privadas IPv4, raíz y token opcional; rechaza scripts, credenciales, dominios externos, otras rutas y consultas. No es una cámara continua mediante getUserMedia ni una página que pueda cargarse de cero con el servidor apagado. Se incluye licencia Apache-2.0 y aviso de terceros.
+
+Buscar tiene tres botones: Biblia, Videos e Himnario. Las consultas se ejecutan tras 300 ms sin escribir, cancelan solicitudes anteriores y descartan respuestas obsoletas; no proyectan contenido por sí solas. Cada categoría conserva su consulta. Biblia separa Libro o texto, Capítulo y Versículo, con inputmode numérico en ambos números; Enter pasa del capítulo al versículo sin perder el foco al recibir resultados. Cambiar el libro/texto limpia los números anteriores para aceptar una cita completa o frase sin mezclarlas. Los fallos de consulta permanecen visibles y la reconexión consulta lo que se está escribiendo.
+
+El catálogo de video comparte el escaneo en curso y reutiliza el resultado durante cinco segundos; cambiar las carpetas de origen invalida esa copia. Los himnos admiten prefijos numéricos, priorizan coincidencias exactas y buscan títulos ignorando tildes. Las referencias bíblicas incompletas devuelven una lista vacía mientras se escriben. Se retiraron explicaciones redundantes del mando, paneles y diálogos de escritorio, conservando etiquetas, validaciones y avisos necesarios.
+
+Verificación: 79 pruebas Remote aprobadas, compilación sin advertencias ni errores y ensayos `--remote-order`, `--visual-theme`, `--order`, `--scene-config` y `--transition-settings` sin fallos. Pasaron las regresiones VM, escenas, escenas editables, volumen y reconexión; las nuevas pruebas `browser/live-search.cjs` y `browser/qr-scanner.cjs` pasaron en Chromium y WebKit con la página real. El lector decodificó PNG de QR reales con la red del navegador desactivada. Se verificaron referencias completas tras una búsqueda numérica, tiempos de espera, foco, consultas obsoletas y controles táctiles a 320/390/540 px. No se comprobó una cámara o teclado físico de iPhone/Android; se verificaron captura declarada, selector nativo de archivos, atributos de teclado y motores emulados.
+
+Evidencias: `.tools/mobile-live-search-{red,reference-red,final}.log`, `.tools/mobile-simplify-*.log`, capturas en `.tools/mobile-search/`, `.tools/mobile-qr/` y `.tools/mobile-contextual/`. Las pruebas de navegador y escritorio usan datos y servidores propios.
+
+Se publicó la copia local `artifacts/Eleva-0.44.29`, se verificaron los hashes de Desktop y Remote y se abrió el ejecutable actualizado. Tras reiniciar Eleva hay que activar el mando y recargar la página del teléfono para cargar esta versión.
+
 ### Medios vuelve a la vista plana — 24 de noviembre de 2026
 
 Respaldo previo: `25a7e38`. Por petición del usuario se retira la navegación por subcarpetas, incluidos Inicio/Subir y el bloque de directorios. Medios vuelve a reunir los archivos de la categoría seleccionada y sus subdirectorios en la lista o galería habitual. Conserva búsqueda, categorías, carpeta personalizada, selección, miniaturas, actualización y arrastre al orden. Se mantiene el menú de notas privadas añadido en el mismo archivo.

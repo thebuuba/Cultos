@@ -22,7 +22,7 @@ public sealed class BrowserSourcesDialog : Window
     public BrowserSourcesDialog(IEnumerable<Cue> sources, Guid? selected = null)
     {
         _sources = new ObservableCollection<Cue>(sources.Select(Clone));
-        var panel = DialogUi.Panel(this, "Escenas de navegador", "Guarda páginas web y archivos HTML con sus títulos, animaciones o relojes.");
+        var panel = DialogUi.Panel(this, "Escenas de navegador");
         Width = 760;
         _list = new ListBox { ItemsSource = _sources, DisplayMemberPath = "Title", Height = 140 };
         System.Windows.Automation.AutomationProperties.SetName(_list, "Fuentes de navegador guardadas");
@@ -56,7 +56,7 @@ public sealed class BrowserSourcesDialog : Window
         if (_sources.Count == 0)
         {
             edit.IsEnabled = remove.IsEnabled = prepare.IsEnabled = add.IsEnabled = project.IsEnabled = false;
-            _detail.Text = "Pulsa + Añadir navegador para elegir un archivo HTML o una URL.";
+            _detail.Text = "Sin navegadores";
         }
         Closed += (_, _) => _preview.Dispose();
     }

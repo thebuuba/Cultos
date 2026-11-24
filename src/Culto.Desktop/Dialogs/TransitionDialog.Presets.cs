@@ -26,15 +26,13 @@ public sealed partial class TransitionDialog
         _presets = (presets ?? []).Select(p => p with { Options = p.Options.Normalize() }).ToList();
         _selectedPresetId = _presets.Any(p => p.Id == active) ? active : null;
         parent.Children.Add(Text("Transiciones", 21, bold: true));
-        var caption = Text("Guardadas en este equipo", 12, Muted); caption.Margin = new Thickness(0, 5, 0, 20); parent.Children.Add(caption);
-        var add = Button("+ Añadir transición", "AddTransitionPreset", AddPreset, true); add.Margin = new Thickness(0, 0, 0, 18); parent.Children.Add(add);
+        var add = Button("+ Añadir transición", "AddTransitionPreset", AddPreset, true); add.Margin = new Thickness(0, 16, 0, 18); parent.Children.Add(add);
         _presetPicker = new ComboBox { Name = "TransitionPresets", SelectedValuePath = "Tag", Visibility = Visibility.Collapsed }; parent.Children.Add(_presetPicker);
         _presetName = new TextBox { Name = "TransitionPresetName", MaxLength = 80, Text = "Nueva transición" };
         System.Windows.Automation.AutomationProperties.SetName(_presetName, "Nombre de la transición");
         _presetList = new ListBox { Name = "TransitionLibrary", SelectedValuePath = "Tag", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
         _presetList.SelectionChanged += (_, _) => { if (!_loadingPresets) _presetPicker.SelectedValue = _presetList.SelectedValue; };
         parent.Children.Add(_presetList); RefreshPresetPicker();
-        var note = Text("Selecciona un perfil para ajustar su efecto y sus tiempos. Guardar aplica todos los cambios.", 12, Muted); note.Margin = new Thickness(0, 20, 0, 0); parent.Children.Add(note);
     }
     private void RefreshPresetPicker()
     {

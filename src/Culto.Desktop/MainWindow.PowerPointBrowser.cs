@@ -52,7 +52,7 @@ public partial class MainWindow
             var slides = await PowerPointSlidePreviews.LoadAsync(path, metadata.Slides, cancellation.Token);
             if (_closing || cancellation.IsCancellationRequested || !ReferenceEquals(cancellation, _powerPointPreviewCancellation)) return;
             SetPowerPointSlideItems(slides);
-            PowerPointSlideHint.Text = SelectedPowerPointIsLive ? "Clic para mostrar en pantalla" : "Clic para elegir inicio";
+            PowerPointSlideHint.Text = $"{slides.Count} diapositivas";
             if (_session.Prepared?.Kind == CueKind.PowerPoint && SamePowerPoint(cue, _session.Prepared)) RenderPreparedPreview();
             UpdatePowerPointPanel();
         }

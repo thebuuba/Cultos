@@ -18,7 +18,8 @@ const commands = [];
       if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot/index.html')) });
       if (url.pathname === '/api/state') return route.fulfill({ json: state });
       if (url.pathname === '/api/command') { commands.push(route.request().postDataJSON()); return route.fulfill({ json: { success: true, message: 'Confirmado' } }); }
-      if (url.pathname.startsWith('/assets/')) return route.fulfill({ contentType: 'font/ttf', body: fs.readFileSync(path.join(root, 'src/Culto.Desktop/Assets/Fonts', url.pathname.includes('semibold') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf')) });
+      if (/^\/assets\/(jsQR|qr-scanner)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot', path.basename(url.pathname))) });
+      if (url.pathname.startsWith('/assets/lexend-')) return route.fulfill({ contentType: 'font/ttf', body: fs.readFileSync(path.join(root, 'src/Culto.Desktop/Assets/Fonts', url.pathname.includes('semibold') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf')) });
       return route.fulfill({ status: 404 });
     });
     await page.goto('http://culto.test/#' + 'A'.repeat(64));

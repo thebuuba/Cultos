@@ -45,8 +45,8 @@ public partial class MainWindow
                 _notesView.Add(note);
         }
         finally { _updatingNotes = false; }
-        NotesCountText.Text = $"{_workspace.Notes.Count} notas · En esta PC";
-        NotesEmptyText.Text = query.Length == 0 ? "Todavía no hay notas. Pulsa + Nueva para empezar." : "No hay notas que coincidan con la búsqueda.";
+        NotesCountText.Text = $"{_workspace.Notes.Count} notas";
+        NotesEmptyText.Text = query.Length == 0 ? "Sin notas" : "Sin resultados";
         NotesEmptyText.Visibility = _notesView.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshNotesFilters(); UpdatePrivateNotes();
     }

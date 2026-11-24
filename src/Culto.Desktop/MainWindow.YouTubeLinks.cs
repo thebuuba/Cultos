@@ -42,7 +42,7 @@ public partial class MainWindow
             UpdatePlanCount(); return 0;
         }
         PlanList.SelectedItem = added[0]; PlanList.ScrollIntoView(added[0]);
-        SetStatus(added.Count == 1 ? "Video de YouTube añadido al orden. Doble clic para proyectarlo." : $"{added.Count} videos de YouTube añadidos al orden.");
+        SetStatus(added.Count == 1 ? "Video de YouTube añadido al orden." : $"{added.Count} videos de YouTube añadidos al orden.");
         if (readMetadata)
         {
             foreach (var cue in added)
@@ -113,7 +113,7 @@ public partial class MainWindow
                 _preparedYouTubeLink = resolved;
                 PrepareCue(resolved);
                 if (_session.Prepared?.Id == cue.Id)
-                    SetStatus("YouTube preparado. Pulsa F5, Proyectar o la escena Video / YouTube para enviarlo a Programa.");
+            SetStatus("YouTube preparado.");
                 return;
             }
             _session.Prepare(resolved);

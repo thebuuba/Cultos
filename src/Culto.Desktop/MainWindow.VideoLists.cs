@@ -82,8 +82,7 @@ public partial class MainWindow
         Action("↑ Subir",()=>EditVideoList(delta:-1)); Action("↓ Bajar",()=>EditVideoList(delta:1));
         Action("Reproducir",PlaySelectedVideoListItem);
         var footer = new StackPanel(); footer.Children.Add(_videoListAfter);
-        const string orderHint = "Arrastra para reordenar. Baja un video anterior debajo del actual para volver a reproducirlo.";
-        var hint = new TextBlock { Text = orderHint, TextWrapping = TextWrapping.Wrap, Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") };
+        var hint = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush") };
         footer.Children.Add(hint);
         _videoListAfter.Checked += (_,_)=>
         {
@@ -92,8 +91,9 @@ public partial class MainWindow
                 || _output is null || _output.HasEnded) { _videoListAfter.IsChecked = false; return; }
             _videoListPlayback.After(list.Id,live.Id,next.Id); LoopCheck.IsChecked = false;
             hint.Text = "Al terminar: " + next.Title;
+            hint.Visibility = Visibility.Visible;
         };
-        _videoListAfter.Unchecked += (_,_)=> { _videoListPlayback.Cancel(); hint.Text = orderHint; };
+        _videoListAfter.Unchecked += (_,_)=> { _videoListPlayback.Cancel(); hint.Visibility = Visibility.Collapsed; };
         // Selecting or moving a row does not cancel an explicitly queued continuation.
         _videoListItems.MouseDoubleClick += (_,e)=> { if(e.ChangedButton==MouseButton.Left) PlaySelectedVideoListItem(); };
         _videoListItems.PreviewKeyDown += (_, e) =>

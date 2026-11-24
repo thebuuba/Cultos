@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         UpdateBackgroundAudioState();
         UpdateBrowserCaptureCompatibility();
         RefreshSceneChoices();
-        SetStatus(cue.Kind == CueKind.Note ? "Nota privada del culto. Haz doble clic para leerla o editarla; no se proyecta." : $"Vista previa: {cue.Title}");
+        SetStatus(cue.Kind == CueKind.Note ? $"Nota privada: {cue.Title}" : $"Vista previa: {cue.Title}");
     }
 
     private void UpdateSessionLabels()

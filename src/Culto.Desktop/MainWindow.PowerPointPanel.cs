@@ -48,7 +48,7 @@ public partial class MainWindow
                 || (c.FilePath?.Contains(query, StringComparison.OrdinalIgnoreCase) == true)
                 || PowerPointFileMetadata.Get(c).Title.Contains(query, StringComparison.OrdinalIgnoreCase))) _powerPointFiles.Add(cue);
             PowerPointFiles.SelectedItem = _powerPointFiles.FirstOrDefault(c => SamePowerPoint(c, _currentPowerPointFile));
-            PowerPointFileCountText.Text = $"{_powerPointFiles.Count} de {all.Length} archivos · arrastra un .pptx";
+            PowerPointFileCountText.Text = $"{_powerPointFiles.Count} de {all.Length} archivos";
         }
         finally { _updatingPowerPointPanel = false; }
         UpdatePowerPointPanel();
@@ -131,7 +131,7 @@ public partial class MainWindow
             try { PowerPointSlides.SelectedIndex = Math.Clamp(selected - 1, 0, _powerPointSlidePreviews.Count - 1); }
             finally { _updatingPowerPointSlides = false; }
             if (_powerPointSlidePreviews.All(s => s.Image is not null))
-                PowerPointSlideHint.Text = SelectedPowerPointIsLive ? "Clic para mostrar en pantalla" : "Clic para elegir inicio";
+                PowerPointSlideHint.Text = $"{_powerPointSlidePreviews.Count} diapositivas";
         }
         PowerPointLiveText.Text = running ? "En pantalla: " + _session.Live!.Title
             : _pendingPowerPoint is not null ? "Preparando presentación…"

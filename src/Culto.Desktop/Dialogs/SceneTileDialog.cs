@@ -20,7 +20,7 @@ public sealed class SceneTileDialog : Window
     private readonly ComboBox _transition;
     private readonly Border _preview;
     private readonly Button _browse;
-    private readonly TextBlock _error, _contentHint;
+    private readonly TextBlock _error;
     private readonly Cue[] _sources;
     private string? _imageData;
     private Cue? _fileCue;
@@ -53,8 +53,6 @@ public sealed class SceneTileDialog : Window
         Content = root;
         var header = new StackPanel { Margin = new Thickness(28, 24, 28, 0) };
         header.Children.Add(Text(Title, 27, bold: true));
-        var description = Text("Elige el contenido y personaliza su acceso en Escenas.", 13, Muted);
-        description.Margin = new Thickness(0, 6, 0, 0); header.Children.Add(description);
         root.Children.Add(header);
 
         var body = new Grid { Margin = new Thickness(28, 22, 28, 24) };
@@ -75,7 +73,7 @@ public sealed class SceneTileDialog : Window
         chooseArtwork.Margin = new Thickness(0, 0, 8, 8); artwork.Children.Add(chooseArtwork);
         var removeArtwork = Button("Quitar", "RemoveSceneArtwork", () => { _imageData = null; UpdatePreview(); });
         removeArtwork.Margin = new Thickness(0, 0, 0, 8); artwork.Children.Add(removeArtwork);
-        appearance.Children.Add(Text("La imagen del botón es independiente del contenido que se proyecta.", 12, Muted));
+        chooseArtwork.ToolTip = "Imagen del botón; no cambia el contenido proyectado";
         _color = new TextBox { Name = "SceneColor", Text = _original.Color, MaxLength = 7 };
         DialogUi.Label(appearance, "Color del botón · #RRGGBB", _color); appearance.Children.Add(_color);
         var colors = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; appearance.Children.Add(colors);
@@ -108,7 +106,6 @@ public sealed class SceneTileDialog : Window
         _browse = Button("Elegir archivo…", "ChooseSceneContent", ChooseContent);
         _browse.HorizontalAlignment = HorizontalAlignment.Stretch; _browse.Margin = new Thickness(0, 12, 0, 10);
         contentFields.Children.Add(_browse);
-        _contentHint = Text("", 12, Muted); contentFields.Children.Add(_contentHint);
         _programFields = new StackPanel();
         _programTheme = new TextBox { Name = "ProgramTheme", Text = _original.Cue?.ProgramTitle?.ThemeImagePath ?? "", IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
         _programPurpose = new TextBox { Name = "ProgramPurpose", Text = _original.Cue?.ProgramTitle?.PurposeImagePath ?? "", IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
@@ -216,15 +213,10 @@ public sealed class SceneTileDialog : Window
         _browse.IsEnabled = SelectedAction is not ("logo" or "blackout" or "youtube");
         _browse.Content = SelectedAction switch { "scene" => "Editar capas…", "browser" => "Crear navegador…",
             "powerpoint" => "Elegir presentación…", _ => "Elegir archivo…" };
-        _contentHint.Text = SelectedAction switch
+        _content.ToolTip = SelectedAction switch
         {
-            "logo" => "Muestra las imágenes elegidas en Configurar logo, desde el menú de la escena.",
-            "blackout" => "Muestra el fondo negro; al pulsar de nuevo restaura el contenido.",
-            "youtube" => "Elige una ventana de YouTube detectada o usa la selección actual del equipo.",
-            "scene" => "Elige una plantilla animada o combina imagen, video, audio, texto, Biblia, navegador y captura en capas independientes.",
-            "powerpoint" => "Sin archivo fijo, vuelve a la presentación iniciada en Eleva y conserva su diapositiva. También puedes fijar un archivo.",
-            "program" => "Escribe el tema y el propósito o elige una imagen para cada pantalla. La imagen tiene prioridad sobre el texto. Siguiente muestra el propósito y Anterior vuelve al tema.",
-            _ => "Puedes fijar un archivo o contenido guardado para que esta escena siempre proyecte lo mismo."
+            "powerpoint" => "Sin archivo fijo, retoma la presentación y su diapositiva actual",
+            _ => null
         };
     }
     private SceneTile Draft() => _original with { Label = SelectedAction == "program" && string.IsNullOrWhiteSpace(_label.Text) ? "Título del programa" : _label.Text.Trim(), Action = SelectedAction, Color = _color.Text.Trim(),

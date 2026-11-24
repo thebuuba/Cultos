@@ -132,12 +132,18 @@ output{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-
 .count{color:var(--muted);font-size:12px;white-space:nowrap}
 .empty{margin:0;padding:22px 18px;border-radius:14px;background:var(--surface);color:var(--muted);font-size:14px;line-height:1.6}
 .catalog-form{display:grid;gap:12px;margin-top:16px}
-.catalog-search-row{display:flex;align-items:stretch;gap:8px}
-.catalog-source,.catalog-query{width:100%;min-height:48px;margin:0;padding:12px 14px;border:1px solid #455164;border-radius:12px;background:#1C222B;color:var(--text);font-size:16px;line-height:1.5}
-.catalog-source{cursor:pointer}
+.catalog-sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:4px}
+.catalog-sources button{padding:12px 6px;font-size:14px;transition:filter .15s}
+.catalog-sources button[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:none}
+.bible-reference{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bible-reference label{display:grid;gap:7px}
+.connection-tools{margin:0 0 22px;padding:16px;border-radius:16px;background:var(--surface)}
+.connection-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#scanQr{background:var(--accent);color:#fff}
+#qrStatus{margin:12px 0 0;color:var(--muted);font-size:13px}
+.catalog-query{width:100%;min-height:48px;margin:0;padding:12px 14px;border:1px solid #455164;border-radius:12px;background:#1C222B;color:var(--text);font-size:16px;line-height:1.5}
 .catalog-query{flex:1;min-width:0}
 .catalog-query::placeholder{color:var(--muted);opacity:1}
-.search-submit{min-width:92px;background:var(--accent);color:var(--accent-text)}
 #catalog-status{margin:14px 0 0;font-size:13px}
 #catalog-results{display:grid;gap:12px;margin-top:16px}
 #catalog-results .catalog-result{padding:18px;border-radius:14px;background:var(--surface)}
@@ -151,9 +157,7 @@ output{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-
 .nav-button{flex-direction:column;gap:5px;min-height:58px;padding:7px 3px;border-radius:10px;background:transparent;color:var(--muted);font-size:11px;font-weight:400;line-height:1.4;transition:filter .15s}
 .nav-button svg{width:20px;height:20px}
 .nav-button[aria-selected=true]{background:var(--accent-bg);color:#FFFFFF;font-weight:600}
-.remote-footer{max-width:500px;margin:24px auto 0}
-#retry{width:100%;min-height:44px;background:transparent;color:var(--muted);font-size:13px}
-footer{margin-top:10px;color:var(--muted);font-size:12px;text-align:center}
+#retry{min-height:48px}
 noscript{display:block;padding:20px;color:var(--amber)}
 [hidden]{display:none!important}
 @media(min-width:480px){.scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -181,7 +185,6 @@ noscript{display:block;padding:20px;color:var(--amber)}
   #deck{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cue{gap:9px;padding:13px 10px}
   .cue-state{max-width:52px}
-  .search-submit{min-width:76px;padding-right:12px;padding-left:12px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
@@ -190,10 +193,14 @@ noscript{display:block;padding:20px;color:var(--amber)}
 <noscript>Activa JavaScript para usar el mando local.</noscript>
 <main class="app-shell">
 <header class="app-header">
-  <div class="brand"><svg class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><g transform="matrix(.58 0 0 .58 -117.2 -136.5)"><path fill="#12A88A" d="M244 519C220 414 313 305 423 281C507 261 563 292 589 327C615 362 605 407 577 428C556 445 523 452 488 463L365 504C349 510 348 516 348 529L348 551Q347 561 360 558L598 483Q604 480 602 489L589 542Q587 559 572 568C506 597 420 631 367 632C305 635 263 609 258 568C251 526 283 506 310 494L501 433Q514 428 518 413L523 360Q524 348 515 349C455 356 408 371 369 390Q350 397 349 413L346 458C299 474 269 488 244 519Z"/></g></svg><span class="brand-copy"><strong>eleva</strong><small>Control móvil</small></span></div>
+  <div class="brand"><svg class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><g transform="matrix(.58 0 0 .58 -117.2 -136.5)"><path fill="#12A88A" d="M244 519C220 414 313 305 423 281C507 261 563 292 589 327C615 362 605 407 577 428C556 445 523 452 488 463L365 504C349 510 348 516 348 529L348 551Q347 561 360 558L598 483Q604 480 602 489L589 542Q587 559 572 568C506 597 420 631 367 632C305 635 263 609 258 568C251 526 283 506 310 494L501 433Q514 428 518 413L523 360Q524 348 515 349C455 356 408 371 369 390Q350 397 349 413L346 458C299 474 269 488 244 519Z"/></g></svg><span class="brand-copy"><strong>eleva</strong></span></div>
   <span id="connection" class="status" role="status">Conectando…</span>
 </header>
-<p id="plan-name" class="plan-name">Conectando con tu culto</p>
+<p id="plan-name" class="plan-name">—</p>
+<section id="connection-tools" class="connection-tools" aria-label="Conectar mando" hidden>
+  <div class="connection-actions"><button id="scanQr" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4M7 7h3v3H7zm7 0h3v3h-3zM7 14h3v3H7zm7 0h1v1h2v2h-3z"/></svg>Escanear QR</button><button id="retry" type="button">Reconectar</button></div>
+  <input id="qrPhoto" type="file" accept="image/*" capture="environment" hidden><p id="qrStatus" role="status" aria-live="polite" hidden></p>
+</section>
 
 <section id="view-live" class="app-view" role="tabpanel" aria-labelledby="tab-live">
   <div class="live-layout">
@@ -201,46 +208,49 @@ noscript{display:block;padding:20px;color:var(--amber)}
       <div class="row live-head"><h2 id="live-label">En pantalla</h2><span id="blackout-state" class="detail">Sin confirmar</span></div>
       <div id="live-preview" class="preview" data-muted="true"><div id="preview-icon" class="preview-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg></div><div id="preview-body" class="preview-body">Esperando la consola</div><p id="preview-reference" class="preview-reference" hidden></p></div>
       <div class="live-meta"><div id="live-title" class="title">—</div><div class="row"><p id="play-state" class="detail">Esperando estado</p><span id="output-target" class="detail output-target">—</span></div><div class="channel-meta"><p id="visual-title" class="detail">Imagen: sin confirmar</p><p id="audio-title" class="detail">Audio: sin confirmar</p></div></div>
-      <p id="youtube-hint" class="context-hint" hidden>La reproducción se controla en YouTube desde la PC.</p>
+      <p id="youtube-hint" class="context-hint" hidden>Control en YouTube</p>
       <div class="grid output-controls" role="group" aria-label="Salida de proyección">
         <button data-action="blackout" id="blackout" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18M4 8a2 2 0 0 0-1 2v7a2 2 0 0 0 2 2h12M8 5h11a2 2 0 0 1 2 2v9M8 22h8m-4-3v3"/></svg>Pantalla en negro</button>
         <button data-action="background" id="background" aria-pressed="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m7 16 4-4 3 3 3-5M8 8h.01"/></svg>Mostrar logo</button>
       </div>
     </section>
     <div class="live-actions">
-      <section id="prepared-panel" class="panel prepared-panel" aria-labelledby="prepared-label"><span id="prepared-label" class="eyebrow">Preparado en la PC</span><div id="prepared-title" class="title prepared-title">Nada preparado</div><p id="prepared-hint" class="detail">Prepara contenido desde la PC.</p><button id="prepared-project" class="primary" data-action="project" disabled>Proyectar<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 10 7-10 7Z"/></svg></button><button id="prepared-preserve" class="preserve-action" data-action="project" data-preserve-other="true" hidden disabled>Conservar audio</button></section>
+      <section id="prepared-panel" class="panel prepared-panel" aria-labelledby="prepared-label"><span id="prepared-label" class="eyebrow">Preparado</span><div id="prepared-title" class="title prepared-title">Nada preparado</div><p id="prepared-hint" class="detail" hidden></p><button id="prepared-project" class="primary" data-action="project" disabled>Proyectar<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 10 7-10 7Z"/></svg></button><button id="prepared-preserve" class="preserve-action" data-action="project" data-preserve-other="true" hidden disabled>Conservar audio</button></section>
       <section id="sequence-controls" class="panel" aria-labelledby="sequence-label" hidden><div class="row"><h2 id="sequence-label">Continuar el culto</h2></div><p id="sequence-hint" class="detail"></p><div class="grid controls"><button id="sequence-previous" data-action="previous" disabled>Anterior</button><button id="sequence-next" data-action="next" class="next" disabled>Siguiente</button></div></section>
       <div id="program-title-controls" class="panel" role="group" aria-label="Título del programa" hidden><p id="program-title-page" class="detail"></p><div class="grid playback-buttons"><button id="program-title-previous" data-action="previous" disabled>Anterior</button><button id="program-title-next" data-action="next" disabled>Siguiente</button></div></div>
       <section id="playback-panel" class="panel playback-panel" aria-labelledby="playback-label" hidden><h2 id="playback-label" class="playback-head">Reproducción</h2>
         <div id="transport-controls" class="grid playback-buttons"><button data-action="pause" id="pause" disabled>Reanudar</button><button data-action="restart" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Reiniciar</button></div>
         <div id="position-field" class="field"><div class="row"><label for="position">Posición</label><output id="time" for="position">0:00 / 0:00</output></div><input id="position" type="range" min="0" max="1000" step="1" value="0" disabled aria-label="Posición de reproducción"></div>
-        <div class="field"><div class="row"><label for="volume">Volumen del programa</label><output id="volume-value" for="volume">—</output></div><input id="volume" type="range" min="0" max="100" step="1" value="70" disabled></div>
-        <button id="return-media" data-action="return-media" class="preserve-action" hidden disabled>Volver al video completo</button>
+        <div class="field"><div class="row"><label for="volume">Volumen</label><output id="volume-value" for="volume">—</output></div><input id="volume" type="range" min="0" max="100" step="1" value="70" disabled></div>
+        <button id="return-media" data-action="return-media" class="preserve-action" hidden disabled>Volver al video</button>
       </section>
     </div>
   </div>
 </section>
 
 <section id="view-order" class="app-view" role="tabpanel" aria-labelledby="tab-order" hidden>
-  <div class="view-heading"><div class="row"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div><p class="detail">Toca un elemento para mostrarlo en pantalla.</p></div>
-  <ol id="order" aria-label="Elementos para proyectar"></ol><p id="order-empty" class="empty">Esperando el orden de la PC.</p>
+  <div class="view-heading"><div class="row"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div></div>
+  <ol id="order" aria-label="Elementos para proyectar"></ol><p id="order-empty" class="empty">Cargando…</p>
 </section>
 
 <section id="view-search" class="app-view" role="tabpanel" aria-labelledby="tab-search" hidden>
-  <div class="view-heading"><h2 id="catalog-label">Buscar contenido</h2><p class="detail">Biblia, himnos y videos de tu PC.</p></div>
-  <form id="catalog-form" class="catalog-form"><label for="catalog-source">Dónde buscar</label><select id="catalog-source" class="catalog-source"><option value="bible">Biblia</option><option value="hymns">Himnario</option><option value="videos">Videos</option></select><label for="catalog-query">Referencia, número o título</label><div class="catalog-search-row"><input id="catalog-query" class="catalog-query" maxlength="200" placeholder="Ej. Juan 3:16 o una frase" enterkeyhint="search"/><button id="catalog-submit" class="search-submit" type="submit" disabled>Buscar</button></div></form>
-  <p id="catalog-status" class="detail" role="status">Escribe lo que necesitas para este momento del culto.</p><div id="catalog-results"></div>
+  <div class="view-heading"><h2 id="catalog-label">Buscar</h2></div>
+  <form id="catalog-form" class="catalog-form">
+    <div id="catalog-source" class="catalog-sources" role="group" aria-label="Dónde buscar"><button id="source-bible" type="button" data-catalog-source="bible" aria-pressed="true">Biblia</button><button id="source-videos" type="button" data-catalog-source="videos" aria-pressed="false">Videos</button><button id="source-hymns" type="button" data-catalog-source="hymns" aria-pressed="false">Himnario</button></div>
+    <label id="catalog-query-label" for="catalog-query">Libro o texto</label><input id="catalog-query" class="catalog-query" type="text" maxlength="160" placeholder="Juan" enterkeyhint="next" autocomplete="off"/>
+    <div id="bible-reference" class="bible-reference"><label for="bible-chapter">Capítulo<input id="bible-chapter" class="catalog-query" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="3" enterkeyhint="next" autocomplete="off"/></label><label for="bible-verse">Versículo<input id="bible-verse" class="catalog-query" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="16" enterkeyhint="done" autocomplete="off"/></label></div>
+  </form>
+  <p id="catalog-status" class="detail" role="status" aria-live="polite"></p><div id="catalog-results" aria-busy="false"></div>
 </section>
 
 <section id="view-scenes" class="app-view" role="tabpanel" aria-labelledby="tab-scenes" hidden>
-  <div class="view-heading"><h2>Escenas y accesos</h2><p class="detail">Cambia la pantalla con un toque.</p></div>
-  <section id="scenes-section" aria-labelledby="scenes-label" hidden><div class="row section-head"><h2 id="scenes-label">Escenas de la PC</h2></div><div id="scenes" class="scene-grid" role="group" aria-label="Escenas de la consola"></div></section>
-  <p id="scenes-empty" class="empty" hidden>No hay escenas configuradas en la PC.</p>
-  <section aria-labelledby="deck-label"><div class="row section-head"><h2 id="deck-label">Accesos del culto</h2><span class="section-note">Personalizados</span></div><div id="deck" class="grid"></div><p id="deck-empty" class="empty">Configura tus accesos desde el mando en la PC.</p></section>
+  <div class="view-heading"><h2 id="scenes-label">Escenas</h2></div>
+  <section id="scenes-section" aria-labelledby="scenes-label" hidden><div id="scenes" class="scene-grid" role="group" aria-label="Escenas de la consola"></div></section>
+  <p id="scenes-empty" class="empty" hidden>Sin escenas</p>
+  <section aria-labelledby="deck-label"><div class="row section-head"><h2 id="deck-label">Accesos del culto</h2></div><div id="deck" class="grid"></div><p id="deck-empty" class="empty">Sin accesos</p></section>
 </section>
 
 <div id="notice" class="message" role="status" aria-live="polite" aria-atomic="true" hidden></div>
-<div class="remote-footer"><button id="retry" type="button">Volver a conectar</button><footer>Eleva · Control local</footer></div>
 <nav class="mobile-nav" role="tablist" aria-label="Control del culto">
   <button id="tab-live" class="nav-button" type="button" role="tab" aria-selected="true" aria-controls="view-live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span>En vivo</span></button>
   <button id="tab-order" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-order" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg><span>Orden</span></button>
@@ -248,6 +258,8 @@ noscript{display:block;padding:20px;color:var(--amber)}
   <button id="tab-scenes" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-scenes" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Escenas</span></button>
 </nav>
 </main>
+<script src="/assets/jsQR.js"></script>
+<script src="/assets/qr-scanner.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -255,6 +267,7 @@ const views = ['live', 'order', 'search', 'scenes'];
 let activeView = 'live';
 function selectView(name) {
   if (!views.includes(name)) return;
+  const leavingSearch = activeView === 'search' && name !== 'search';
   activeView = name;
   views.forEach(view => {
     $('view-' + view).hidden = view !== name;
@@ -262,6 +275,8 @@ function selectView(name) {
     $('tab-' + view).setAttribute('tabindex', view === name ? '0' : '-1');
   });
   globalThis.scrollTo?.({ top: 0, behavior: 'auto' });
+  if (leavingSearch) cancelCatalogSearch();
+  if (name === 'search') queueCatalogSearch(0);
 }
 views.forEach((view, index) => {
   $('tab-' + view).addEventListener('click', () => selectView(view));
@@ -322,15 +337,17 @@ function enableControls() {
   });
   $('sequence-previous').disabled = !connected || pending || !context.previous;
   $('sequence-next').disabled = !connected || pending || !context.next;
-  $('catalog-submit').disabled = !connected || pending;
   $('retry').disabled = pending;
   $('order').setAttribute('aria-busy', String(pending));
   $('deck').setAttribute('aria-busy', String(pending));
 }
 function connection(ok) {
+  const wasConnected = connected;
   connected = ok; $('connection').textContent = ok ? 'Conectado' : 'Sin conexión';
   $('connection').classList.toggle('connected', ok); enableControls();
-  $('retry').hidden = ok;
+  $('connection-tools').hidden = ok;
+  if (!ok) cancelCatalogSearch();
+  else if (!wasConnected && activeView === 'search') queueCatalogSearch(0);
 }
 function time(seconds) {
   const value = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -392,8 +409,8 @@ function renderContext(state) {
   const context = contextualControls(state);
   $('plan-name').textContent = state.planName || 'Tu culto';
   $('prepared-title').textContent = context.preparedKind === 'note' ? 'Nota privada en la PC' : state.preparedTitle || 'Nada preparado';
-  $('prepared-hint').textContent = context.preparedKind === 'note' ? 'Las notas del orden no se proyectan.'
-    : context.prepared ? 'Se mostrará cuando pulses Proyectar.' : 'Prepara contenido desde la PC.';
+  $('prepared-hint').textContent = context.preparedKind === 'note' ? 'Nota privada' : '';
+  $('prepared-hint').hidden = context.preparedKind !== 'note';
   $('playback-panel').hidden = !context.transport && !state.canReturnToMedia && !['video', 'audio'].includes(context.preparedKind);
   $('transport-controls').hidden = !context.transport;
   $('position-field').hidden = !context.transport || !(state.duration > 0);
@@ -405,10 +422,12 @@ function renderContext(state) {
   $('sequence-label').textContent = reading ? 'Lectura bíblica' : slides ? 'Diapositivas' : 'Continuar el culto';
   $('sequence-previous').textContent = reading ? 'Versículo anterior' : 'Anterior';
   $('sequence-next').textContent = reading ? 'Versículo siguiente' : 'Siguiente';
-  $('sequence-hint').textContent = reading ? 'Avanza por la lectura que está en pantalla.' : slides ? 'Controla la presentación abierta en la PC.'
-    : context.order[context.index + 1] ? 'Sigue: ' + context.order[context.index + 1].title : 'Último elemento del orden.';
+  $('sequence-hint').textContent = !reading && !slides && context.order[context.index + 1] ? 'Sigue: ' + context.order[context.index + 1].title : '';
+  $('sequence-hint').hidden = !$('sequence-hint').textContent;
   $('visual-title').hidden = !state.canReturnToMedia;
   $('audio-title').hidden = !state.canReturnToMedia;
+  $('live-title').hidden = !state.liveBody || !!state.liveReference || state.isBlackout || state.isBackground;
+  $('play-state').hidden = !(state.duration > 0 || state.canReturnToMedia || context.kind === 'windowcapture');
 }
 function preserveLabel(kind) {
   kind = contentKind(kind);
@@ -554,7 +573,7 @@ function renderOrder(state) {
   });
   $('order-count').textContent = order.length + (order.length === 1 ? ' elemento' : ' elementos');
   $('order-empty').hidden = order.length > 0;
-  $('order-empty').textContent = Array.isArray(state.order) ? 'El orden del culto está vacío.' : 'Orden no disponible en esta consola.';
+  $('order-empty').textContent = Array.isArray(state.order) ? 'Orden vacío' : 'Orden no disponible';
 }
 function render(state, force = false, preserveVolume = false) {
   const keepVolume = preserveVolume || volumeSending || volumeTarget !== null;
@@ -584,8 +603,8 @@ function render(state, force = false, preserveVolume = false) {
   renderContext(state);
   enableControls();
 }
-async function request(path, options = {}) {
-  const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 5000);
+async function request(path, options = {}, controller = new AbortController()) {
+  const timeout = setTimeout(() => controller.abort(), 5000);
   activeRequests.add(controller);
   try {
     const response = await fetch(path, { ...options, cache: 'no-store', credentials: 'omit', signal: controller.signal,
@@ -607,7 +626,7 @@ async function refresh(force = false) {
       if (!pending && !volumeSending && volumeTarget === null) message(commandNotice?.text || '', commandNotice?.error || false);
       return true;
     } catch (error) {
-      connection(false); message('Sin conexión. Verifica el wifi y activa el mando en el equipo.', true); return false;
+      connection(false); message(commandNotice?.text || '', commandNotice?.error || false); return false;
     }
   })();
   try { return await polling; } finally { polling = null; }
@@ -686,15 +705,52 @@ async function send(action, extra = {}) {
 }
 document.querySelectorAll('button[data-action]').forEach(button => button.addEventListener('click', () => send(button.dataset.action, button.dataset.preserveOther === 'true' ? { preserveOther: true } : {})));
 
-let catalogGeneration = 0;
+let catalogGeneration = 0, catalogTimer = null, catalogAbort = null, catalogSource = 'bible';
+const catalogQueries = { bible: '', videos: '', hymns: '' };
+function cancelCatalogSearch() {
+  catalogGeneration++;
+  clearTimeout(catalogTimer); catalogTimer = null;
+  catalogAbort?.abort(); catalogAbort = null;
+  $('catalog-results').setAttribute('aria-busy', 'false');
+}
+function catalogQuery() {
+  let query = String($('catalog-query').value || '').trim();
+  if (catalogSource === 'bible') {
+    const chapter = String($('bible-chapter').value || '').trim(), verse = String($('bible-verse').value || '').trim();
+    if (!query || verse && !chapter) return '';
+    if (chapter) query += ' ' + chapter + (verse ? ':' + verse : '');
+  }
+  return query;
+}
+function queueCatalogSearch(delay = 300) {
+  cancelCatalogSearch();
+  $('catalog-results').replaceChildren();
+  const ready = connected && activeView === 'search' && !document.hidden && (catalogSource !== 'bible' || !!catalogQuery());
+  $('catalog-status').textContent = ready ? 'Buscando…' : '';
+  if (ready) catalogTimer = setTimeout(searchCatalog, delay);
+}
+function setCatalogSource(source) {
+  if (!Object.hasOwn(catalogQueries, source)) return;
+  catalogQueries[catalogSource] = String($('catalog-query').value || '');
+  catalogSource = source; $('catalog-query').value = catalogQueries[source];
+  for (const name of Object.keys(catalogQueries)) $('source-' + name).setAttribute('aria-pressed', String(name === source));
+  $('bible-reference').hidden = source !== 'bible';
+  $('catalog-query-label').textContent = source === 'bible' ? 'Libro o texto' : source === 'videos' ? 'Video' : 'Himno';
+  $('catalog-query').placeholder = source === 'bible' ? 'Juan' : source === 'videos' ? 'Título' : 'Número o título';
+  $('catalog-query').setAttribute('enterkeyhint', source === 'bible' ? 'next' : 'search');
+  queueCatalogSearch(0);
+}
 async function searchCatalog() {
-  if (!connected) return;
-  const generation = ++catalogGeneration;
+  cancelCatalogSearch();
+  const query = catalogQuery();
+  if (!connected || document.hidden || catalogSource === 'bible' && !query) return;
+  const generation = catalogGeneration, controller = new AbortController(); catalogAbort = controller;
   $('catalog-status').textContent = 'Buscando…'; $('catalog-results').replaceChildren();
+  $('catalog-results').setAttribute('aria-busy', 'true');
   try {
-    const items = await request('/api/catalog?source=' + encodeURIComponent($('catalog-source').value) + '&q=' + encodeURIComponent($('catalog-query').value));
+    const items = await request('/api/catalog?source=' + encodeURIComponent(catalogSource) + '&q=' + encodeURIComponent(query), {}, controller);
     if (generation !== catalogGeneration) return;
-    $('catalog-status').textContent = items.length ? items.length + (items.length === 100 ? ' resultados · afina la búsqueda' : ' resultados') : 'Sin resultados. Comprueba el contenido cargado en la PC.';
+    $('catalog-status').textContent = items.length ? items.length === 1 ? '1 resultado' : items.length + (items.length === 100 ? '+ resultados' : ' resultados') : 'Sin resultados';
     items.forEach(item => {
       const row = document.createElement('div'), title = document.createElement('strong'), body = document.createElement('p'), play = document.createElement('button');
       row.className = 'catalog-result'; title.textContent = item.title; body.textContent = item.body || ''; body.className = 'detail';
@@ -705,14 +761,28 @@ async function searchCatalog() {
       if (preserve) { preserve.setAttribute('aria-label', preserve.textContent + ': ' + item.title); row.append(preserve); }
       $('catalog-results').append(row);
     }); enableControls();
-  } catch (error) { if (generation === catalogGeneration) $('catalog-status').textContent = error.message; }
+  } catch (error) {
+    if (generation === catalogGeneration) $('catalog-status').textContent = 'No se pudo buscar';
+  } finally {
+    if (generation === catalogGeneration) { catalogAbort = null; $('catalog-results').setAttribute('aria-busy', 'false'); }
+  }
 }
 $('catalog-form').addEventListener('submit', event => { event.preventDefault(); searchCatalog(); });
-$('catalog-source').addEventListener('change', () => {
-  catalogGeneration++; $('catalog-results').replaceChildren(); $('catalog-query').value = '';
-  $('catalog-query').placeholder = $('catalog-source').value === 'bible' ? 'Ej. Juan 3:16 o una frase' : 'Número o título';
-  if ($('catalog-source').value !== 'bible') searchCatalog();
+for (const source of Object.keys(catalogQueries)) $('source-' + source).addEventListener('click', () => setCatalogSource(source));
+$('catalog-query').addEventListener('input', () => {
+  if (catalogSource === 'bible') { $('bible-chapter').value = ''; $('bible-verse').value = ''; }
+  queueCatalogSearch();
 });
+$('catalog-query').addEventListener('keydown', event => {
+  if (catalogSource === 'bible' && event.key === 'Enter') { event.preventDefault(); $('bible-chapter').focus(); }
+});
+for (const id of ['bible-chapter', 'bible-verse']) $(id).addEventListener('input', event => {
+  event.target.value = event.target.value.replace(/[^0-9]/g, '').slice(0, 3); queueCatalogSearch();
+});
+$('bible-chapter').addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ' || event.key === ':') { event.preventDefault(); $('bible-verse').focus(); }
+});
+globalThis.ElevaQrScanner?.attach({ button: $('scanQr'), input: $('qrPhoto'), status: $('qrStatus') });
 
 $('volume').addEventListener('input', queueVolume);
 $('volume').addEventListener('change', queueVolume);
