@@ -1,5 +1,13 @@
 # Validación de Culto Studio
 
+### Depuración de pruebas — 24 de noviembre de 2026
+
+Respaldo previo de los cambios existentes: `bacfbc4`. La medición de transferencia Full HD falló dentro de la suite paralela (17,7792 ms frente al límite de 16,6667 ms), pero pasó en tres ejecuciones aisladas y en la suite completa sin paralelismo. `ObsLiveMoveTests` ahora usa una colección xUnit sin ejecución simultánea con otras colecciones; conserva el límite, las muestras y el código de transferencia. Con la configuración predeterminada pasaron las 448 pruebas del núcleo y las 78 del mando. También pasaron el smoke JavaScript del mando móvil y las seis pruebas de Stream Deck.
+
+Los ensayos de escritorio `--scene-config`, `--clock-headless`, `--tab-text` y `--docking` pasaron. Las primeras ejecuciones de `--output-controls`, `--compact-output` y `--logo-startup` agotaron la espera de ocho segundos durante la preparación del motor; sus repeticiones pasaron sin modificar código. `--first-play` reprodujo inicialmente una pausa de interfaz de 2576 ms y, al repetir, pasó con video a los 1061 ms y pausa máxima de 424 ms. Esto apunta a latencia transitoria en frío; no identifica por sí solo qué operación la provoca. No se aumentaron los plazos ni se modificó el reproductor para ocultar esa observación.
+
+Evidencias: `.tools/debug-2026-11-24-*.log` y `tests/Culto.Core.Tests/TestResults/debug-2026-11-24-core-isolated.trx`. Las pruebas usan perfiles temporales; los ensayos de salida no sustituyen la comprobación del HDMI, teléfono y Stream Deck físicos de la iglesia.
+
 ### Reloj y temporizador proyectables — 21 de noviembre de 2026, 0.44.24-lima
 
 Panel de herramientas modeless desde Reloj, Espacio de trabajo y + Agregar del orden. Ofrece hora actual 12/24 h, segundos opcionales, cuenta regresiva entre 1 segundo y 24 horas, iniciar/pausar/reiniciar, preparar/proyectar/F5/añadir al orden y pantalla completa/superposición en cuatro esquinas. La superposición está encima del mezclador y mantiene la escena y su volumen; negro la oculta sin detener el contador. El cursor del orden permite avanzar después de un reloj superpuesto aunque la escena base siga en vivo. Las acciones del mando y escenas reconocen la superposición como fuente proyectada. Se avisa de que PowerPoint nativo requiere pantalla completa.

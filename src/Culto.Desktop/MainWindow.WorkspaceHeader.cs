@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -23,9 +22,7 @@ public partial class MainWindow
     {
         if (_closing || Dispatcher.HasShutdownStarted) return;
         var compact = ActualHeight < 760;
-        ConsoleDateText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         ConsoleHeaderDetails.Margin = compact ? new Thickness(0) : new Thickness(0, 6, 0, 8);
-        ConsoleDateText.Text = DateTime.Now.ToString("dddd, d 'de' MMMM", CultureInfo.GetCultureInfo("es-DO"));
         HeaderSaveState.Text = _workspaceSaveOkay == false || _workspaceRecoveryBlocked ? "Revisar"
             : PlanNameBox.Text.Trim() != _workspace.Plan.Name ? "Sin guardar" : _workspaceSaveOkay is null ? "Local" : "Guardado";
         var connected = _remote?.ConnectedClientCount ?? 0;

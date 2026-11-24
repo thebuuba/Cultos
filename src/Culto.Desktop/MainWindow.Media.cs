@@ -109,7 +109,7 @@ public partial class MainWindow
         finally { _refreshingMedia = false; }
         MediaFolderPathText.Text = CurrentFolderPath;
         ChooseMediaFolderButton.ToolTip = _activeFolderFilter == 8 ? CurrentFolderPath : "Elegir carpeta";
-        ChooseMediaFolderButton.Foreground = (Brush)FindResource(_activeFolderFilter == 8 ? "AccentBrush" : "MutedBrush");
+        ChooseMediaFolderButton.Foreground = (Brush)FindResource(_activeFolderFilter == 8 ? "AccentTextBrush" : "MutedBrush");
         MediaCountText.Text = _folderLoading ? $"{_mediaView.Count:N0} archivos · Buscando…" : $"{_mediaView.Count:N0} archivos";
         MediaCountText.ToolTip = _folderError;
         MediaEmptyText.Text = _folderLoading ? "Cargando archivos…" : _folderError
@@ -187,9 +187,9 @@ public partial class MainWindow
         MediaList.ItemTemplate = (DataTemplate)FindResource(thumbnails ? "MediaTileTemplate" : "MediaRowTemplate");
         MediaList.ItemContainerStyle = (Style)FindResource(thumbnails ? "MediaTileItem" : "CompactCueRow");
         MediaTilesViewButton.Background = (Brush)FindResource(thumbnails ? "SelectedBrush" : "CanvasBrush");
-        MediaTilesViewButton.Foreground = (Brush)FindResource(thumbnails ? "AccentBrush" : "MutedBrush");
+        MediaTilesViewButton.Foreground = (Brush)FindResource(thumbnails ? "AccentTextBrush" : "MutedBrush");
         MediaListViewButton.Background = (Brush)FindResource(thumbnails ? "CanvasBrush" : "SelectedBrush");
-        MediaListViewButton.Foreground = (Brush)FindResource(thumbnails ? "MutedBrush" : "AccentBrush");
+        MediaListViewButton.Foreground = (Brush)FindResource(thumbnails ? "MutedBrush" : "AccentTextBrush");
         if (save) SaveWorkspace();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {

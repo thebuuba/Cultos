@@ -7,7 +7,7 @@ if (Test-Path $key) { throw 'Ya existe una instalación registrada. No se modifi
 $testRoot = Join-Path $env:TEMP ('CultoStudio-Installer-QA-' + [Guid]::NewGuid().ToString('N'))
 $app = Join-Path $testRoot 'App'
 $group = 'CultoStudio-QA-' + [Guid]::NewGuid().ToString('N')
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) ($group + '\Culto Studio.lnk')
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) ($group + '\Eleva.lnk')
 $workspace = Join-Path $env:LOCALAPPDATA 'CultoStudio\workspace.json'
 $before = if (Test-Path -LiteralPath $workspace) { (Get-FileHash -LiteralPath $workspace).Hash } else { $null }
 function RunInstaller([string]$exe, [string[]]$arguments) {

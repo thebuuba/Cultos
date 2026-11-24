@@ -8,7 +8,7 @@
         xmlns:projection="clr-namespace:Culto.Desktop.Projection"
         xmlns:services="clr-namespace:Culto.Desktop.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-        Title="Culto Studio — Prueba de diseño lima" Width="1480" Height="900"
+        Title="Eleva — Consola de iglesia" Width="1480" Height="900"
         MinWidth="1200" MinHeight="680" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}">
   <Window.Resources>
@@ -19,8 +19,8 @@
           <Ellipse x:Name="Thumb" Width="16" Height="16" Fill="White" HorizontalAlignment="Left"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#84C318"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger>
-          <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="#59820B"/><Setter TargetName="Track" Property="BorderThickness" Value="1"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#128C76"/><Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/></Trigger>
+          <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource AccentTextBrush}"/><Setter TargetName="Track" Property="BorderThickness" Value="1"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
@@ -179,7 +179,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
                 <Setter TargetName="Chip" Property="Background" Value="{StaticResource ActionBrush}"/>
                 <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
               </Trigger>
@@ -299,6 +299,10 @@
     <Grid Margin="6,0,6,4">
       <Grid.RowDefinitions><RowDefinition Height="32"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Eleva">
+          <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de Eleva"/>
+          <TextBlock Text="eleva" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+        </StackPanel>
         <Button x:Name="FileMenuButton" Content="_Archivo" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick" AutomationProperties.Name="Archivo">
           <Button.ContextMenu><ContextMenu>
             <MenuItem Header="Nuevo culto" Click="NewPlanClick"/>
@@ -375,10 +379,6 @@
       </StackPanel>
       <Grid x:Name="ConsoleHeaderDetails" Grid.Row="1" Margin="0,6,0,8">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <StackPanel VerticalAlignment="Center">
-          <TextBlock Text="Consola" FontSize="25" FontWeight="SemiBold"/>
-          <TextBlock x:Name="ConsoleDateText" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
-        </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
           <Border Background="{StaticResource PanelBrush}" CornerRadius="22" Padding="14,3" Margin="0,0,10,0">
             <StackPanel Orientation="Horizontal">
@@ -412,7 +412,7 @@
                 <Setter Property="Fill" Value="{StaticResource LiveBrush}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="SIN SALIDA"><Setter Property="Fill" Value="{StaticResource MutedBrush}"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ENSAYO"><Setter Property="Fill" Value="{StaticResource AccentBrush}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ENSAYO"><Setter Property="Fill" Value="{StaticResource AccentTextBrush}"/></DataTrigger>
                   <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="NEGRO"><Setter Property="Fill" Value="{StaticResource AmberBrush}"/></DataTrigger>
                   <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="LOGO"><Setter Property="Fill" Value="{StaticResource AmberBrush}"/></DataTrigger>
                 </Style.Triggers>
@@ -657,7 +657,7 @@
                             </Grid>
                             <ControlTemplate.Triggers>
                               <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="SwitchTrack" Property="Background" Value="#BEF667"/>
+                                <Setter TargetName="SwitchTrack" Property="Background" Value="{StaticResource ActionBrush}"/>
                                 <Setter TargetName="SwitchThumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="SwitchThumb" Property="Margin" Value="0,0,4,0"/>
                               </Trigger>
@@ -885,7 +885,7 @@
           </Button>
         </WrapPanel>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Button x:Name="PowerPointProjectButton" Content="Proyectar" Click="ProjectPowerPointClick" Background="{StaticResource ActionBrush}" Foreground="{StaticResource OnActionBrush}" MinHeight="34" Padding="12,5"/>
+          <Button x:Name="PowerPointProjectButton" Content="Proyectar" Click="ProjectPowerPointClick" Background="{StaticResource ActionBrush}" Foreground="{StaticResource OnAccentBrush}" MinHeight="34" Padding="12,5"/>
           <Button x:Name="PowerPointAddToPlanButton" Grid.Column="1" Content="+ Al orden" Click="AddPowerPointToPlanClick" MinHeight="34" Padding="8,5" Background="Transparent" BorderBrush="Transparent" Margin="5,0,0,0"/>
         </Grid>
       </StackPanel>
@@ -893,7 +893,7 @@
         <ToggleButton x:Name="PowerPointUsbOptions" HorizontalAlignment="Left" AutomationProperties.Name="Opciones del presentador USB" Padding="7,5" Foreground="{StaticResource MutedBrush}">
           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="UsbTrigger" Background="{StaticResource RaisedBrush}" CornerRadius="12" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="UsbTrigger" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter TargetName="UsbTrigger" Property="BorderThickness" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
           <StackPanel Orientation="Horizontal">
-            <Border Background="#29413B1B" CornerRadius="9" Width="20" Height="20" Margin="0,0,6,0"><Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="M11 7A1 1 0 1 1 9 7A1 1 0 1 1 11 7 M5 20A1 1 0 1 1 3 20A1 1 0 1 1 5 20 M4.7 19.3L19 5 M21 3L18 4L20 6Z M9.26 7.68L5 12L7 17 M10 14L15 16L18.5 12.5 M18 12L19 11L20 12L19 13Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox></Border>
+            <Border Background="#2912A88A" CornerRadius="9" Width="20" Height="20" Margin="0,0,6,0"><Viewbox Width="13" Height="13"><Canvas Width="24" Height="24"><Path Data="M11 7A1 1 0 1 1 9 7A1 1 0 1 1 11 7 M5 20A1 1 0 1 1 3 20A1 1 0 1 1 5 20 M4.7 19.3L19 5 M21 3L18 4L20 6Z M9.26 7.68L5 12L7 17 M10 14L15 16L18.5 12.5 M18 12L19 11L20 12L19 13Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Canvas></Viewbox></Border>
             <TextBlock x:Name="PowerPointUsbSummary" Text="Presentador USB · Apagado" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
             <Path Data="M0 4L4 0L8 4" Stroke="{StaticResource MutedBrush}" StrokeThickness="1.3" VerticalAlignment="Center" Margin="9,0,0,0"/>
           </StackPanel>
@@ -915,11 +915,11 @@
                   <ContentPresenter Margin="10,0,30,0" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" TextElement.Foreground="#24272C" VerticalAlignment="Center" IsHitTestVisible="False"/>
                   <Path Data="M0 3L3 0L6 3 M0 7L3 10L6 7" Stroke="#8C8F96" StrokeThickness="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" IsHitTestVisible="False"/>
                   <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False"><Border Background="White" BorderBrush="#DADADD" BorderThickness="1" CornerRadius="9" MinWidth="{TemplateBinding ActualWidth}" Padding="3"><ScrollViewer CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer></Border></Popup>
-                </Grid><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="UsbKeyFrame" Property="BorderBrush" Value="#84C318"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ComboBox.Template>
-                <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#24272C"/><Setter Property="Background" Value="White"/><Setter Property="Padding" Value="10,8"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Option" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="#EFF5E7"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ComboBox.ItemContainerStyle>
+                </Grid><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="UsbKeyFrame" Property="BorderBrush" Value="#128C76"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ComboBox.Template>
+                <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem"><Setter Property="Foreground" Value="#24272C"/><Setter Property="Background" Value="White"/><Setter Property="Padding" Value="10,8"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Option" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Option" Property="Background" Value="#DDF5EE"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ComboBox.ItemContainerStyle>
                 <ComboBoxItem Content="Av Pág / Re Pág"/><ComboBoxItem Content="Flechas derecha / izquierda"/>
               </ComboBox>
-              <StackPanel Orientation="Horizontal" Margin="0,12,0,0"><Ellipse x:Name="PowerPointUsbIndicator" Width="6" Height="6" Fill="#84C318" Margin="0,0,6,0"/><TextBlock x:Name="PowerPointUsbStatus" Foreground="#70747D" FontSize="10" Text="Desactivado"/></StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,12,0,0"><Ellipse x:Name="PowerPointUsbIndicator" Width="6" Height="6" Fill="#128C76" Margin="0,0,6,0"/><TextBlock x:Name="PowerPointUsbStatus" Foreground="#70747D" FontSize="10" Text="Desactivado"/></StackPanel>
             </StackPanel>
           </Border>
         </Popup>
@@ -1137,7 +1137,7 @@
       <StackPanel Grid.Row="5" Margin="0,0,0,10"><TextBlock x:Name="NotesModifiedText" Style="{StaticResource MutedText}" FontSize="10"/><TextBlock x:Name="NotesSaveState" Style="{StaticResource MutedText}" FontSize="10" Margin="0,3,0,0"/></StackPanel>
       <DockPanel Grid.Row="6">
         <Button x:Name="NotesDeleteButton" DockPanel.Dock="Right" Content="Eliminar" Click="DeleteNoteClick" Foreground="#EF9C9C" Background="Transparent" Margin="8,0,0,0" AutomationProperties.Name="Eliminar esta nota"/>
-        <Button x:Name="NotesProjectButton" Content="Proyectar nota" Click="ProjectNoteClick" Background="{StaticResource ActionBrush}" Foreground="{StaticResource OnActionBrush}" AutomationProperties.Name="Proyectar o detener esta nota"/>
+        <Button x:Name="NotesProjectButton" Content="Proyectar nota" Click="ProjectNoteClick" Background="{StaticResource ActionBrush}" Foreground="{StaticResource OnAccentBrush}" AutomationProperties.Name="Proyectar o detener esta nota"/>
       </DockPanel>
     </Grid>
   </Grid>
@@ -1148,7 +1148,7 @@
 <Border x:Name="YouTubePanel" Background="{StaticResource YouTubePanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de Culto Studio." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
+              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de Eleva." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
               <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="Detectar YouTube" Click="RefreshYouTubeClick" Padding="9,5" MinHeight="32" FontSize="12" AutomationProperties.Name="Detectar YouTube en Chrome"/>

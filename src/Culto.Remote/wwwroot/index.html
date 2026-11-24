@@ -8,7 +8,7 @@
 <style>
 @font-face{font-family:Lexend;src:url('/assets/lexend-regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:Lexend;src:url('/assets/lexend-semibold.ttf') format('truetype');font-style:normal;font-weight:600 800;font-display:swap}
-:root{color-scheme:dark;--bg:#191919;--surface:#242424;--raised:#303030;--text:#F7F8FA;--muted:#B5B7BF;--accent:#BEF264;--accent-bg:#303426;--live:#38D399;--live-bg:#243D34;--amber:#F3CC8B;--danger:#FFB4BA;--shadow:0 10px 24px #00000012}
+:root{color-scheme:dark;--bg:#191919;--surface:#242424;--raised:#303030;--text:#F7F8FA;--muted:#B5B7BF;--accent:#0D73E8;--accent-text:#FFFFFF;--accent-bg:#142F4D;--live:#38D399;--live-bg:#243D34;--amber:#F3CC8B;--danger:#FFB4BA;--shadow:0 10px 24px #00000012}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.5 Lexend,"Segoe UI",system-ui,sans-serif}
 main{max-width:540px;margin:auto;padding:calc(26px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
@@ -46,13 +46,13 @@ button:hover:not(:disabled){filter:brightness(1.12)}
 button:active:not(:disabled){filter:brightness(.86)}
 button.next,button.primary{background:#F4F5F7;color:#202125}
 button.primary{width:100%;margin-top:18px}
-button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent);background:var(--accent-bg)}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent);color:var(--accent-text);background:var(--accent-bg)}
 button:disabled{opacity:.4;cursor:not-allowed}
 :focus-visible{outline:3px solid var(--accent);outline-offset:4px}
 .section-head{margin:27px 2px 14px}
 .section-note{font-size:12px;color:var(--muted)}
 #deck{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#deck button{background:var(--tile-bg,#BEF264);color:var(--tile-ink,#171717);aspect-ratio:auto;min-height:78px;padding:9px 7px;border-radius:12px;flex-direction:column;gap:6px;box-shadow:0 3px 7px #0004;outline-offset:3px;font-size:12px;line-height:1.35;text-align:center}
+#deck button{background:var(--tile-bg,#12A88A);color:var(--tile-ink,#171717);aspect-ratio:auto;min-height:78px;padding:9px 7px;border-radius:12px;flex-direction:column;gap:6px;box-shadow:0 3px 7px #0004;outline-offset:3px;font-size:12px;line-height:1.35;text-align:center}
 #deck button svg{width:22px;height:22px;stroke-width:1.7}
 #deck button .tile-label{overflow-wrap:anywhere}
 #deck button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor,0 8px 20px #0000001A}
@@ -117,7 +117,7 @@ noscript{display:block;padding:20px;color:var(--amber)}
 <body>
 <noscript>Activa JavaScript para usar el mando local.</noscript>
 <main>
-<header><div class="brand"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 1 15 15-15 15L1 16Z" fill="#BEF264"/><path d="m16 8 8 8-8 8-8-8Z" fill="#191919"/><path d="m16 12 4 4-4 4-4-4Z" fill="#BEF264"/></svg>Culto Deck</div><span id="connection" class="status" role="status">Conectando…</span></header>
+<header><div class="brand"><svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m16 1 15 15-15 15L1 16Z" fill="#12A88A"/><path d="m16 8 8 8-8 8-8-8Z" fill="#191919"/><path d="m16 12 4 4-4 4-4-4Z" fill="#12A88A"/></svg>Culto Deck</div><span id="connection" class="status" role="status">Conectando…</span></header>
 <div class="remote-layout">
 <div class="control-column">
 <section id="scenes-section" aria-labelledby="scenes-label" hidden><div class="row section-head"><h2 id="scenes-label">Escenas</h2><span class="section-note">Toca para proyectar</span></div><div id="scenes" class="scene-grid" role="group" aria-label="Escenas de la consola"></div></section>
@@ -146,7 +146,7 @@ noscript{display:block;padding:20px;color:var(--amber)}
 </aside>
 </div>
 <div id="notice" class="message" role="status" aria-live="polite" hidden></div>
-<div class="remote-footer"><button id="retry" type="button">Volver a conectar</button><footer>Culto Studio · Control local</footer></div>
+<div class="remote-footer"><button id="retry" type="button">Volver a conectar</button><footer>Eleva · Control local</footer></div>
 </main>
 <script>
 'use strict';
@@ -268,8 +268,8 @@ function renderDeck(state) {
       const kind = action === 'cue' ? contentKind(order.find(cue => cue.id === item.cueId)?.kind) : action;
       button.dataset.action = 'deck'; label.className = 'tile-label'; label.textContent = item.label || 'Acceso';
       if (['pause', 'restart', 'seek'].includes(action)) button.dataset.playback = 'true';
-      const palette = { '#43D9BE': '#BEF264', '#A7C7FF': '#4274F4', '#FFCF75': '#F8BA2A', '#FF9DAD': '#EF5350' };
-      const color = palette[String(item.color).toUpperCase()] || (/^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#BEF264');
+      const palette = { '#43D9BE': '#12A88A', '#A7C7FF': '#4274F4', '#FFCF75': '#F8BA2A', '#FF9DAD': '#EF5350' };
+      const color = palette[String(item.color).toUpperCase()] || (/^#[0-9a-f]{6}$/i.test(item.color) ? item.color : '#12A88A');
       const channels = color.slice(1).match(/../g).map(value => parseInt(value, 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
       const light = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
       button.style.setProperty('--tile-bg', color); button.style.setProperty('--tile-ink', light > .179 ? '#101114' : '#FFFFFF');

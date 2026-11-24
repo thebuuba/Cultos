@@ -10,8 +10,10 @@
     <RootNamespace>Culto.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/CultoStudio.ico</ApplicationIcon>
-    <Version>0.44.28-lima</Version>
-    <Authors>Culto Studio</Authors>
+    <Version>0.44.29-eleva</Version>
+    <Authors>Eleva</Authors>
+    <Product>Eleva</Product>
+    <AssemblyTitle>Eleva</AssemblyTitle>
     <Description>Consola local para preparar y proyectar cultos.</Description>
     <!-- WPF owns startup/DPI; WinForms is referenced only for display enumeration. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
@@ -22,6 +24,7 @@
     <PackageReference Include="Dirkster.AvalonDock.Themes.Arc" Version="5.0.1" />
     <Resource Include="Assets/Fonts/*.ttf" />
     <Resource Include="Assets/CultoStudio.ico" />
+    <Resource Include="Assets/CultoStudio.png" />
     <None Update="Assets/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Culto.Core/Culto.Core.csproj" />

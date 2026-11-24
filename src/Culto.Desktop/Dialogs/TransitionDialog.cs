@@ -22,7 +22,7 @@ public sealed partial class TransitionDialog : Window
         _draft = options.Normalize(); _currentOptions = _draft.Normalize();
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
-        Resources["AccentBrush"] = Lime; Resources["ActionBrush"] = Lime;
+        Resources["AccentBrush"] = Jade; Resources["ActionBrush"] = Jade;
         Resources["RaisedBrush"] = Brush("#303030"); Resources["InputBrush"] = Brush("#303030");
         Resources["PanelBrush"] = Brush("#242424"); Resources["PanelBorderBrush"] = Brush("#353535");
         Resources["TextBrush"] = Brushes.WhiteSmoke; Resources["MutedBrush"] = Muted;
@@ -96,7 +96,7 @@ public sealed partial class TransitionDialog : Window
         previewFields.Children.Add(_timeline); var previewCard = Card(previewFields); previewCard.VerticalAlignment = VerticalAlignment.Top; previewAndTimes.Children.Add(previewCard);
         var times = new StackPanel(); var timesHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         _total.Name = "TransitionTotal"; DockPanel.SetDock(_total, Dock.Right); timesHeader.Children.Add(_total); timesHeader.Children.Add(Text("Tiempos", 18, bold: true)); times.Children.Add(timesHeader);
-        var visualDuration = AddTimingCard(times, "Duración visual", "Cambio de imagen", "TransitionDuration", "\uE714", 100, 3000, _draft.DurationMilliseconds, Lime, v => _draft.DurationMilliseconds = v);
+        var visualDuration = AddTimingCard(times, "Duración visual", "Cambio de imagen", "TransitionDuration", "\uE714", 100, 3000, _draft.DurationMilliseconds, Jade, v => _draft.DurationMilliseconds = v);
         var audioOut = AddTimingCard(times, "Audio al salir", "Fundido del contenido anterior", "AudioFadeOut", "\uE767", 0, 5000, _draft.AudioFadeOutMilliseconds, Violet, v => _draft.AudioFadeOutMilliseconds = v);
         var audioIn = AddTimingCard(times, "Audio al entrar", "Fundido del contenido nuevo", "AudioFadeIn", "\uE9D9", 0, 5000, _draft.AudioFadeInMilliseconds, Cyan, v => _draft.AudioFadeInMilliseconds = v);
         Grid.SetColumn(times, 2); previewAndTimes.Children.Add(times); fields.Children.Add(previewAndTimes);
@@ -123,7 +123,7 @@ public sealed partial class TransitionDialog : Window
             var cut = _draft.Kind == "Cut"; visualDuration.IsEnabled = !cut; moveFields.IsEnabled = _draft.Kind == "Move";
             foreach (var (kind, button) in _effects)
             {
-                button.Background = kind == _draft.Kind ? Lime : Brush("#303030"); button.Foreground = kind == _draft.Kind ? Brushes.Black : Brushes.WhiteSmoke;
+                button.Background = kind == _draft.Kind ? Jade : Brush("#303030"); button.Foreground = kind == _draft.Kind ? Brushes.Black : Brushes.WhiteSmoke;
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, kind == _draft.Kind ? "Seleccionado" : "");
             }
             var total = Math.Max(cut ? 0 : _draft.DurationMilliseconds, Math.Max(_draft.AudioFadeOutMilliseconds, _draft.AudioFadeInMilliseconds));

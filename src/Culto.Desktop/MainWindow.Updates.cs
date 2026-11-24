@@ -66,8 +66,8 @@ public partial class MainWindow
         var dialog = new AppUpdateDialog(_updateClient, _availableUpdate, Path.Combine(_store.DirectoryPath, "Updates")) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.InstallerPath is null) return;
         var message = _output is null
-            ? "Se guardará el culto, se cerrará Culto Studio y se abrirá el instalador.\n\n¿Instalar ahora?"
-            : "Hay una salida de proyección abierta. Instalar detendrá la proyección, guardará el culto y cerrará Culto Studio.\n\n¿Detener la proyección e instalar ahora?";
+            ? "Se guardará el culto, se cerrará Eleva y se abrirá el instalador.\n\n¿Instalar ahora?"
+            : "Hay una salida de proyección abierta. Instalar detendrá la proyección, guardará el culto y cerrará Eleva.\n\n¿Detener la proyección e instalar ahora?";
         if (MessageBox.Show(this, message, "Instalar actualización", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _pendingUpdateInstaller = dialog.InstallerPath;
         Close();

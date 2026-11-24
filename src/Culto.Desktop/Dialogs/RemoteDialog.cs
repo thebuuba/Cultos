@@ -63,7 +63,7 @@ public sealed class RemoteDialog : Window
     {
         Style = (Style)Application.Current.FindResource(typeof(Window));
         _host = host; _buttons = new(buttons);
-        Title = "Control remoto — Culto Studio";
+        Title = "Control remoto — Eleva";
         Width = Math.Min(822, SystemParameters.WorkArea.Width - 32);
         Height = Math.Min(722, SystemParameters.WorkArea.Height - 32);
         MinHeight = 500; MinWidth = 640;
@@ -197,7 +197,7 @@ public sealed class RemoteDialog : Window
         phone.Child = phoneLayers;
         var content = new StackPanel();
         var brand = new Grid { Margin = new Thickness(0, 0, 0, 12) }; brand.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); brand.ColumnDefinitions.Add(new ColumnDefinition());
-        brand.Children.Add(new Border { Width = 27, Height = 27, CornerRadius = new CornerRadius(9), Background = (Brush)FindResource("ActionBrush"), Child = Glyph("M12 5 L12 19 M6 10 L18 10", 18, (Brush)FindResource("OnActionBrush")) });
+        brand.Children.Add(new Border { Width = 27, Height = 27, CornerRadius = new CornerRadius(9), Background = (Brush)FindResource("ActionBrush"), Child = Glyph("M12 5 L12 19 M6 10 L18 10", 18, (Brush)FindResource("OnAccentBrush")) });
         var brandText = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         brandText.Children.Add(new TextBlock { Text = "Culto Deck", FontSize = 12, FontWeight = FontWeights.SemiBold });
         _phonePlan.Foreground = (Brush)FindResource("MutedBrush"); _phonePlan.Margin = new Thickness(0, 2, 0, 0); brandText.Children.Add(_phonePlan);
@@ -311,7 +311,7 @@ public sealed class RemoteDialog : Window
         {
             var mappedColor = button.Color.ToUpperInvariant() switch
             {
-                "#43D9BE" => "#BEF264", "#A7C7FF" => "#4274F4", "#FFCF75" => "#F8BA2A", "#FF9DAD" => "#EF5350", _ => button.Color
+                "#43D9BE" => "#12A88A", "#A7C7FF" => "#4274F4", "#FFCF75" => "#F8BA2A", "#FF9DAD" => "#EF5350", _ => button.Color
             };
             SolidColorBrush color;
             try { color = ColorBrush(mappedColor); } catch (FormatException) { color = (SolidColorBrush)FindResource("ActionBrush"); }

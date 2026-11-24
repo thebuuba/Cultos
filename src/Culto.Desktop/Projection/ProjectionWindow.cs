@@ -7,7 +7,7 @@ public sealed class ProjectionWindow : Window
 {
     public ProjectionWindow(ProjectionSurface surface, bool pauseOnClose = true)
     {
-        Title = "Culto Studio — salida de congregación";
+        Title = "Eleva — salida de congregación";
         Content = surface;
         Background = Brushes.Black;
         ShowInTaskbar = false;

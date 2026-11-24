@@ -116,7 +116,7 @@ public partial class MainWindow
                 return new(_output is not null && _session.Live?.Id == browser.Id, "Navegador enviado a pantalla.");
             case "powerpoint":
                 if (_powerPoint?.IsRunning != true || _powerPointCue is not { } presentation)
-                    return new(false, "Inicia una presentación desde PowerPoint en Culto Studio.");
+                    return new(false, "Inicia una presentación desde PowerPoint en Eleva.");
                 PrepareCue(presentation.Copy()); ProjectPrepared();
                 return new(_session.Live?.Kind == CueKind.PowerPoint, "PowerPoint enviado a pantalla sin reiniciar.");
             default:

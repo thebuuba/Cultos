@@ -17,7 +17,7 @@ internal sealed class TransitionTimeline : FrameworkElement
         var left = 102d; var width = Math.Max(1, ActualWidth - left - 4);
         void Label(string text, double x, double y, Brush brush, double size = 11) => dc.DrawText(new FormattedText(text,
             CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, brush, VisualTreeHelper.GetDpi(this).PixelsPerDip), new Point(x, y));
-        var rows = new[] { ("Visual", visual, TransitionEditorUi.Lime), ("Audio sale", _options.AudioFadeOutMilliseconds, TransitionEditorUi.Violet), ("Audio entra", _options.AudioFadeInMilliseconds, TransitionEditorUi.Cyan) };
+        var rows = new[] { ("Visual", visual, TransitionEditorUi.Jade), ("Audio sale", _options.AudioFadeOutMilliseconds, TransitionEditorUi.Violet), ("Audio entra", _options.AudioFadeInMilliseconds, TransitionEditorUi.Cyan) };
         for (var i = 0; i < rows.Length; i++)
         {
             var (label, duration, color) = rows[i]; var y = 8 + i * 36d;

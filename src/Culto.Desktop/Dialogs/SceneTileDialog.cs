@@ -175,12 +175,12 @@ public sealed class SceneTileDialog : Window
             var focus = new Trigger { Property = IsKeyboardFocusWithinProperty, Value = true };
             focus.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#303030")));
             focus.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.WhiteSmoke));
-            focus.Setters.Add(new Setter(Control.BorderBrushProperty, Lime));
+            focus.Setters.Add(new Setter(Control.BorderBrushProperty, Jade));
             style.Triggers.Add(focus);
             if (type == typeof(TextBox))
             {
-                style.Setters.Add(new Setter(TextBox.CaretBrushProperty, Lime));
-                style.Setters.Add(new Setter(TextBox.SelectionBrushProperty, Lime));
+                style.Setters.Add(new Setter(TextBox.CaretBrushProperty, Jade));
+                style.Setters.Add(new Setter(TextBox.SelectionBrushProperty, Jade));
                 style.Setters.Add(new Setter(TextBox.SelectionTextBrushProperty, Brush("#191919")));
             }
             else
@@ -205,7 +205,7 @@ public sealed class SceneTileDialog : Window
     {
         _content.Items.Clear();
         _content.Items.Add(new ComboBoxItem { Content = SelectedAction == "program" ? "Tema → Propósito (dos pantallas)" : SelectedAction == "powerpoint"
-            ? "Volver al PowerPoint iniciado en Culto Studio" : "Usar la selección actual del equipo" });
+            ? "Volver al PowerPoint iniciado en Eleva" : "Usar la selección actual del equipo" });
         foreach (var cue in (_fileCue is null ? _sources : new[] { _fileCue }.Concat(_sources)).Where(Matches).DistinctBy(c => c.Id))
             _content.Items.Add(new ComboBoxItem { Content = cue.Title, Tag = cue });
         _content.SelectedItem = _content.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as Cue)?.Id == _fileCue?.Id && i.Tag is not null)
@@ -222,7 +222,7 @@ public sealed class SceneTileDialog : Window
             "blackout" => "Muestra el fondo negro; al pulsar de nuevo restaura el contenido.",
             "youtube" => "Elige una ventana de YouTube detectada o usa la selección actual del equipo.",
             "scene" => "Elige una plantilla animada o combina imagen, video, audio, texto, Biblia, navegador y captura en capas independientes.",
-            "powerpoint" => "Sin archivo fijo, vuelve a la presentación iniciada en Culto Studio y conserva su diapositiva. También puedes fijar un archivo.",
+            "powerpoint" => "Sin archivo fijo, vuelve a la presentación iniciada en Eleva y conserva su diapositiva. También puedes fijar un archivo.",
             "program" => "Escribe el tema y el propósito o elige una imagen para cada pantalla. La imagen tiene prioridad sobre el texto. Siguiente muestra el propósito y Anterior vuelve al tema.",
             _ => "Puedes fijar un archivo o contenido guardado para que esta escena siempre proyecte lo mismo."
         };

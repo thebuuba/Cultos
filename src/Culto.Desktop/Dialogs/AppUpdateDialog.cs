@@ -19,7 +19,7 @@ public sealed class AppUpdateDialog : Window
     public AppUpdateDialog(AppUpdateClient client, AppRelease release, string directory)
     {
         _client = client; _release = release; _directory = directory;
-        var panel = DialogUi.Panel(this, "Actualización de Culto Studio",
+        var panel = DialogUi.Panel(this, "Actualización de Eleva",
             $"Versión {release.Version} disponible · {release.Size / 1_000_000d:F0} MB.\nPuedes descargarla y decidir cuándo cerrar el programa para instalarla. Tus cultos y ajustes se conservan.");
         if (!string.IsNullOrWhiteSpace(release.Notes))
             panel.Children.Add(new TextBlock { Text = release.Notes, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, Margin = new Thickness(0, 0, 0, 12) });
@@ -51,7 +51,7 @@ public sealed class AppUpdateDialog : Window
             }), _cancellation.Token);
             if (_cancellation.IsCancellationRequested) return;
             _status.Text = "Descarga verificada. Guarda tu trabajo y cierra la salida de proyección antes de instalar.";
-            _action.Content = "Instalar y cerrar Culto Studio";
+            _action.Content = "Instalar y cerrar Eleva";
         }
         catch (OperationCanceledException) { if (!_cancellation.IsCancellationRequested) _status.Text = "La descarga tardó demasiado. Puedes volver a intentarlo."; }
         catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException)

@@ -7,7 +7,7 @@ namespace Culto.Desktop.Dialogs;
 // Progress over time is independent of Move's spatial Curve parameter.
 internal sealed class MoveEasingGraph : FrameworkElement
 {
-    public Brush Accent { get; init; } = Brushes.YellowGreen;
+    public Brush Accent { get; init; } = TransitionEditorUi.Jade;
     public int Mode { get; set; } = 3;
     public int Function { get; set; } = 2;
     public MoveEasingGraph() => AutomationProperties.SetName(this, "Gráfica de progreso de la transición a lo largo del tiempo");

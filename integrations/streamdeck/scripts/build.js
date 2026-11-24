@@ -47,8 +47,8 @@ await writeFile(join(output, 'imgs/category.png'), png(28, true));
 await writeFile(join(output, 'imgs/category@2x.png'), png(56, true));
 const manifest = {
   $schema: 'https://schemas.elgato.com/streamdeck/plugins/manifest.json',
-  Actions: Object.entries(actions).map(([kind, [name]]) => ({ UUID: `com.cultostudio.control.${kind}`, Name: name, Icon: `imgs/${kind}`, Controllers: ['Keypad'], SupportedInMultiActions: false, UserTitleEnabled: false, States: [{ Image: `imgs/${kind}`, TitleAlignment: 'bottom', FontSize: 11 }], Tooltip: `${name} en Culto Studio`, PropertyInspectorPath: 'ui/inspector.html' })),
-  Author: 'Culto Studio', Name: 'Culto Studio', Description: 'Control nativo local de proyección, escenas y orden del culto.', Category: 'Culto Studio', CategoryIcon: 'imgs/category', Icon: 'imgs/plugin',
+  Actions: Object.entries(actions).map(([kind, [name]]) => ({ UUID: `com.cultostudio.control.${kind}`, Name: name, Icon: `imgs/${kind}`, Controllers: ['Keypad'], SupportedInMultiActions: false, UserTitleEnabled: false, States: [{ Image: `imgs/${kind}`, TitleAlignment: 'bottom', FontSize: 11 }], Tooltip: `${name} en Eleva`, PropertyInspectorPath: 'ui/inspector.html' })),
+  Author: 'Eleva', Name: 'Eleva', Description: 'Control nativo local de proyección, escenas y orden del culto.', Category: 'Eleva', CategoryIcon: 'imgs/category', Icon: 'imgs/plugin',
   CodePath: 'bin/plugin.js', UUID: 'com.cultostudio.control', Version: '1.0.0.0', SDKVersion: 2,
   Nodejs: { Version: '24' }, OS: [{ Platform: 'windows', MinimumVersion: '10' }], Software: { MinimumVersion: '7.1' }
 };

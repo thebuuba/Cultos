@@ -22,7 +22,7 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         IsHitTestVisible = false; Stretch = Stretch.Uniform;
         var canvas = new Grid { Width = 1920, Height = 1080 };
         _label = new TextBlock { FontFamily = new FontFamily("Segoe UI"), FontSize = 36,
-            Foreground = new SolidColorBrush(Color.FromRgb(190, 242, 100)), HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(83, 217, 186)), HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 0, 0, 8) };
         _digits = new TextBlock { FontFamily = new FontFamily("Segoe UI"), FontSize = 256, FontWeight = FontWeights.SemiBold,
             Foreground = Brushes.White, TextWrapping = TextWrapping.NoWrap };

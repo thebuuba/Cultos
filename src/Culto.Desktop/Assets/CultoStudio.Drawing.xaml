@@ -1,12 +1,12 @@
-<!-- Culto Studio: two angular ribbons form an open C and a projection aperture. -->
+<!-- Eleva: native vector adaptation of the approved ascending e mark. -->
 <DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
   <DrawingImage.Drawing>
     <DrawingGroup>
       <GeometryDrawing Brush="Transparent" Geometry="M0,0 H256 V256 H0 Z" />
-      <GeometryDrawing Brush="#BEF264"
-        Geometry="M88,24 H176 L232,80 200,112 160,72 H96 L64,104 V120 H24 V88 Z" />
-      <GeometryDrawing Brush="#BEF264"
-        Geometry="M24,136 H64 V152 L96,184 H160 L200,144 232,176 176,232 H88 L24,168 Z" />
+      <DrawingGroup Transform="0.58,0,0,0.58,-117.2,-136.5">
+        <GeometryDrawing Brush="#12A88A"
+          Geometry="M244,519 C220,414 313,305 423,281 C507,261 563,292 589,327 C615,362 605,407 577,428 C556,445 523,452 488,463 L365,504 C349,510 348,516 348,529 L348,551 Q347,561 360,558 L598,483 Q604,480 602,489 L589,542 Q587,559 572,568 C506,597 420,631 367,632 C305,635 263,609 258,568 C251,526 283,506 310,494 L501,433 Q514,428 518,413 L523,360 Q524,348 515,349 C455,356 408,371 369,390 Q350,397 349,413 L346,458 C299,474 269,488 244,519 Z" />
+      </DrawingGroup>
     </DrawingGroup>
   </DrawingImage.Drawing>
 </DrawingImage>

@@ -5,6 +5,11 @@ using Xunit;
 
 namespace Culto.Core.Tests;
 
+// Keep the frame-time benchmark from competing with other test classes.
+[CollectionDefinition(nameof(SharedFrameTimingCollection), DisableParallelization = true)]
+public sealed class SharedFrameTimingCollection { }
+
+[Collection(nameof(SharedFrameTimingCollection))]
 public sealed class ObsLiveMoveTests
 {
     private static ObsLiveLayer Layer => new("camera", "Local\\CultoLive-test", 16, 16, 0, 0, 32, 32);

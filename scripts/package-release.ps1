@@ -115,7 +115,7 @@ try {
             installerUrl = "https://github.com/$($channel.repository)/releases/download/v$version/$([IO.Path]::GetFileName($package))"
             sha256 = $digest
             size = (Get-Item -LiteralPath $package).Length
-            notes = 'Mejoras de Culto Studio. Consulta las novedades en GitHub Releases.'
+            notes = 'Mejoras de Eleva. Consulta las novedades en GitHub Releases.'
         } | ConvertTo-Json
         [IO.File]::WriteAllText((Join-Path $output 'update.json'), $updateManifest, [Text.UTF8Encoding]::new($false))
     }

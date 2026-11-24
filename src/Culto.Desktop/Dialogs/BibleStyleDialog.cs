@@ -184,7 +184,7 @@ public sealed partial class BibleStyleDialog : Window
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(22, 14, 14, 14) };
         var cancel = Action("Cancelar", "CancelBibleStyleButton", () => DialogResult = false); cancel.IsCancel = true;
-        var save = Action("Guardar", "SaveBibleStyleButton", Save); save.IsDefault = true; save.Background = Lime; save.Foreground = Brush("#171717");
+        var save = Action("Guardar", "SaveBibleStyleButton", Save); save.IsDefault = true; save.Background = Jade; save.Foreground = Brush("#171717");
         actions.Children.Add(cancel); actions.Children.Add(save);
         var footer = new Border { Background = Brush("#242424"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
         Grid.SetRow(footer, 2); root.Children.Add(footer);
@@ -303,7 +303,7 @@ public sealed partial class BibleStyleDialog : Window
         DockPanel.SetDock(number, Dock.Right); row.Children.Add(number);
         var slider = new Slider { Name = name, Minimum = min, Maximum = max, Value = value, TickFrequency = step, SmallChange = step, LargeChange = step * 2, IsSnapToTickEnabled = true };
         slider.Style = (System.Windows.Style)FindResource("EditorSlider");
-        slider.Foreground = name == "BibleBackgroundDim" ? Cyan : name == "BibleTransitionDuration" ? Violet : Lime;
+        slider.Foreground = name == "BibleBackgroundDim" ? Cyan : name == "BibleTransitionDuration" ? Violet : Jade;
         AutomationProperties.SetName(slider, name switch { "BibleFontSize" => "Tamaño de fuente", "BibleBackgroundDim" => "Oscurecer imagen", _ => "Duración de transición" });
         slider.ValueChanged += (_, _) => { number.Text = slider.Value.ToString(format); update(slider.Value); };
         row.Children.Add(slider); return row;

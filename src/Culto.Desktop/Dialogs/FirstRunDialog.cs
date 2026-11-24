@@ -11,7 +11,7 @@ public sealed class FirstRunDialog : Window
 
     public FirstRunDialog(string churchName = "", bool firstRun = true)
     {
-        var panel = DialogUi.Panel(this, firstRun ? "Bienvenidos a Culto Studio" : "Datos de la iglesia",
+        var panel = DialogUi.Panel(this, firstRun ? "Bienvenidos a Eleva" : "Datos de la iglesia",
             "Prepara y presenta los cultos de tu congregación desde este equipo. El nombre de la iglesia es opcional y puedes cambiarlo después en Configuración.");
         FontFamily = new FontFamily("Segoe UI"); Width = 560;
         _churchName = new TextBox { Name = "ChurchName", MaxLength = 100, Text = churchName ?? "", MinHeight = 38 };

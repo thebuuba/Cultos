@@ -10,11 +10,11 @@
 
 [Setup]
 AppId={{3D48BFC5-6291-45BE-99F2-6CCF9AFCA731}
-AppName=Culto Studio
+AppName=Eleva
 AppVersion={#AppVersion}
-AppPublisher=Culto Studio
+AppPublisher=Eleva
 DefaultDirName={localappdata}\Programs\CultoStudio
-DefaultGroupName=Culto Studio
+DefaultGroupName=Eleva
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -43,12 +43,12 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el &Escritorio"; G
 Source: "{#PackageDirectory}\App\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Culto Studio"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"
-Name: "{group}\Desinstalar Culto Studio"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Culto Studio"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Eleva"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"
+Name: "{group}\Desinstalar Eleva"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Eleva"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\CultoStudio.exe"; Description: "Abrir Culto Studio"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CultoStudio.exe"; Description: "Abrir Eleva"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

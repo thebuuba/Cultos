@@ -85,7 +85,7 @@ public sealed partial class TransitionDialog
                 var formatted = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, brush, 1);
                 dc.DrawText(formatted, new Point((960 - formatted.Width) / 2, y));
             }
-            Label(kicker, 18, Lime, 210); Label(title, 48, Brushes.White, 247);
+            Label(kicker, 18, JadeText, 210); Label(title, 48, Brushes.White, 247);
         }
         var bitmap = new RenderTargetBitmap(960, 540, 96, 96, PixelFormats.Pbgra32); bitmap.Render(drawing); bitmap.Freeze(); return bitmap;
     }

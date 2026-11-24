@@ -9,7 +9,7 @@ public sealed class CenteredSliderFill : FrameworkElement
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(double), typeof(CenteredSliderFill), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty MinimumProperty = DependencyProperty.Register(nameof(Minimum), typeof(double), typeof(CenteredSliderFill), new FrameworkPropertyMetadata(-2d, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register(nameof(Maximum), typeof(double), typeof(CenteredSliderFill), new FrameworkPropertyMetadata(2d, FrameworkPropertyMetadataOptions.AffectsRender));
-    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(CenteredSliderFill), new FrameworkPropertyMetadata(Brushes.YellowGreen, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty FillProperty = DependencyProperty.Register(nameof(Fill), typeof(Brush), typeof(CenteredSliderFill), new FrameworkPropertyMetadata(TransitionEditorUi.Jade, FrameworkPropertyMetadataOptions.AffectsRender));
     public double Value { get => (double)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public double Minimum { get => (double)GetValue(MinimumProperty); set => SetValue(MinimumProperty, value); }
     public double Maximum { get => (double)GetValue(MaximumProperty); set => SetValue(MaximumProperty, value); }

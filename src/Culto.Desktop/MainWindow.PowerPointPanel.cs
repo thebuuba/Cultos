@@ -146,7 +146,7 @@ public partial class MainWindow
             PowerPointUsbKeys.IsEnabled = _presenterHotkeys?.IsEnabled == true;
             PowerPointUsbSummary.Text = "Presentador USB · " + (_presenterHotkeys?.IsEnabled == true
                 ? (_workspace.PresenterUsesArrows ? "Flechas ← / →" : "Av Pág / Re Pág") : "Apagado");
-            PowerPointUsbIndicator.Fill = _presenterHotkeys?.IsEnabled == true ? new SolidColorBrush(Color.FromRgb(132, 195, 24)) : Brushes.Gray;
+            PowerPointUsbIndicator.Fill = _presenterHotkeys?.IsEnabled == true ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;
             PowerPointUsbStatus.Text = _presenterHotkeys?.IsEnabled == true
                 ? "Escuchando el control remoto" : "Desactivado";
         }

@@ -17,11 +17,11 @@
             <Setter TargetName="Option" Property="Background" Value="#353535"/>
           </Trigger>
           <Trigger Property="IsSelected" Value="True">
-            <Setter TargetName="Option" Property="Background" Value="#303426"/>
-            <Setter TargetName="Option" Property="BorderBrush" Value="#BEF264"/>
+            <Setter TargetName="Option" Property="Background" Value="{DynamicResource SelectedBrush}"/>
+            <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
           </Trigger>
           <Trigger Property="IsKeyboardFocusWithin" Value="True">
-            <Setter TargetName="Option" Property="BorderBrush" Value="#BEF264"/>
+            <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
           </Trigger>
           <Trigger Property="IsEnabled" Value="False">
             <Setter TargetName="Option" Property="Opacity" Value="0.4"/>

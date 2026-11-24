@@ -23,7 +23,8 @@ public sealed class MoveSettingsEditor : StackPanel
     public MoveSettingsEditor(string title, string prefix, MoveItemOptions options)
     {
         var incoming = prefix == "MoveIn";
-        _accent = Brush(incoming ? "#BEF264" : "#B18CF2");
+        _accent = Brush(incoming ? "#12A88A" : "#B18CF2");
+        var accentText = Brush(incoming ? "#53D9BA" : "#B18CF2");
         Margin = incoming ? new Thickness(0, 0, 8, 0) : new Thickness(8, 0, 0, 0);
         System.Windows.Documents.TextElement.SetFontFamily(this, new FontFamily("Segoe UI"));
         var content = new StackPanel();
@@ -31,7 +32,7 @@ public sealed class MoveSettingsEditor : StackPanel
             CornerRadius = new CornerRadius(24), Padding = new Thickness(22), Child = content });
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) };
         var chip = new Border { Background = Brush("#353535"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 4, 10, 4),
-            Child = Text(incoming ? "Entrada" : "Salida", 11, _accent) };
+            Child = Text(incoming ? "Entrada" : "Salida", 11, accentText) };
         DockPanel.SetDock(chip, Dock.Right); header.Children.Add(chip);
         var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         heading.Children.Add(new Border { Width = 9, Height = 9, Background = _accent, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 0, 9, 0) });
@@ -62,7 +63,7 @@ public sealed class MoveSettingsEditor : StackPanel
             button.Click += (_, _) => _position.SelectedValue = value;
             _positions.Add(value, button); positions.Children.Add(button);
         }
-        _positionLabel = Text("", 11, _accent); _positionLabel.Margin = new Thickness(0, 0, 0, 8);
+        _positionLabel = Text("", 11, accentText); _positionLabel.Margin = new Thickness(0, 0, 0, 8);
         _positionLabel.HorizontalAlignment = HorizontalAlignment.Center;
         positionPanel.Children.Add(positions); positionPanel.Children.Add(_positionLabel); positionPanel.Children.Add(_position); top.Children.Add(positionPanel);
         var easingPanel = new StackPanel(); easingPanel.Children.Add(Label("Curva de tiempo")); easingPanel.Children.Add(_graph);

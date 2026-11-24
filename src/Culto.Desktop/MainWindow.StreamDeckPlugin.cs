@@ -57,7 +57,7 @@ public partial class MainWindow
         await ApplyStreamDeckPluginSettingsAsync();
         if (_closing) return;
         SaveWorkspace();
-        if (_streamDeckPlugin is not null) SetStatus("Integración nativa de Stream Deck activa. Añade las acciones Culto Studio en Elgato.");
+        if (_streamDeckPlugin is not null) SetStatus("Integración nativa de Stream Deck activa. Añade las acciones Eleva en Elgato.");
         else if (!requested && !_workspace.StreamDeckPluginEnabled)
             SetStatus("Plugin de Stream Deck desactivado.");
     }
@@ -102,21 +102,21 @@ public partial class MainWindow
         var installer = Path.Combine(AppContext.BaseDirectory, "StreamDeck", "com.cultostudio.control.streamDeckPlugin");
         if (!File.Exists(installer))
         {
-            SetStatus("No se encuentra el instalador del plugin de Stream Deck. Instala la versión completa de Culto Studio o abre el archivo com.cultostudio.control.streamDeckPlugin entregado con la aplicación.", true);
+            SetStatus("No se encuentra el instalador del plugin de Stream Deck. Instala la versión completa de Eleva o abre el archivo com.cultostudio.control.streamDeckPlugin entregado con la aplicación.", true);
             return;
         }
         try
         {
             using var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
-            SetStatus("Confirma la instalación en Elgato y añade las acciones Culto Studio a tus botones.");
+            SetStatus("Confirma la instalación en Elgato y añade las acciones Eleva a tus botones.");
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         { SetStatus("No se pudo abrir el instalador. Instala la aplicación de Elgato Stream Deck y vuelve a intentarlo. " + error.Message, true); }
     }
 
     private void StreamDeckPluginHelpClick(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "Instala el plugin Culto Studio en la aplicación de Elgato y activa Integración nativa aquí.\n\n" +
-        "Añade las acciones Culto Studio a tu Stream Deck: se conectan automáticamente a esta consola y muestran su estado. " +
+        "Instala el plugin Eleva en la aplicación de Elgato y activa Integración nativa aquí.\n\n" +
+        "Añade las acciones Eleva a tu Stream Deck: se conectan automáticamente a esta consola y muestran su estado. " +
         "Puedes elegir escenas y elementos del orden desde la configuración del botón.\n\n" +
         "Las teclas F13–F24 son una alternativa independiente para perfiles antiguos.",
         "Plugin de Stream Deck", MessageBoxButton.OK, MessageBoxImage.Information);
