@@ -140,7 +140,7 @@ internal static partial class Program
                     action.SelectedValue = "powerpoint";
                     action.Focus(); dialog.UpdateLayout();
                     Check(((Border)action.Template.FindName("ComboFrame", action)).Background is SolidColorBrush focused
-                        && focused.Color == Color.FromRgb(48, 48, 48), "Focused scene action uses a light background");
+                        && focused.Color == Color.FromRgb(48, 57, 71), "Focused scene action uses a light background");
                     Call(dialog, "Save");
                     Check(dialog.IsVisible && !string.IsNullOrEmpty(Field<TextBlock>(dialog, "_error").Text), "PowerPoint scene accepted an empty presentation");
                     var content = Field<ComboBox>(dialog, "_content");

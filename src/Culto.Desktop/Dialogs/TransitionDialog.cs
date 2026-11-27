@@ -22,14 +22,10 @@ public sealed partial class TransitionDialog : Window
         _draft = options.Normalize(); _currentOptions = _draft.Normalize();
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
-        Resources["AccentBrush"] = Jade; Resources["ActionBrush"] = Jade;
-        Resources["RaisedBrush"] = Brush("#303030"); Resources["InputBrush"] = Brush("#303030");
-        Resources["PanelBrush"] = Brush("#242424"); Resources["PanelBorderBrush"] = Brush("#353535");
-        Resources["TextBrush"] = Brushes.WhiteSmoke; Resources["MutedBrush"] = Muted;
         Title = "Transiciones"; Width = Math.Min(1380, SystemParameters.WorkArea.Width - 36);
         Height = Math.Min(940, SystemParameters.WorkArea.Height - 36);
         MinWidth = 1000; MinHeight = 620; MaxHeight = SystemParameters.WorkArea.Height - 24;
-        Background = Brush("#191919"); FontFamily = new FontFamily("Segoe UI");
+        Background = CanvasBg;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         // Let the output dispatcher present video between editor construction and
         // template/layout batches. No draft is committed until the final Save.
@@ -56,7 +52,7 @@ public sealed partial class TransitionDialog : Window
         var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(218) }); body.ColumnDefinitions.Add(new ColumnDefinition());
         root.Children.Add(body); Content = root;
         var sidebar = new StackPanel { Margin = new Thickness(16, 22, 16, 16) };
-        var sideHost = new Border { Background = Brush("#202020"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 0, 1, 0),
+        var sideHost = new Border { Background = SidebarBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 0, 1, 0),
             Child = new ScrollViewer { Content = sidebar, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
         body.Children.Add(sideHost); BuildPresetControls(sidebar, presets, activePresetId);
         var fields = new StackPanel { Margin = new Thickness(26, 22, 26, 22) };
@@ -91,7 +87,7 @@ public sealed partial class TransitionDialog : Window
         var previewFields = new StackPanel(); previewFields.Children.Add(Text("Vista previa", 17, bold: true));
         BuildTransitionPreview(previewFields);
         yield return null;
-        previewFields.Children.Add(new Border { Background = Brush("#353535"), Height = 1, Margin = new Thickness(0, 18, 0, 12) });
+        previewFields.Children.Add(new Border { Background = LineBorder, Height = 1, Margin = new Thickness(0, 18, 0, 12) });
         previewFields.Children.Add(_timeline); var previewCard = Card(previewFields); previewCard.VerticalAlignment = VerticalAlignment.Top; previewAndTimes.Children.Add(previewCard);
         var times = new StackPanel(); var timesHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
         _total.Name = "TransitionTotal"; DockPanel.SetDock(_total, Dock.Right); timesHeader.Children.Add(_total); timesHeader.Children.Add(Text("Tiempos", 18, bold: true)); times.Children.Add(timesHeader);
@@ -120,8 +116,11 @@ public sealed partial class TransitionDialog : Window
             var cut = _draft.Kind == "Cut"; visualDuration.IsEnabled = !cut; moveFields.IsEnabled = _draft.Kind == "Move";
             foreach (var (kind, button) in _effects)
             {
-                button.Background = kind == _draft.Kind ? Jade : Brush("#303030"); button.Foreground = kind == _draft.Kind ? Brushes.Black : Brushes.WhiteSmoke;
-                System.Windows.Automation.AutomationProperties.SetItemStatus(button, kind == _draft.Kind ? "Seleccionado" : "");
+                var selected = kind == _draft.Kind;
+                button.Background = selected ? Primary : RaisedBg;
+                button.BorderBrush = selected ? Primary : LineBorder;
+                button.Foreground = selected ? Brushes.White : TextInk;
+                System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "Seleccionado" : "");
             }
             var total = Math.Max(cut ? 0 : _draft.DurationMilliseconds, Math.Max(_draft.AudioFadeOutMilliseconds, _draft.AudioFadeInMilliseconds));
             _total.Text = "Total " + (total / 1000d).ToString("0.00", CultureInfo.InvariantCulture) + " s";
@@ -146,7 +145,7 @@ public sealed partial class TransitionDialog : Window
         var cancel = Button("Cancelar", "CancelTransitions", () => DialogResult = false); cancel.IsCancel = true; cancel.Margin = new Thickness(0, 0, 8, 0);
         var save = Button("Guardar", "SaveTransitions", () => { CommitPreset(); DialogResult = true; }, true); save.IsDefault = true;
         actions.Children.Add(cancel); actions.Children.Add(save); DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
-        var footerFrame = new Border { Background = Brush("#242424"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
+        var footerFrame = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
         Grid.SetRow(footerFrame, 1); root.Children.Add(footerFrame); Content = root; _refreshEditor();
         _savedSignature = DraftSignature(); RefreshDirtyState();
         root.IsHitTestVisible = true;
@@ -165,13 +164,13 @@ public sealed partial class TransitionDialog : Window
         var panel = new StackPanel(); var top = new Grid(); top.ColumnDefinitions.Add(new ColumnDefinition()); top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var heading = new StackPanel { Orientation = Orientation.Horizontal };
         var icon = Text(glyph, 15); icon.FontFamily = new FontFamily("Segoe MDL2 Assets"); icon.HorizontalAlignment = HorizontalAlignment.Center;
-        heading.Children.Add(new Border { Background = Brush("#303030"), CornerRadius = new CornerRadius(18), Width = 36, Height = 36, Child = icon, Margin = new Thickness(0, 0, 10, 0) });
+        heading.Children.Add(new Border { Background = InputBg, BorderBrush = LineBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Width = 36, Height = 36, Child = icon, Margin = new Thickness(0, 0, 10, 0) });
         var label = Text(title, 14, bold: true); label.VerticalAlignment = VerticalAlignment.Center; heading.Children.Add(label); top.Children.Add(heading);
         var slider = new Slider { Name = name, Minimum = min, Maximum = max, Value = current, TickFrequency = 50, SmallChange = 50, LargeChange = 250, IsSnapToTickEnabled = true, Foreground = color, Margin = new Thickness(0, 8, 0, 0) };
         slider.SetResourceReference(StyleProperty, "EditorSlider"); System.Windows.Automation.AutomationProperties.SetName(slider, title);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
         var minus = Button("−", name + "Decrease", () => slider.Value = Math.Max(min, slider.Value - 100)); minus.Width = 32; minus.Height = 32; minus.MinHeight = 32; minus.Padding = new Thickness(0); minus.FontSize = 18;
-        var plus = Button("+", name + "Increase", () => slider.Value = Math.Min(max, slider.Value + 100)); plus.Width = 32; plus.Height = 32; plus.MinHeight = 32; plus.Padding = new Thickness(0); plus.FontSize = 18; plus.Background = Brushes.WhiteSmoke; plus.Foreground = Brushes.Black; plus.Margin = new Thickness(4, 0, 0, 0);
+        var plus = Button("+", name + "Increase", () => slider.Value = Math.Min(max, slider.Value + 100)); plus.Width = 32; plus.Height = 32; plus.MinHeight = 32; plus.Padding = new Thickness(0); plus.FontSize = 18; plus.Margin = new Thickness(4, 0, 0, 0);
         System.Windows.Automation.AutomationProperties.SetName(minus, "Reducir " + title); System.Windows.Automation.AutomationProperties.SetName(plus, "Aumentar " + title);
         buttons.Children.Add(minus); buttons.Children.Add(plus); Grid.SetColumn(buttons, 1); top.Children.Add(buttons); panel.Children.Add(top);
         var number = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };

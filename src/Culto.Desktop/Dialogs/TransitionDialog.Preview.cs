@@ -23,8 +23,8 @@ public sealed partial class TransitionDialog
         parent.Children.Add(new AspectRatioBox { Child = host, Margin = new Thickness(0, 12, 0, 0) });
         var status = Text("Listo", 12, Muted);
         status.Margin = new Thickness(0, 10, 0, 10);
-        var play = Button("▶  Probar transición", "PreviewTransition", () => { });
-        play.Background = Brushes.WhiteSmoke; play.Foreground = Brush("#191919"); play.Height = 38; parent.Children.Add(play); parent.Children.Add(status);
+        var play = Button("▶  Probar transición", "PreviewTransition", () => { }, primary: true);
+        play.Height = 38; play.Margin = new Thickness(0, 12, 0, 0); parent.Children.Add(play); parent.Children.Add(status);
         play.Click += async (_, _) =>
         {
             if (_previewPlaying) return;

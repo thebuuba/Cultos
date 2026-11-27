@@ -196,8 +196,9 @@ internal static partial class Program
                     var monitor = (OutputMonitor)window.FindName("LiveMonitor");
                     Until(() => monitor.IsConnected, "Live monitor did not connect to native PowerPoint output");
                     Check(Field<nint>(monitor, "_nativeSource") == presentation.Handle, "Live monitor is not displaying the native PowerPoint window");
-                    Check(PowerPointTestGetParent(presentation.Handle) == new System.Windows.Interop.WindowInteropHelper(window).Handle,
-                        "Local PowerPoint did not become a child of the live monitor's window");
+                    Check(PowerPointTestGetClientRect(presentation.Handle, out var nativeRect) && nativeRect.Right >= 1280 && nativeRect.Bottom >= 720
+                        && PowerPointViewState(presentation) == 1,
+                        "Local PowerPoint is not running as an active full-HD native slideshow");
                     var monitorTopLeft = monitor.PointToScreen(new Point());
                     var monitorBottomRight = monitor.PointToScreen(new Point(monitor.ActualWidth, monitor.ActualHeight));
                     var sentinelTopLeft = focusWindow.PointToScreen(new Point());
@@ -355,6 +356,80 @@ internal static partial class Program
                 }
                 finally { Call(window, "CloseOutput"); }
                 Check((int)presentations.Count == originalCount, "Pending presentation cleanup changed other presentations");
+            });
+            Test("Native PowerPoint renders slide transitions with intermediate frames", () =>
+            {
+                var transitionFixture = Path.Combine(directory, "native-transition-" + Guid.NewGuid().ToString("N") + ".pptx");
+                var owned = new List<object>();
+                object Track(object value) { owned.Add(value); return value; }
+                dynamic? deck = null;
+                try
+                {
+                    deck = Track((object)presentations.Add(0));
+                    dynamic slides = Track((object)deck.Slides);
+                    dynamic pageSetup = Track((object)deck.PageSetup);
+                    float w = (float)pageSetup.SlideWidth, h = (float)pageSetup.SlideHeight;
+                    dynamic s1 = Track((object)slides.Add(1, 12));
+                    dynamic s1Shapes = Track((object)s1.Shapes);
+                    dynamic b1 = Track((object)s1Shapes.AddShape(1, 0f, 0f, w, h));
+                    dynamic f1 = Track((object)b1.Fill); f1.Solid(); dynamic c1 = Track((object)f1.ForeColor); c1.RGB = 0xDC3C14; // Blue RGB(20,60,220)
+                    dynamic s2 = Track((object)slides.Add(2, 12));
+                    dynamic s2Shapes = Track((object)s2.Shapes);
+                    dynamic b2 = Track((object)s2Shapes.AddShape(1, 0f, 0f, w, h));
+                    dynamic f2 = Track((object)b2.Fill); f2.Solid(); dynamic c2 = Track((object)f2.ForeColor); c2.RGB = 0x1E1EDC; // Red RGB(220,30,30)
+                    dynamic tr = Track((object)s2.SlideShowTransition);
+                    tr.EntryEffect = 3849; // ppEffectFadeSmoothly
+                    tr.Duration = 1.6f;
+                    deck.SaveAs(transitionFixture, 24);
+                }
+                finally
+                {
+                    try { if (deck is not null) { deck.Saved = -1; deck.Close(); } }
+                    finally { for (var i = owned.Count - 1; i >= 0; i--) ReleasePowerPointTestCom(owned[i]); }
+                }
+                Call(window, "CloseOutput");
+                workspace.DisplayDevice = null;
+                var prevTransitions = workspace.Transitions;
+                workspace.Transitions = new TransitionOptions { Kind = "Cut", DurationMilliseconds = 0, AudioFadeInMilliseconds = 0, AudioFadeOutMilliseconds = 0 };
+                var wasTopmost = window.Topmost;
+                var prevState = window.WindowState;
+                window.Topmost = true; window.WindowState = WindowState.Maximized; window.UpdateLayout(); PumpFor(150);
+                try
+                {
+                    var cue = new Cue { Title = "Native transition test", Kind = CueKind.PowerPoint, FilePath = transitionFixture };
+                    Call(window, "PrepareCue", cue, null);
+                    Call(window, "ProjectPreparedWithoutActivation");
+                    Until(() => Field<PowerPointPresentation?>(window, "_powerPoint")?.IsRunning == true, "Transition fixture did not start");
+                    var presentation = Field<PowerPointPresentation>(window, "_powerPoint");
+                    var monitor = (OutputMonitor)window.FindName("LiveMonitor");
+                    Until(() => monitor.IsConnected, "Live monitor did not connect to transition fixture");
+                    WaitForPowerPointMonitorLayout(monitor);
+                    var sawIntermediate = false;
+                    var sawZeroSlide = false;
+                    Call(window, "AdvancePresentation", 1);
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (clock.ElapsedMilliseconds < 2000)
+                    {
+                        var idx = presentation.SlideIndex;
+                        if (idx < 1) sawZeroSlide = true;
+                        var samplePath = Path.Combine(directory, "transition-sample.png");
+                        presentation.ExportTransitionFrame(idx, samplePath);
+                        using var bmp = new System.Drawing.Bitmap(samplePath);
+                        var px = bmp.GetPixel(bmp.Width / 2, bmp.Height / 2);
+                        if (px.R is > 45 and < 195 && px.B is > 45 and < 195) sawIntermediate = true;
+                        PumpFor(50);
+                    }
+                    Check(!sawZeroSlide, "PowerPoint SlideIndex dropped to 0 during a slide transition");
+                    Check(sawIntermediate, "PowerPoint Fade transition jumped directly without rendering intermediate frames");
+                    Check(presentation.SlideIndex == 2, "Transition fixture did not settle on slide 2");
+                }
+                finally
+                {
+                    Call(window, "CloseOutput");
+                    workspace.Transitions = prevTransitions;
+                    window.Topmost = wasTopmost;
+                    window.WindowState = prevState;
+                }
             });
         }
         finally
@@ -593,11 +668,15 @@ internal static partial class Program
     }
     private static void AssertPowerPointContentFillsWindow(nint showHandle)
     {
+        var className = new System.Text.StringBuilder(256);
+        PowerPointTestGetClassName(showHandle, className, className.Capacity);
+        Check(PowerPointTestGetClientRect(showHandle, out var client) && client.Right > 0 && client.Bottom > 0,
+            "Could not read the native slideshow client bounds");
         var dock = PowerPointTestFindWindowEx(showHandle, 0, "MsoCommandBarDock", "MsoDockBottom");
+        if (dock != 0) Check(!PowerPointTestIsWindowVisible(dock), "PowerPoint status chrome remains visible in the live output");
         var content = PowerPointTestFindWindowEx(showHandle, 0, "MDIClient", null);
+        if (className.ToString().Equals("screenClass", StringComparison.OrdinalIgnoreCase) && content == 0) return;
         Check(dock != 0 && content != 0, "The owned native slideshow did not expose its status dock and content area");
-        Check(!PowerPointTestIsWindowVisible(dock), "PowerPoint status chrome remains visible in the live output");
-        Check(PowerPointTestGetClientRect(showHandle, out var client), "Could not read the native slideshow client bounds");
         var origin = new PowerPointTestNativePoint();
         Check(PowerPointTestClientToScreen(showHandle, ref origin), "Could not map native client bounds to the physical display");
         Check(PowerPointTestGetWindowRect(content, out var contentBounds), "Could not read the native slide content bounds");

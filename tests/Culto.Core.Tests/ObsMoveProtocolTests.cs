@@ -9,6 +9,8 @@ public sealed class ObsMoveProtocolTests
     [Theory]
     [InlineData(ObsMoveMessageType.RefreshCapture)]
     [InlineData(ObsMoveMessageType.CaptureRefreshed)]
+    [InlineData(ObsMoveMessageType.FrameReady)]
+    [InlineData(ObsMoveMessageType.Cancel)]
     public async Task CaptureRefreshControlsRoundTripWithoutPayload(ObsMoveMessageType type)
     {
         using var stream=new MemoryStream();
@@ -61,7 +63,7 @@ public sealed class ObsMoveProtocolTests
         await Assert.ThrowsAsync<EndOfStreamException>(async () => await new ObsMoveProtocol(new MemoryStream(bytes)).ReadAsync());
 
     [Theory]
-    [InlineData(new byte[] { 8, 0, 0, 0, 0 })]
+    [InlineData(new byte[] { 99, 0, 0, 0, 0 })]
     [InlineData(new byte[] { 5, 1, 0, 0, 0, 0 })]
     public async Task RejectsUnknownTypesAndNonemptyControlPayloads(byte[] bytes) =>
         await Assert.ThrowsAsync<InvalidDataException>(async () => await new ObsMoveProtocol(new MemoryStream(bytes)).ReadAsync());

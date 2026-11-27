@@ -3,10 +3,10 @@ using System.Text.Json;
 namespace Culto.Core;
 
 public sealed record ObsLiveLayer(string SourceId, string MapName, int FrameWidth, int FrameHeight,
-    double X, double Y, double Width, double Height, double Rotation = 0, double Opacity = 1);
+    double X, double Y, double Width, double Height, double Rotation = 0, double Opacity = 1, bool Premultiplied = false);
 
 public sealed record ObsLiveMoveCommand(int Width, int Height, int DurationMilliseconds, MoveOptions Move,
-    IReadOnlyList<ObsLiveLayer> Outgoing, IReadOnlyList<ObsLiveLayer> Incoming)
+    IReadOnlyList<ObsLiveLayer> Outgoing, IReadOnlyList<ObsLiveLayer> Incoming, string? OutputMapName = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public static byte[] Encode(ObsLiveMoveCommand command) { command.Validate(); return JsonSerializer.SerializeToUtf8Bytes(command, JsonOptions); }
@@ -20,6 +20,11 @@ public sealed record ObsLiveMoveCommand(int Width, int Height, int DurationMilli
         ObsMoveProtocol.FrameByteCount(Width, Height);
         if (DurationMilliseconds is < 1 or > 60_000 || Move is null || Outgoing is null || Incoming is null
             || Outgoing.Count > 128 || Incoming.Count > 128) throw new InvalidDataException("Invalid live Move command.");
+        if (OutputMapName is not null && (string.IsNullOrWhiteSpace(OutputMapName)
+            || (!OutputMapName.StartsWith("Local\\CultoMoveOut-", StringComparison.Ordinal)
+                && !OutputMapName.StartsWith("Local\\CultoLive-", StringComparison.Ordinal))
+            || OutputMapName.Length > 200))
+            throw new InvalidDataException("Invalid live Move output map name.");
         var sources = new Dictionary<string, ObsLiveLayer>(StringComparer.Ordinal);
         foreach (var scene in new[] { Outgoing, Incoming })
         {

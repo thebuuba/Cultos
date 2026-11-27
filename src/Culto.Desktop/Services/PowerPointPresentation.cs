@@ -12,11 +12,32 @@ public sealed partial class PowerPointPresentation : IDisposable
     private PowerPointToolbarSuppressor? _toolbarSuppressor;
     private readonly HashSet<int> _pausedMedia = [];
     private int _pausedMediaSlideId;
+    private int _lastSlideIndex;
     private bool _isPaused;
     public IntPtr Handle { get; private set; }
     public int SlideCount { get; private set; }
-    public int SlideIndex => _show is null ? 0 : (int)_show.View.CurrentShowPosition;
-    public int ClickIndex => _show is null ? 0 : (int)_show.View.GetClickIndex();
+    public int SlideIndex
+    {
+        get
+        {
+            if (_show is null) return 0;
+            dynamic? view = null;
+            try { view = _show.View; return ReadSlidePosition(view); }
+            catch (COMException) { return _lastSlideIndex; }
+            finally { Release(view); }
+        }
+    }
+    public int ClickIndex
+    {
+        get
+        {
+            if (_show is null) return 0;
+            dynamic? view = null;
+            try { view = _show.View; return (int)view.GetClickIndex(); }
+            catch (COMException) { return 0; }
+            finally { Release(view); }
+        }
+    }
     public bool IsRunning => Handle != IntPtr.Zero && IsWindow(Handle);
     public static bool IsAvailable => Type.GetTypeFromProgID("PowerPoint.Application") is not null;
 
@@ -25,22 +46,40 @@ public sealed partial class PowerPointPresentation : IDisposable
         if (_presentation is not null) throw new InvalidOperationException("La presentación ya está abierta.");
         var type = Type.GetTypeFromProgID("PowerPoint.Application")
             ?? throw new InvalidOperationException("Instala Microsoft PowerPoint para presentar con animaciones y videos.");
-        try
+        var fullPath = Path.GetFullPath(path);
+        for (var attempt = 0; ; attempt++)
         {
-            _application = Activator.CreateInstance(type)!;
-            int security = (int)_application.AutomationSecurity;
             try
             {
-                _application.AutomationSecurity = 3;
-                _presentation = _application.Presentations.Open(Path.GetFullPath(path), -1, -1, 0);
+                _application = Activator.CreateInstance(type)!;
+                int security = (int)_application.AutomationSecurity;
+                try
+                {
+                    _application.AutomationSecurity = 3;
+                    _presentation = _application.Presentations.Open(fullPath, -1, -1, 0);
+                }
+                finally { _application.AutomationSecurity = security; }
+                SlideCount = (int)_presentation.Slides.Count;
+                if (SlideCount == 0) throw new InvalidDataException("La presentación no contiene diapositivas.");
+                CaptureAudioChannels();
+                return;
             }
-            finally { _application.AutomationSecurity = security; }
-            SlideCount = (int)_presentation.Slides.Count;
-            if (SlideCount == 0) throw new InvalidDataException("La presentación no contiene diapositivas.");
-            CaptureAudioChannels();
+            catch (COMException error) when (attempt < 4 && IsTransientOfficeStartupError(error.HResult))
+            {
+                // Office may still be tearing down a previous POWERPNT process after its last deck closed.
+                Dispose();
+                System.Threading.Thread.Sleep(250 * (attempt + 1));
+            }
+            catch { Dispose(); throw; }
         }
-        catch { Dispose(); throw; }
     }
+
+    private static bool IsTransientOfficeStartupError(int hresult) => hresult is
+        unchecked((int)0x800706B5) // RPC_S_UNKNOWN_IF
+        or unchecked((int)0x800706BA) // RPC_S_SERVER_UNAVAILABLE
+        or unchecked((int)0x8001010A) // RPC_E_SERVERCALL_RETRYLATER
+        or unchecked((int)0x80010001) // RPC_E_CALL_REJECTED
+        or unchecked((int)0x80080005); // CO_E_SERVER_EXEC_FAILURE
 
     public void Start(DisplayInfo? display)
     {
@@ -52,11 +91,16 @@ public sealed partial class PowerPointPresentation : IDisposable
             dynamic settings = _presentation.SlideShowSettings;
             try
             {
-                settings.ShowType = 4; // ppShowTypeWindow2 stays running while the operator uses another app.
+                // ppShowTypeSpeaker (screenClass) preserves native GPU slide transitions (Fade, Push, Morph, 3D)
+                // both top-level on HDMI and embedded locally, while disabling Office's Presenter View.
+                settings.ShowType = 1;
                 settings.ShowWithAnimation = -1;
+                try { settings.ShowPresenterView = 0; } catch (COMException) { }
+                try { settings.ShowMediaControls = 0; } catch (COMException) { }
                 _show = settings.Run();
             }
             finally { Release(settings); }
+            _lastSlideIndex = 1;
             // Some PowerPoint versions expose HWND in the type library but reject
             // IDispatch access. Office can reuse its empty application frame for
             // this show, so ownership includes an existing frame renamed by Run.
@@ -76,10 +120,11 @@ public sealed partial class PowerPointPresentation : IDisposable
     {
         if (!IsRunning) return;
         var screens = System.Windows.Forms.SystemInformation.VirtualScreen;
+        var primary = System.Windows.Forms.Screen.PrimaryScreen?.Bounds;
         var left = display?.Left ?? screens.Left - 4000;
         var top = display?.Top ?? screens.Top;
-        var width = display?.Width ?? 1920;
-        var height = display?.Height ?? 1080;
+        var width = display?.Width ?? Math.Max(1920, primary?.Width ?? 1920);
+        var height = display?.Height ?? Math.Max(1080, primary?.Height ?? 1080);
         if (!SetWindowPos(Handle, new IntPtr(display is null ? -2 : -1), left, top, width, height, 0x0010 | 0x0020 | 0x0040))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         Projection.NativePresentationWindow.FitContent(Handle);
@@ -92,17 +137,23 @@ public sealed partial class PowerPointPresentation : IDisposable
         dynamic view = _show.View;
         try
         {
-            int click = (int)view.GetClickIndex(), count = (int)view.GetClickCount();
-            int slide = (int)view.CurrentShowPosition;
+            // PowerPoint's screenClass can auto-pause (ppSlideShowPaused) when hidden or reparented.
+            if (!_isPaused && (int)view.State == 2) view.State = 1;
+            int rawSlide = (int)view.CurrentShowPosition;
+            int slide = ReadSlidePosition(view);
+            int click = 0, count = 0;
+            try { click = (int)view.GetClickIndex(); count = (int)view.GetClickCount(); }
+            catch (COMException) { }
             if (direction > 0)
             {
-                // Next executes the build; GotoClick can leave the background window's pixels stale.
-                if (click < count || slide < SlideCount) view.Next();
+                // Next executes the build and native slide transitions; during an in-flight
+                // transition CurrentShowPosition can temporarily be 0 until the slide settles.
+                if (rawSlide == 0 || click < count || slide < SlideCount) view.Next();
                 else return false; // Keep the last slide on screen.
             }
             else
             {
-                if (click > 0 || slide > 1) view.Previous();
+                if (rawSlide == 0 || click > 0 || slide > 1) view.Previous();
                 else return false;
             }
             return true;
@@ -110,14 +161,29 @@ public sealed partial class PowerPointPresentation : IDisposable
         finally { Release(view); RestoreForeground(previousFocus); }
     }
 
+    public void EnsureRunning()
+    {
+        if (_show is null || !IsRunning || _isPaused) return;
+        var previousFocus = CaptureForeground();
+        dynamic? view = null;
+        try
+        {
+            view = _show.View;
+            if ((int)view.State == 2) view.State = 1;
+        }
+        catch (COMException) { }
+        finally { Release(view); RestoreForeground(previousFocus); }
+    }
+
     public void SetPaused(bool paused)
     {
-        if (_show is null || !IsRunning || (!paused && !_isPaused)) return;
+        if (_show is null || !IsRunning) return;
         var previousFocus = CaptureForeground();
         dynamic view = _show.View;
         dynamic? slide = null, shapes = null;
         try
         {
+            if (!paused && !_isPaused && (int)view.State != 2) return;
             slide = view.Slide;
             int slideId = (int)slide.SlideID;
             if (paused)
@@ -146,7 +212,7 @@ public sealed partial class PowerPointPresentation : IDisposable
             else
             {
                 view.State = 1; // ppSlideShowRunning
-                if (slideId == _pausedMediaSlideId)
+                if (_isPaused && slideId == _pausedMediaSlideId)
                 {
                     foreach (var shapeId in _pausedMedia)
                     {
@@ -187,6 +253,7 @@ public sealed partial class PowerPointPresentation : IDisposable
             // Restart resets native builds and media; no paused player from the old slide may resume later.
             _pausedMedia.Clear();
             _isPaused = false;
+            _lastSlideIndex = 1;
             view.GotoSlide(1, -1);
             view.State = 1;
         }
@@ -201,16 +268,44 @@ public sealed partial class PowerPointPresentation : IDisposable
         try
         {
             _pausedMedia.Clear(); _pausedMediaSlideId = 0;
-            view.GotoSlide(index, -1);
+            if (!_isPaused && (int)view.State == 2) view.State = 1;
+            int current = ReadSlidePosition(view);
+            int click = 0, count = 0;
+            try { click = (int)view.GetClickIndex(); count = (int)view.GetClickCount(); }
+            catch (COMException) { }
+            // Advancing sequentially via Next preserves Morph and chained slide transitions.
+            if (index == current + 1 && click >= count) view.Next();
+            else view.GotoSlide(index, -1);
+            _lastSlideIndex = index;
             if (_isPaused) SetPaused(true);
         }
         finally { Release(view); RestoreForeground(previousFocus); }
     }
     public void ExportPreview(string path) => _presentation?.Slides[1].Export(path, "PNG", 1280, 720);
 
+    private int ReadSlidePosition(dynamic view)
+    {
+        try
+        {
+            int position = (int)view.CurrentShowPosition;
+            if (position > 0) { _lastSlideIndex = position; return position; }
+            dynamic? slide = null;
+            try
+            {
+                slide = view.Slide;
+                int index = (int)slide.SlideIndex;
+                if (index > 0) { _lastSlideIndex = index; return index; }
+            }
+            finally { Release(slide); }
+        }
+        catch (COMException) { }
+        return _lastSlideIndex > 0 ? _lastSlideIndex : 1;
+    }
+
     public void Dispose()
     {
         _toolbarSuppressor = null;
+        _lastSlideIndex = 0;
         if (IsRunning) ShowWindow(Handle, 0);
         try { if (_show is not null) _show.View.Exit(); } catch (COMException) { }
         try { DisposeAudioChannels(); } catch (Exception error) when (error is COMException or AggregateException) { }
@@ -241,7 +336,7 @@ public sealed partial class PowerPointPresentation : IDisposable
             if (foreground == snapshot.Window) return;
             // PowerPoint may activate its native show or the Culto window hosting
             // it. Never override new physical input or another app's activation.
-            if (foreground != showHandle && foreground != GetAncestor(showHandle, 2)) return;
+            if (foreground != showHandle && foreground != GetAncestor(showHandle, 2) && foreground != GetWindow(showHandle, 4)) return;
             SetForegroundWindow(snapshot.Window);
         }
         RestoreIfOwned();
@@ -264,7 +359,8 @@ public sealed partial class PowerPointPresentation : IDisposable
     }
     private static IntPtr FindOwnedShowWindow(Dictionary<IntPtr, string> before, string name)
     {
-        var candidates = new List<IntPtr>();
+        var screens = new List<IntPtr>();
+        var frames = new List<IntPtr>();
         EnumWindows((handle, _) =>
         {
             GetWindowThreadProcessId(handle, out var processId);
@@ -277,13 +373,15 @@ public sealed partial class PowerPointPresentation : IDisposable
             var type = new StringBuilder(256); GetClassName(handle, type, type.Capacity);
             var title = new StringBuilder(1024); GetWindowText(handle, title, title.Capacity);
             var existed = before.TryGetValue(handle, out var previousTitle);
-            if (!existed && type.ToString().Equals("screenClass", StringComparison.OrdinalIgnoreCase)
-                || type.ToString() == "PPTFrameClass" && title.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)
-                    && (!existed || !string.Equals(previousTitle, title.ToString(), StringComparison.Ordinal)))
-                candidates.Add(handle);
+            if (!existed && type.ToString().Equals("screenClass", StringComparison.OrdinalIgnoreCase))
+                screens.Add(handle);
+            else if (type.ToString() == "PPTFrameClass" && title.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)
+                && (!existed || !string.Equals(previousTitle, title.ToString(), StringComparison.Ordinal)))
+                frames.Add(handle);
             return true;
         }, IntPtr.Zero);
-        return candidates.Count == 1 ? candidates[0] : IntPtr.Zero;
+        if (screens.Count == 1) return screens[0];
+        return screens.Count == 0 && frames.Count == 1 ? frames[0] : IntPtr.Zero;
     }
     private delegate bool EnumWindowCallback(IntPtr handle, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowCallback callback, IntPtr parameter);
@@ -296,6 +394,7 @@ public sealed partial class PowerPointPresentation : IDisposable
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr handle, uint command);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr handle, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr handle, int index, int value);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int w, int h, uint flags);

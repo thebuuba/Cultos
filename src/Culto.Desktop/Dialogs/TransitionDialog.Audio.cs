@@ -74,7 +74,7 @@ public sealed partial class TransitionDialog
     {
         var heading = new DockPanel { Margin = new Thickness(0, 16, 0, 6) };
         value = Text("", 12, accent, true);
-        var pill = new Border { Background = Brush("#333333"), CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 4, 9, 4), Child = value };
+        var pill = new Border { Background = InputBg, BorderBrush = LineBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Padding = new Thickness(9, 4, 9, 4), Child = value };
         DockPanel.SetDock(pill, Dock.Right); heading.Children.Add(pill); heading.Children.Add(Text(title)); parent.Children.Add(heading);
         var slider = new Slider { Name = name, Minimum = min, Maximum = max, TickFrequency = tick, SmallChange = tick,
             LargeChange = tick * 5, IsSnapToTickEnabled = true, Foreground = accent };

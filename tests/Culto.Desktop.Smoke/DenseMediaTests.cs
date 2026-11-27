@@ -19,7 +19,7 @@ internal static partial class Program
         list.ItemsSource = cues; window.UpdateLayout(); PumpFor(200);
         try
         {
-            Test("Media thumbnails have square corners and only a small gap between cards", () =>
+            Test("Media thumbnails have subtly rounded cards and only a small gap between cards", () =>
             {
                 var panel = Descendants(list).OfType<MediaTilePanel>().Single();
                 Check(panel.FitThumbnailsToWidth && panel.Columns >= 2, $"Gallery is not using a multi-column adaptive layout: fit={panel.FitThumbnailsToWidth}, width={panel.ActualWidth}, columns={panel.Columns}");
@@ -32,9 +32,9 @@ internal static partial class Program
                 var thumbnail = Descendants(first).OfType<MediaThumbnail>().Single();
                 Until(() => Field<System.Windows.Media.Imaging.BitmapSource?>(thumbnail, "_image") is not null,
                     "Gallery did not load an actual video frame");
-                Check(thumbnail.CornerRadius == 0 && Math.Abs(thumbnail.ActualWidth / thumbnail.ActualHeight - 16d / 9) < .02,
-                    "Thumbnail is rounded or distorted");
-                Check(Descendants(first).OfType<Border>().All(border => border.CornerRadius == new CornerRadius(0)), "A card still has rounded corners");
+                Check(thumbnail.CornerRadius > 0 && Math.Abs(thumbnail.ActualWidth / thumbnail.ActualHeight - 16d / 9) < .02,
+                    "Thumbnail lost rounded corners or 16:9 aspect ratio");
+                Check(Descendants(first).OfType<Border>().Any(border => border.CornerRadius.TopLeft >= 6), "Card frame lost rounded corners");
                 var title = Descendants(first).OfType<TextBlock>().Single(text => text.Text == cues[0].Title);
                 Check(title.TextWrapping == TextWrapping.NoWrap && title.TextTrimming == TextTrimming.CharacterEllipsis, "Caption is not a compact single line");
                 CaptureDesignWindow(window, Path.Combine(Environment.CurrentDirectory, ".tools", "dense-media.png"));

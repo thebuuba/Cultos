@@ -13,24 +13,20 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     private Window? _source;
     private OutputMonitor? _mirrorSource;
     private IntPtr _nativeSource;
-    private bool _embedNative;
-    private IntPtr _embeddedParent;
-    private int _originalStyle;
-    private NativeRect _embeddedBounds;
     private VisualBrush? _localImage;
     private IntPtr _thumbnail, _destination, _registeredSource;
     private long _retryAfter;
     private ThumbnailProperties _last;
     private bool HasVisualSource => _nativeSource == IntPtr.Zero && _mirrorSource is null
         && _source is { IsVisible: true, Content: ProjectionSurface } && ReferenceEquals(_localImage?.Visual, _source.Content);
-    public bool IsConnected => HasVisualSource || _thumbnail != IntPtr.Zero || _embeddedParent != IntPtr.Zero;
+    public bool IsConnected => HasVisualSource || _thumbnail != IntPtr.Zero;
     public IntPtr NativeSource => _nativeSource;
 
     public OutputMonitor()
     {
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         Loaded += (_, _) => Refresh();
-        Unloaded += (_, _) => { DetachNative(); Release(); };
+        Unloaded += (_, _) => Release();
         LayoutUpdated += (_, _) => Refresh();
         IsVisibleChanged += (_, _) => Refresh();
     }
@@ -43,10 +39,10 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
         Refresh(); InvalidateVisual();
     }
 
-    public void SetNativeSource(IntPtr source, bool embedded = false)
+    public void SetNativeSource(IntPtr source)
     {
-        if (_nativeSource == source && _embedNative == embedded) { Refresh(); return; }
-        DetachNative(); Release(); _nativeSource = source; _embedNative = embedded;
+        if (_nativeSource == source) { Refresh(); return; }
+        Release(); _nativeSource = source;
         Refresh(); InvalidateVisual();
     }
 
@@ -75,7 +71,7 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
         if (!IsLoaded || !IsVisible || destinationSource is null
             || (_mirrorSource is not null && (!_mirrorSource.IsVisible || !_mirrorSource.IsConnected))
             || (_mirrorSource is null && _nativeSource == IntPtr.Zero && (_source is null || !_source.IsVisible)))
-        { if (_embeddedParent != IntPtr.Zero) ShowWindow(_nativeSource, 0); Release(); return; }
+        { Release(); return; }
         // AvalonDock uses an intermediate HwndSource with a Border root for floating content.
         var handle = GetAncestor(destinationSource.Handle, 2);
         var mirrorRoot = _mirrorSource is null ? null : PresentationSource.FromVisual(_mirrorSource) as HwndSource;
@@ -96,7 +92,7 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
             { Release(); return; } // Never feed the preview back into its own source.
         }
         if (handle != _destination || sourceHandle != _registeredSource) Release();
-        if (!_embedNative && _thumbnail == IntPtr.Zero)
+        if (_thumbnail == IntPtr.Zero)
         {
             if (Environment.TickCount64 < _retryAfter) return;
             if (DwmRegisterThumbnail(handle, sourceHandle, out _thumbnail) != 0)
@@ -110,39 +106,6 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
         ClientToScreen(handle, ref client);
         var rect = new NativeRect { Left = (int)Math.Round(origin.X - client.X), Top = (int)Math.Round(origin.Y - client.Y),
             Right = (int)Math.Round(corner.X - client.X), Bottom = (int)Math.Round(corner.Y - client.Y) };
-        if (_embedNative)
-        {
-            // PowerPoint suspends its render surface when completely offscreen.
-            // A native child occupies the local monitor; HDMI keeps the same show
-            // as a top-level window and uses the DWM mirror below.
-            if (_embeddedParent != handle)
-            {
-                DetachNative();
-                _originalStyle = GetWindowLong(_nativeSource, -16);
-                SetWindowLong(_nativeSource, -16, (_originalStyle & ~unchecked((int)0x80000000)) | 0x46000000);
-                Marshal.SetLastPInvokeError(0);
-                var previousParent = SetParent(_nativeSource, handle);
-                if (previousParent == IntPtr.Zero && Marshal.GetLastPInvokeError() != 0)
-                {
-                    SetWindowLong(_nativeSource, -16, _originalStyle);
-                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo integrar la ventana de PowerPoint.");
-                }
-                _embeddedParent = handle; _embeddedBounds = default;
-            }
-            GetWindowRect(_nativeSource, out var nativeBounds);
-            nativeBounds.Left -= client.X; nativeBounds.Right -= client.X;
-            nativeBounds.Top -= client.Y; nativeBounds.Bottom -= client.Y;
-            if (!_embeddedBounds.Equals(rect) || !nativeBounds.Equals(rect))
-            {
-                SetWindowPos(_nativeSource, IntPtr.Zero, rect.Left, rect.Top, Math.Max(1, rect.Right - rect.Left), Math.Max(1, rect.Bottom - rect.Top), 0x0010 | 0x0004 | 0x0020);
-                ShowScrollBar(_nativeSource, 3, false);
-                _embeddedBounds = rect;
-            }
-            var show = !IsIconic(handle) && ActualWidth > 1 && ActualHeight > 1;
-            if (IsWindowVisible(_nativeSource) != show) ShowWindow(_nativeSource, show ? 8 : 0);
-            NativePresentationWindow.FitContent(_nativeSource);
-            return;
-        }
         if (_nativeSource != IntPtr.Zero) NativePresentationWindow.FitContent(_nativeSource);
         // Preserve the source aspect ratio even when the output is a resizable rehearsal window.
         if (_mirrorSource is not null || DwmQueryThumbnailSourceSize(_thumbnail, out var size) == 0 && size.Width > 0 && size.Height > 0)
@@ -209,15 +172,8 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
         _thumbnail = _destination = _registeredSource = IntPtr.Zero; _last = default;
         if (hadThumbnail) InvalidateVisual();
     }
-    private void DetachNative()
-    {
-        if (_embeddedParent == IntPtr.Zero) return;
-        ShowWindow(_nativeSource, 0);
-        SetParent(_nativeSource, IntPtr.Zero);
-        SetWindowLong(_nativeSource, -16, _originalStyle & ~0x10000000);
-        _embeddedParent = IntPtr.Zero; _embeddedBounds = default;
-    }
-    public void Dispose() { DetachNative(); _source = null; _mirrorSource = null; _nativeSource = IntPtr.Zero; _localImage = null; Release(); }
+
+    public void Dispose() { _source = null; _mirrorSource = null; _nativeSource = IntPtr.Zero; _localImage = null; Release(); }
 
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct NativePoint { public int X, Y; }
@@ -236,12 +192,4 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr window, out NativeRect rect);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, uint flags);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
-    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
-    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr window, int index, int value);
-    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int command);
-    [DllImport("user32.dll")] private static extern bool ShowScrollBar(IntPtr window, int bar, bool show);
 }

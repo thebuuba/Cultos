@@ -1,5 +1,17 @@
 # Validación de Culto Studio
 
+### Preparación y miniaturas desde el móvil — 24 de noviembre de 2026
+
+Respaldo previo: `f23688b`. Los resultados de Buscar ofrecen Preparar. La consola confirma la preparación antes de mostrar su vista previa en En vivo; Biblia e himnos muestran el texto, y los videos una miniatura. Proyectar es una acción posterior e incluye el identificador preparado para rechazar cambios de selección entre operadores. Si falla la preparación o el usuario cambia de pestaña mientras espera, no se fuerza la navegación. Las acciones para conservar audio permanecen en la vista del preparado.
+
+Las miniaturas se obtienen por identificadores del catálogo, orden o preparado mediante `/api/thumbnail/{id}`. Reutilizan el servicio local de imágenes/video, limitado a 256 px, sin transmitir rutas ni reproducir el video en el teléfono. Se cargan bajo demanda y usan un icono si el archivo no ofrece miniatura. El preparado tiene prioridad sobre las copias del orden/catálogo; una clave opaca por tipo y ruta actualiza la imagen cuando el archivo cambia conservando el GUID, como al pasar de tema a propósito. La consulta conserva la autenticación, el origen y la cancelación del resto de la API. Las notas privadas no exponen título, cuerpo, referencia ni miniatura en la vista preparada.
+
+Verificación final: 83 pruebas Remote aprobadas; compilación sin advertencias ni errores; ensayo de escritorio `--remote-order` sin fallos, incluida preparación con salida cerrada/activa, selección cambiada, lectura bíblica, miniaturas PNG de imagen/video, reemplazo de archivo bajo el mismo GUID, privacidad y cancelación. La primera ejecución usó una compilación anterior a las correcciones de lectura y falló esas dos comprobaciones, además de una espera de reproducción HTTP; la compilación actual pasó todo el ensayo sin modificar el reproductor ni ampliar plazos.
+
+Pasaron VM, escenas, controles contextuales, escenas editables, volumen, reconexión, búsqueda y lector QR. `browser/prepare-preview.cjs` pasó en Chromium y WebKit: preparación sin cambio de salida, texto completo, proyección explícita con ID, fallos, cambio de pestaña durante una solicitud, miniatura ausente, actualización de archivo con igual GUID y anchos de 320/390/540 px. Las regresiones de botón Preparar y de revisión de miniatura fallaron antes de su implementación y pasaron después. Se inspeccionaron capturas en `.tools/mobile-prepare/`; evidencias en `.tools/mobile-prepare-*.log`. Los ensayos usan datos y servidores propios, sin enviar acciones al mando real.
+
+Se actualizó `artifacts/Eleva-0.44.29`, se verificó que los hashes de Desktop y Remote coincidieran con la compilación y se volvió a abrir Eleva. Tras el reinicio hay que activar el mando móvil y recargar el teléfono.
+
 ### Escaneo QR, búsqueda inmediata y textos breves — 24 de noviembre de 2026
 
 Respaldo previo: `9f8f1d8`. El mando desconectado ofrece Escanear QR y Reconectar. Como el acceso local usa HTTP, el botón abre la captura nativa de una foto; el QR se decodifica en el teléfono con jsQR 1.4.0 incluido en la aplicación, sin CDN ni envío de imágenes. El lector ya cargado funciona cuando la consola deja de responder. Acepta enlaces HTTP(S) de IP privadas IPv4, raíz y token opcional; rechaza scripts, credenciales, dominios externos, otras rutas y consultas. No es una cámara continua mediante getUserMedia ni una página que pueda cargarse de cero con el servidor apagado. Se incluye licencia Apache-2.0 y aviso de terceros.

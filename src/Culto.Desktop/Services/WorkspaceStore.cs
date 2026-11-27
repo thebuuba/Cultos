@@ -33,6 +33,7 @@ public sealed class WorkspaceData
     public bool StreamDeckEnabled { get; set; }
     public bool StreamDeckPluginEnabled { get; set; }
     public bool PresenterUsesArrows { get; set; }
+    public string? PresenterMode { get; set; }
     public List<DeckButton> Deck { get; set; } =
     [
         new("project", "Proyectar preparado", "#43D9BE", "project"),
@@ -91,6 +92,11 @@ public sealed class WorkspaceStore
                 if (!data.SceneTiles.Any(scene => scene.Action == "powerpoint" && scene.Cue is null))
                     data.SceneTiles.Add(SceneTile.Defaults().Last() with { Id = Guid.NewGuid().ToString("N") });
                 data.SceneTilesVersion = 1;
+            }
+            if (data.SceneTilesVersion < 2)
+            {
+                data.SceneTiles = data.SceneTiles.Select(SceneTile.UpgradeLegacyDefaultColor).ToList();
+                data.SceneTilesVersion = 2;
             }
             data.Notes = (data.Notes ?? []).Where(note => note is not null).ToList();
             foreach (var note in data.Notes)
@@ -165,7 +171,7 @@ public sealed class WorkspaceStore
         }).ToList();
     public void Save(WorkspaceData data)
     {
-        data.SceneTilesVersion = 1;
+        data.SceneTilesVersion = 2;
         JsonFileStore.Save(Path.Combine(DirectoryPath, "workspace.json"), data);
     }
     public void Archive(ServicePlan plan)

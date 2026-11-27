@@ -122,6 +122,7 @@ public partial class MainWindow : Window
         _standbyOutput.PreparePlaybackEngine();
         ShowStartupLogo();
         if (recoveryMessage is not null) SetStatus(recoveryMessage, true);
+        else if (_startupPresenterError is not null) SetStatus(_startupPresenterError, true);
         ScheduleFirstRunSetup(hadWorkspace);
         _ = ApplyStreamDeckPluginSettingsAsync();
         _ = InitializeUpdatesAsync();

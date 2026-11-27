@@ -218,6 +218,7 @@ public partial class MainWindow
         _clockOverlayOrderCursor = null; _activeClockOverlayCue = null;
         _youTubeLinkProjection?.Cancel();
         _videoListPlayback.Cancel();
+        _activeVideoListItem = null;
         StopLogo();
         StopPowerPointOutput();
         CloseExternalOutput();

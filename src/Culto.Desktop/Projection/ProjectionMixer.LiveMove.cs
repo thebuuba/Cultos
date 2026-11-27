@@ -7,6 +7,15 @@ internal sealed partial class ProjectionMixer
 {
     private ObsLiveMoveClient? _liveMoveClient;
     private LiveMoveTransition? _liveMove;
+    private void WarmLiveMove()
+    {
+        if (_disposed || _options.Kind != "Move" || ActualWidth < 16 || ActualHeight < 16) return;
+        if (!ObsMoveTransitionClient.IsAvailable) return;
+        var width = ((int)Math.Ceiling(ActualWidth) + 3) & ~3;
+        var height = ((int)Math.Ceiling(ActualHeight) + 1) & ~1;
+        _liveMoveClient ??= new ObsLiveMoveClient();
+        _liveMoveClient.WarmUp(width, height);
+    }
     private void BeginLiveMove(Request request)
     {
         EndLiveMove();

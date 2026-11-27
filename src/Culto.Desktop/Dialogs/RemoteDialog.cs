@@ -69,7 +69,7 @@ public sealed class RemoteDialog : Window
         MinHeight = 500; MinWidth = 640;
         MaxHeight = Math.Max(500, SystemParameters.WorkArea.Height - 16);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        WindowStyle = WindowStyle.SingleBorderWindow; Background = ColorBrush("#242424");
+        WindowStyle = WindowStyle.SingleBorderWindow; Background = ColorBrush("#171B22");
         ResizeMode = ResizeMode.CanResize;
         WindowChrome.SetWindowChrome(this, new WindowChrome
         {
@@ -78,8 +78,8 @@ public sealed class RemoteDialog : Window
         });
         var shell = new Border
         {
-            Background = ColorBrush("#242424"),
-            Padding = new Thickness(28), BorderBrush = ColorBrush("#353535"), BorderThickness = new Thickness(1),
+            Background = ColorBrush("#232A34"),
+            Padding = new Thickness(28), BorderBrush = ColorBrush("#3B4655"), BorderThickness = new Thickness(1),
         };
         var root = new Grid(); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); root.RowDefinitions.Add(new RowDefinition());
         var header = new Grid { Margin = new Thickness(0, 0, 0, 20), Background = Brushes.Transparent };
@@ -134,14 +134,14 @@ public sealed class RemoteDialog : Window
         networkIcon.Margin = new Thickness(0, 1, 5, 0); protection.Children.Add(networkIcon);
         Grid.SetColumn(_accessLabel, 1); protection.Children.Add(_accessLabel); link.Children.Add(protection); link.Children.Add(_copy);
         Grid.SetColumn(link, 1); pairing.Children.Add(link);
-        connection.Children.Add(new Border { Background = ColorBrush("#303030"), CornerRadius = new CornerRadius(24), Padding = new Thickness(16), Child = pairing });
+        connection.Children.Add(new Border { Background = ColorBrush("#1B222D"), BorderBrush = ColorBrush("#3B4655"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(16), Child = pairing });
         var state = new StackPanel { Margin = new Thickness(2, 14, 0, 0) }; state.Children.Add(_stateLabel); _status.Margin = new Thickness(0, 5, 0, 0); _status.Foreground = (Brush)FindResource("MutedBrush"); state.Children.Add(_status); connection.Children.Add(state);
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         var deviceHeading = new DockPanel { Margin = new Thickness(0, 24, 0, 12) };
         _connectedCount.Foreground = (Brush)FindResource("MutedBrush"); DockPanel.SetDock(_connectedCount, Dock.Right); deviceHeading.Children.Add(_connectedCount); deviceHeading.Children.Add(Section("Dispositivos")); connection.Children.Add(deviceHeading);
         connection.Children.Add(new ScrollViewer { Content = _devices, MaxHeight = 142, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var controls = new WrapPanel { Margin = new Thickness(0, 20, 0, 0) };
-        _start.Style = (Style)FindResource("PrimaryButton"); _start.Foreground = ColorBrush("#10271E");
+        _start.Style = (Style)FindResource("PrimaryButton"); _start.Foreground = (Brush)FindResource("OnAccentBrush");
         controls.Children.Add(_start); controls.Children.Add(_stop); connection.Children.Add(controls);
         var options = new StackPanel();
         DialogUi.Label(options, "Dirección de esta computadora", _addresses); options.Children.Add(_addresses);
@@ -189,7 +189,7 @@ public sealed class RemoteDialog : Window
             IsHitTestVisible = false
         };
         AutomationProperties.SetName(phone, "Vista previa del mando con el estado actual de la proyección");
-        var screen = new Border { Background = ColorBrush("#191919"), CornerRadius = new CornerRadius(38), Padding = new Thickness(14, 28, 14, 14) };
+        var screen = new Border { Background = ColorBrush("#171B22"), CornerRadius = new CornerRadius(38), Padding = new Thickness(14, 28, 14, 14) };
         var phoneLayers = new Grid(); phoneLayers.Children.Add(screen);
         phoneLayers.Children.Add(new Border { Width = 66, Height = 13, CornerRadius = new CornerRadius(7), Background = ColorBrush("#101113"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 7, 0, 0) });
         phone.Child = phoneLayers;
@@ -222,10 +222,10 @@ public sealed class RemoteDialog : Window
 
     private static Border PhonePill(string label, string geometry, bool primary = false)
     {
-        var ink = primary ? ColorBrush("#171717") : ColorBrush("#D7D8DE");
+        var ink = primary ? Brushes.White : ColorBrush("#D7D8DE");
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         row.Children.Add(Glyph(geometry, 12, ink)); row.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = ink, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-        return new Border { CornerRadius = new CornerRadius(18), Height = 36, Background = primary ? Brushes.White : ColorBrush("#303030"), Child = row };
+        return new Border { CornerRadius = new CornerRadius(18), Height = 36, Background = primary ? ColorBrush("#0D73E8") : ColorBrush("#303947"), Child = row };
     }
 
     private static System.Windows.Shapes.Path Glyph(string geometry, double size, Brush? brush = null) => new()
@@ -243,8 +243,8 @@ public sealed class RemoteDialog : Window
     private static DrawingBrush StripeBrush()
     {
         var drawing = new DrawingGroup();
-        drawing.Children.Add(new GeometryDrawing(ColorBrush("#27282C"), null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
-        var pen = new Pen(ColorBrush("#303135"), .7); pen.Freeze();
+        drawing.Children.Add(new GeometryDrawing(ColorBrush("#1D232C"), null, new RectangleGeometry(new Rect(0, 0, 16, 16))));
+        var pen = new Pen(ColorBrush("#27303E"), .7); pen.Freeze();
         drawing.Children.Add(new GeometryDrawing(null, pen, Geometry.Parse("M-8 8 L8 -8 M0 16 L16 0 M8 24 L24 8")));
         var brush = new DrawingBrush(drawing) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 16, 16), ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, 16, 16) };
         brush.Freeze(); return brush;
@@ -260,7 +260,7 @@ public sealed class RemoteDialog : Window
         {
             var empty = new StackPanel { Margin = new Thickness(13, 11, 13, 11) };
             empty.Children.Add(new TextBlock { Text = "Aún no hay dispositivos", FontSize = 12, FontWeight = FontWeights.Medium });
-            _devices.Children.Add(new Border { CornerRadius = new CornerRadius(20), Background = ColorBrush("#303030"), Child = empty }); return;
+            _devices.Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = ColorBrush("#1B222D"), BorderBrush = ColorBrush("#3B4655"), BorderThickness = new Thickness(1), Child = empty }); return;
         }
         foreach (var client in clients.OrderByDescending(client => client.IsConnected).ThenByDescending(client => client.LastSeen))
         {
@@ -274,7 +274,7 @@ public sealed class RemoteDialog : Window
             labels.Children.Add(new TextBlock { Text = client.IsConnected ? "Conectado" : LastSeen(client.LastSeen), FontSize = 12, Margin = new Thickness(0, 3, 0, 0), Foreground = client.IsConnected ? ColorBrush("#38D399") : (Brush)FindResource("MutedBrush") });
             Grid.SetColumn(labels, 1); row.Children.Add(labels);
             var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = client.IsConnected ? ColorBrush("#24B27E") : ColorBrush("#777A84"), VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(dot, 2); row.Children.Add(dot);
-            _devices.Children.Add(new Border { Background = ColorBrush("#303030"), CornerRadius = new CornerRadius(24), Margin = new Thickness(0, 0, 0, 8), Child = row });
+            _devices.Children.Add(new Border { Background = ColorBrush("#1B222D"), BorderBrush = ColorBrush("#3B4655"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Margin = new Thickness(0, 0, 0, 8), Child = row });
         }
     }
 

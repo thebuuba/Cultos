@@ -84,8 +84,9 @@ public sealed partial class BibleStyleDialog
             picker.ToolTip = name;
             var isFavorite = favorites.Contains(_draft.Transition);
             favorite.Content = isFavorite ? "★" : "☆";
-            favorite.Background = isFavorite ? Jade : Brush("#303030");
-            favorite.Foreground = isFavorite ? Brush("#171717") : Brush("#F5F5F5");
+            favorite.Background = isFavorite ? Primary : RaisedBg;
+            favorite.BorderBrush = isFavorite ? Primary : LineBorder;
+            favorite.Foreground = isFavorite ? System.Windows.Media.Brushes.White : TextInk;
             favorite.IsEnabled = BibleTextTransitionCatalog.TryGet(_draft.Transition, out _) && (isFavorite || favorites.Count < 64);
             favorite.ToolTip = favorites.Count >= 64 && !isFavorite ? "Máximo 64 favoritos. Quita uno para añadir otro."
                 : (isFavorite ? "Quitar de favoritos: " : "Añadir a favoritos: ") + name;

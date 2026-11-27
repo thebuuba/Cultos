@@ -127,7 +127,7 @@ public sealed partial class ProjectionSurface
     {
         CancelBibleTextTransition();
         _moveCancellation?.Cancel();
-        _latestMoveFrame = null;
+        _latestMoveMap = null;
         _dissolveGeneration++;
         _waitingForFrame = false;
         _frameTimeout.Stop();

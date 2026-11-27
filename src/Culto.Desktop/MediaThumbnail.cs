@@ -82,7 +82,7 @@ public sealed class MediaThumbnail : FrameworkElement
         base.OnRender(drawing);
         if (ActualWidth <= 0 || ActualHeight <= 0) return;
         var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
-        var radius = ShowDuration ? Math.Min(3, CornerRadius) : CornerRadius;
+        var radius = ShowDuration ? Math.Min(7, CornerRadius) : CornerRadius;
         drawing.PushClip(new RectangleGeometry(bounds, radius, radius));
         drawing.DrawRectangle(Brushes.Black, null, bounds);
         if (_image is { PixelWidth: > 0, PixelHeight: > 0 } image)

@@ -100,7 +100,14 @@ public partial class MainWindow
     private void PowerPointUsbKeysChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _updatingPowerPointPanel || PowerPointUsbKeys.SelectedIndex < 0) return;
-        if ((PowerPointUsbKeys.SelectedIndex == 1) != _workspace.PresenterUsesArrows) TogglePresenterArrowsClick(sender, new RoutedEventArgs());
+        var selected = PowerPointUsbKeys.SelectedIndex switch
+        {
+            1 => PresenterKeyMode.HorizontalArrows,
+            2 => PresenterKeyMode.PageKeys,
+            3 => PresenterKeyMode.VerticalArrows,
+            _ => PresenterKeyMode.Auto
+        };
+        if (selected != CurrentPresenterMode) SetPresenterMode(selected);
     }
 
     private void UpdatePowerPointPanel()
@@ -141,14 +148,20 @@ public partial class MainWindow
         _updatingPowerPointPanel = true;
         try
         {
-            PowerPointUsbCheck.IsChecked = _presenterHotkeys?.IsEnabled == true;
-            PowerPointUsbKeys.SelectedIndex = _workspace.PresenterUsesArrows ? 1 : 0;
-            PowerPointUsbKeys.IsEnabled = _presenterHotkeys?.IsEnabled == true;
-            PowerPointUsbSummary.Text = "Presentador USB · " + (_presenterHotkeys?.IsEnabled == true
-                ? (_workspace.PresenterUsesArrows ? "Flechas ← / →" : "Av Pág / Re Pág") : "Apagado");
-            PowerPointUsbIndicator.Fill = _presenterHotkeys?.IsEnabled == true ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;
-            PowerPointUsbStatus.Text = _presenterHotkeys?.IsEnabled == true
-                ? "Escuchando el control remoto" : "Desactivado";
+            var mode = CurrentPresenterMode;
+            var enabled = _presenterHotkeys?.IsEnabled == true;
+            var probing = _presenterHotkeys?.IsProbing == true;
+            PowerPointUsbCheck.IsChecked = enabled;
+            PowerPointUsbKeys.SelectedIndex = (int)mode;
+            PowerPointUsbKeys.IsEnabled = enabled;
+            PowerPointUsbSummary.Text = "Presentador USB · " + (enabled
+                ? PresenterKeyMapping.ModeSummary(mode) : "Solo en ventana");
+            if (!probing)
+            {
+                PowerPointUsbIndicator.Fill = enabled ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;
+                PowerPointUsbStatus.Text = enabled
+                    ? "Escuchando en segundo plano" : "Activo al proyectar · 2.º plano apagado";
+            }
         }
         finally { _updatingPowerPointPanel = false; }
         UpdatePowerPointModerator();

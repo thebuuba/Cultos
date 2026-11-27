@@ -68,7 +68,9 @@ public partial class MainWindow
         UpdatePlaybackAvailability();
         UpdatePowerPointPanel();
         PlanList.LiveCueId = _output is not null ? _session.Live?.Id : null;
-        _videoListItems.LiveCueId = PlanList.LiveCueId;
+        var videoLiveId = _output is not null && !(_session.IsBlackout && _session.Live is { } ended && _videoListItems.IsCuePlayed(ended.Id))
+            ? _session.Live?.Id : null;
+        _videoListItems.LiveCueId = videoLiveId;
         if (FindName("NextLiveText") is TextBlock next)
             next.Text = NextLiveHint();
     }

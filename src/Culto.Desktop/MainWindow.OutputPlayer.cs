@@ -47,8 +47,8 @@ public partial class MainWindow
         if (player is null) return;
         player.Monitor.SetLocalSource(_output);
         var native = _powerPoint?.IsRunning == true ? LiveMonitor.NativeSource : IntPtr.Zero;
-        player.Monitor.SetMirrorSource(native != IntPtr.Zero && _outputDisplay is null ? LiveMonitor : null);
-        player.Monitor.SetNativeSource(_outputDisplay is not null ? native : IntPtr.Zero);
+        player.Monitor.SetMirrorSource(null);
+        player.Monitor.SetNativeSource(native);
         var available = CanControlFileMedia;
         var media = CanControlFileMedia;
         var capture = !HasBackgroundFileAudio && _session.Live?.Kind == CueKind.WindowCapture;

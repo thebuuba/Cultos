@@ -7,7 +7,7 @@ const { chromium } = require(process.env.CULTO_PLAYWRIGHT_MODULE || 'playwright'
 const root = path.resolve(__dirname, '../..');
 const html = fs.readFileSync(path.join(root, 'src/Culto.Remote/wwwroot/index.html'));
 const state = {
-  planName: 'Culto del sábado', preparedTitle: 'Bienvenida', preparedKind: 'Video', visualTitle: 'Logo', audioTitle: 'Música', canReturnToMedia: true, liveTitle: 'Bienvenida', liveKind: 'Text', hasOutput: true,
+  planName: 'Culto del sábado', preparedTitle: 'Bienvenida', preparedKind: 'Video', preparedCueId: 'local-video', visualTitle: 'Logo', audioTitle: 'Música', canReturnToMedia: true, liveTitle: 'Bienvenida', liveKind: 'Text', hasOutput: true,
   isBlackout: false, isPaused: false, volume: 70, position: 0, duration: 180, canPause: true,
   buttons: [{ id: 'next', label: 'Siguiente', color: '#4274F4', action: 'next' }], order: [{ id: 'local-video', title: 'Video local', kind: 'Video' }, { id: 'youtube-order', title: 'YouTube', kind: 'WindowCapture' }],
   scenes: [
@@ -21,11 +21,17 @@ const state = {
 const commands = [];
 const server = http.createServer(async (req, res) => {
   if (req.url === '/api/state') { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(state)); }
+  else if (req.url.startsWith('/api/thumbnail/')) {
+    res.setHeader('Content-Type', 'image/png'); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64'));
+  }
   else if (req.url.startsWith('/api/catalog')) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify([{ id: 'local-library', title: 'Audio local', kind: 'Audio' }])); }
   else if (req.url === '/api/command') {
     let body = ''; for await (const chunk of req) body += chunk;
     const command = JSON.parse(body); commands.push(command);
-    if (command.action === 'return-media') {
+    if (command.action === 'prepare') {
+      assert.equal(command.cueId, 'local-library'); assert.equal(command.preserveOther, undefined);
+      state.preparedCueId = command.cueId; state.preparedKind = 'Audio'; state.preparedTitle = 'Audio local';
+    } else if (command.action === 'return-media') {
       state.liveTitle = 'Video completo'; state.liveKind = 'Video'; state.canReturnToMedia = false;
     } else if (command.action === 'scene' && command.buttonId === 'youtube') {
       state.hasOutput = true; state.liveTitle = 'YouTube'; state.liveKind = 'WindowCapture'; state.scenes[4].active = true;
@@ -69,6 +75,7 @@ const server = http.createServer(async (req, res) => {
     await page.locator('#prepared-preserve').click();
     await page.waitForFunction(() => !document.getElementById('prepared-preserve').disabled);
     assert.equal(commands[2].action, 'project'); assert.equal(commands[2].preserveOther, true);
+    assert.equal(commands[2].cueId, 'local-video');
     await page.locator('#tab-order').click();
     await page.locator('#order .preserve-action').click();
     await page.waitForFunction(() => !document.querySelector('#order .preserve-action').disabled);
@@ -76,10 +83,18 @@ const server = http.createServer(async (req, res) => {
     assert.equal(await page.locator('#order .preserve-action').count(), 1);
     await page.locator('#tab-search').click();
     await page.locator('#source-videos').click();
-    await page.locator('#catalog-results .preserve-action').waitFor();
-    await page.locator('#catalog-results .preserve-action').click();
-    await page.waitForFunction(() => !document.querySelector('#catalog-results .preserve-action').disabled);
-    assert.equal(commands[4].action, 'library'); assert.equal(commands[4].cueId, 'local-library'); assert.equal(commands[4].preserveOther, true);
+    const prepare = page.locator('#catalog-results [data-action="prepare"]');
+    await prepare.waitFor();
+    assert.equal(await page.locator('#catalog-results .preserve-action').count(), 0);
+    const liveBeforePrepare = state.liveTitle;
+    await prepare.click();
+    await page.waitForFunction(() => !pending && !document.getElementById('view-live').hidden);
+    assert.equal(commands[4].action, 'prepare'); assert.equal(commands[4].cueId, 'local-library'); assert.equal(commands[4].preserveOther, undefined);
+    assert.equal(state.liveTitle, liveBeforePrepare, 'Preparing a search result must not replace the output');
+    assert.equal(await page.locator('#prepared-title').textContent(), 'Audio local');
+    await page.locator('#prepared-project').click();
+    await page.waitForFunction(() => !pending);
+    assert.equal(commands[5].action, 'project'); assert.equal(commands[5].cueId, 'local-library'); assert.equal(commands[5].preserveOther, undefined);
     await page.locator('#tab-scenes').click();
     await page.locator('#scenes .preserve-action[data-scene-id=logo]').focus();
     await page.waitForTimeout(1700);

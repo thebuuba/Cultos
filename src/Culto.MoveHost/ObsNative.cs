@@ -85,6 +85,7 @@ internal static class ObsNative
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern nint obs_data_get_string(nint settings, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern long obs_data_get_int(nint settings, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern double obs_data_get_double(nint settings, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)] internal static extern bool obs_data_get_bool(nint settings, [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern void obs_sceneitem_set_pos(nint item, ref Vec2 position);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern void obs_sceneitem_set_scale(nint item, ref Vec2 scale);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)] internal static extern void obs_sceneitem_set_rot(nint item, float rotation);

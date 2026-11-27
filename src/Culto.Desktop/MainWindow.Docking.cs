@@ -113,7 +113,10 @@ public partial class MainWindow
             if (!_roundedDockPanes.TryGetValue(pane, out _))
             {
                 _roundedDockPanes.Add(pane, new object());
-                // Keep AvalonDock's own template, drag targets and content presenter.
+                // Apply our wrapping-tab pane template while keeping AvalonDock's
+                // ArcDarkTheme ItemTemplate, ContentTemplate, selection and drag handlers.
+                pane.Template = (ControlTemplate)FindResource("WorkspaceAnchorablePaneTemplate");
+                pane.ApplyTemplate();
                 pane.Margin = new Thickness(0);
                 pane.Background = _dockPanelBrush;
                 pane.BorderThickness = new Thickness(0);
@@ -217,44 +220,29 @@ public partial class MainWindow
 
     private void StyleWorkspaceTabs(LayoutAnchorablePaneControl pane)
     {
-        // Move the native tab strip, retaining AvalonDock's header presenters,
-        // selection and drag handlers rather than replacing the pane template.
         if (VisualTreeHelper.GetChildrenCount(pane) == 0 || VisualTreeHelper.GetChild(pane, 0) is not Grid grid) return;
-        var tabScroller = grid.Children.OfType<ScrollViewer>().FirstOrDefault(s => s.Content is AnchorablePaneTabPanel);
-        var tabs = tabScroller?.Content as AnchorablePaneTabPanel ?? grid.Children.OfType<AnchorablePaneTabPanel>().FirstOrDefault();
+        var tabHost = grid.Children.OfType<Border>().FirstOrDefault(b => b.Name == "TabStripHost");
+        var tabs = (tabHost?.Child as AnchorablePaneTabPanel)
+            ?? grid.Children.OfType<AnchorablePaneTabPanel>().FirstOrDefault();
         if (tabs is null || grid.RowDefinitions.Count != 2) return;
-        if (tabScroller is null)
-        {
-            grid.Children.Remove(tabs);
-            tabScroller = new ScrollViewer
-            {
-                Content = tabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, CanContentScroll = false,
-                Focusable = false, PanningMode = PanningMode.HorizontalOnly
-            };
-            Grid.SetRow(tabScroller, 1);
-            grid.Children.Add(tabScroller);
-        }
         var grouped = pane.Model is LayoutAnchorablePane { Children.Count: > 1 };
-        tabScroller.Background = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
-        tabScroller.Padding = grouped ? new Thickness(12, 6, 56, 0) : new Thickness(0);
-        tabScroller.BorderBrush = (Brush)FindResource("PanelBorderBrush");
-        tabScroller.BorderThickness = grouped ? new Thickness(0, 0, 0, 1) : new Thickness(0);
-        foreach (var border in grid.Children.OfType<Border>()) border.CornerRadius = new CornerRadius(0);
-        if (Grid.GetRow(tabScroller) != 0)
+        if (tabHost is not null)
         {
-            grid.RowDefinitions[0].Height = GridLength.Auto; grid.RowDefinitions[1].Height = new GridLength(1, GridUnitType.Star);
-            foreach (UIElement child in grid.Children) Grid.SetRow(child, child == tabScroller ? 0 : 1);
+            tabHost.Background = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
+            tabHost.BorderBrush = (Brush)FindResource("PanelBorderBrush");
+            tabHost.BorderThickness = grouped ? new Thickness(0, 0, 0, 1) : new Thickness(0);
+            tabHost.Padding = grouped ? new Thickness(8, 5, 36, 5) : new Thickness(0);
+            tabHost.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
         }
         var menuButton = grid.Children.OfType<Button>().FirstOrDefault(button => button.Name == "WorkspacePanelMenu");
         if (menuButton is null)
         {
             menuButton = new Button
             {
-                Name = "WorkspacePanelMenu", Content = "≡", FontSize = 20, FontWeight = FontWeights.Normal,
+                Name = "WorkspacePanelMenu", Content = "≡", FontSize = 19, FontWeight = FontWeights.Normal,
                 Width = 28, Height = 28, MinWidth = 28, MinHeight = 28, Padding = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 10, 12, 0), Background = Brushes.Transparent,
+                Margin = new Thickness(0, 7, 6, 0), Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0), Foreground = _dockTextBrush, ToolTip = "Opciones del panel", Tag = pane
             };
             AutomationProperties.SetName(menuButton, "Opciones del panel");
@@ -262,10 +250,11 @@ public partial class MainWindow
             grid.Children.Add(menuButton);
         }
         Grid.SetRow(menuButton, 0);
+        Panel.SetZIndex(menuButton, 2);
         menuButton.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
         foreach (var tab in tabs.Children.OfType<TabItem>())
         {
-            tab.FontSize = 13; tab.MinHeight = 40; tab.Padding = new Thickness(12, 10, 12, 10);
+            tab.FontSize = 13; tab.MinHeight = 34; tab.Padding = new Thickness(7, 5, 7, 5);
             tab.Template = (ControlTemplate)FindResource("WorkspaceSourceTabTemplate");
             tab.ClearValue(ForegroundProperty);
             tab.Background = Brushes.Transparent;

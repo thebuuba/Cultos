@@ -21,6 +21,7 @@ internal sealed class ObsLiveVideoSource : IDisposable
     private readonly byte[] _pixels;
     private readonly int _width, _height;
     private readonly double _opacity;
+    private readonly bool _premultiplied;
     private nint _texture;
     internal static Exception? CallbackError;
 
@@ -36,9 +37,9 @@ internal sealed class ObsLiveVideoSource : IDisposable
         };
         ObsNative.obs_register_source_s(ref info, (nuint)Marshal.SizeOf<ObsNative.SourceInfo>());
     }
-    private ObsLiveVideoSource(string map, int width, int height, double opacity)
+    private ObsLiveVideoSource(string map, int width, int height, double opacity, bool premultiplied)
     {
-        _width = width; _height = height; _opacity = opacity;
+        _width = width; _height = height; _opacity = opacity; _premultiplied = premultiplied;
         _frames = SharedVideoFrame.Open(map, width, height);
         _pixels = new byte[_frames.ByteCount];
     }
@@ -49,7 +50,7 @@ internal sealed class ObsLiveVideoSource : IDisposable
         {
             var state = new ObsLiveVideoSource(Marshal.PtrToStringUTF8(ObsNative.obs_data_get_string(settings, "map"))!,
                 checked((int)ObsNative.obs_data_get_int(settings, "width")), checked((int)ObsNative.obs_data_get_int(settings, "height")),
-                ObsNative.obs_data_get_double(settings, "opacity"));
+                ObsNative.obs_data_get_double(settings, "opacity"), ObsNative.obs_data_get_bool(settings, "premultiplied"));
             return GCHandle.ToIntPtr(GCHandle.Alloc(state));
         }
         catch (Exception error) { Volatile.Write(ref CallbackError, error); return 0; }
@@ -69,24 +70,50 @@ internal sealed class ObsLiveVideoSource : IDisposable
         try
         {
             var state = State(data);
+            var createdTexture = false;
             if (state._texture == 0)
             {
                 state._texture = ObsNative.gs_texture_create((uint)state._width, (uint)state._height, 5 /* GS_BGRA */, 1, 0, 2 /* GS_DYNAMIC */);
                 if (state._texture == 0) throw new InvalidOperationException("OBS could not allocate a live texture.");
+                createdTexture = true;
+            }
+            if (state._frames.TryReadIfNewer(state._pixels))
+            {
+                if (state._premultiplied)
+                {
+                    if (state._opacity < 0.999)
+                    {
+                        var opacity = state._opacity;
+                        var pixels = state._pixels;
+                        for (int pixel = 0; pixel < pixels.Length; pixel += 4)
+                        {
+                            pixels[pixel] = (byte)(pixels[pixel] * opacity + .5);
+                            pixels[pixel + 1] = (byte)(pixels[pixel + 1] * opacity + .5);
+                            pixels[pixel + 2] = (byte)(pixels[pixel + 2] * opacity + .5);
+                            pixels[pixel + 3] = (byte)(pixels[pixel + 3] * opacity + .5);
+                        }
+                    }
+                }
+                else
+                {
+                    // Straight BGRA needs premultiplied alpha for OBS scene blending.
+                    var opacity = state._opacity;
+                    var fullOpacity = opacity >= 0.999;
+                    var pixels = state._pixels;
+                    for (int pixel = 0; pixel < pixels.Length; pixel += 4)
+                    {
+                        int alpha = fullOpacity ? pixels[pixel + 3] : (int)(pixels[pixel + 3] * opacity + .5);
+                        if (alpha == 255) continue;
+                        pixels[pixel] = (byte)((pixels[pixel] * alpha + 127) / 255);
+                        pixels[pixel + 1] = (byte)((pixels[pixel + 1] * alpha + 127) / 255);
+                        pixels[pixel + 2] = (byte)((pixels[pixel + 2] * alpha + 127) / 255);
+                        pixels[pixel + 3] = (byte)alpha;
+                    }
+                }
                 ObsNative.gs_texture_set_image(state._texture, state._pixels, (uint)state._width * 4, false);
             }
-            if (state._frames.TryRead(state._pixels))
+            else if (createdTexture)
             {
-                // WPF supplies straight BGRA. OBS scenes composite premultiplied alpha.
-                for (int pixel = 0; pixel < state._pixels.Length; pixel += 4)
-                {
-                    int alpha = (int)(state._pixels[pixel + 3] * state._opacity + .5);
-                    if (alpha == 255) continue;
-                    state._pixels[pixel] = (byte)((state._pixels[pixel] * alpha + 127) / 255);
-                    state._pixels[pixel + 1] = (byte)((state._pixels[pixel + 1] * alpha + 127) / 255);
-                    state._pixels[pixel + 2] = (byte)((state._pixels[pixel + 2] * alpha + 127) / 255);
-                    state._pixels[pixel + 3] = (byte)alpha;
-                }
                 ObsNative.gs_texture_set_image(state._texture, state._pixels, (uint)state._width * 4, false);
             }
             ObsNative.gs_effect_set_texture(ObsNative.gs_effect_get_param_by_name(effect, "image"), state._texture);

@@ -58,18 +58,8 @@ public partial class MainWindow
         if (following && _session.Live?.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true
             && !_powerPointWaitingForTransition && !_session.IsBlackout && !_session.IsTextHidden)
         {
-            // The local slide show is an embedded child. Mirror its parent's
-            // cropped compositor region rather than starting another Office show.
-            if (_outputDisplay is null)
-            {
-                PreviewLiveMonitor.SetNativeSource(IntPtr.Zero);
-                PreviewLiveMonitor.SetMirrorSource(LocalPowerPointMonitor);
-            }
-            else
-            {
-                PreviewLiveMonitor.SetMirrorSource(null);
-                PreviewLiveMonitor.SetNativeSource(_powerPoint.Handle);
-            }
+            PreviewLiveMonitor.SetMirrorSource(null);
+            PreviewLiveMonitor.SetNativeSource(_powerPoint.Handle);
         }
         else
         {

@@ -120,6 +120,8 @@ internal static partial class Program
         int renderedFrames = 0;
         await client.RenderAsync(new ObsLiveMoveCommand(320, 180, 300, new MoveOptions(), [layer], [layer with { X = 20 }]), _ => renderedFrames++, CancellationToken.None);
         Check(renderedFrames > 1, "Native live client restarts successfully after a source failure");
+        var workerField = typeof(ObsLiveMoveClient).GetField("_worker", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var workerPidBeforeCancel = ((Process)workerField.GetValue(client)!).Id;
         using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         bool cancelled = false;
         var clock = Stopwatch.StartNew();
@@ -129,6 +131,10 @@ internal static partial class Program
         }
         catch (OperationCanceledException) { cancelled = true; }
         Check(cancelled && clock.ElapsedMilliseconds < 5000, "Native live client interrupts a running transition promptly");
+        var afterCancelFrames = 0;
+        await client.RenderAsync(new ObsLiveMoveCommand(320, 180, 200, new MoveOptions(), [layer], [layer with { X = 30 }]), _ => afterCancelFrames++, CancellationToken.None);
+        var workerPidAfterCancel = ((Process)workerField.GetValue(client)!).Id;
+        Check(afterCancelFrames > 1 && workerPidAfterCancel == workerPidBeforeCancel, "Cooperative Move cancel keeps the warm MoveHost worker alive for the next transition");
         Directory.Delete(directory, recursive: true);
     }
 }

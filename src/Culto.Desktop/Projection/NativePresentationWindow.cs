@@ -10,9 +10,9 @@ internal static class NativePresentationWindow
     public static void FitContent(IntPtr window)
     {
         var dock = FindWindowEx(window, IntPtr.Zero, "MsoCommandBarDock", "MsoDockBottom");
+        if (dock != IntPtr.Zero && IsWindowVisible(dock)) ShowWindow(dock, 0);
         var content = FindWindowEx(window, IntPtr.Zero, "MDIClient", null);
-        if (dock == IntPtr.Zero || content == IntPtr.Zero) return;
-        if (IsWindowVisible(dock)) ShowWindow(dock, 0);
+        if (content == IntPtr.Zero) return;
         if (!GetClientRect(window, out var client) || !GetWindowRect(content, out var current)) return;
         var origin = new NativePoint();
         ClientToScreen(window, ref origin);

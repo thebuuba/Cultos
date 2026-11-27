@@ -14,10 +14,11 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
         if (command.Width != width || command.Height != height) throw new InvalidDataException("Live canvas dimensions do not match worker dimensions.");
         ObsLiveVideoSource.CallbackError = null;
         using var sources = new LiveSources();
+        using var outputMap = command.OutputMapName is { } mapName ? SharedVideoFrame.OpenWriter(mapName, width, height) : null;
         // A watchdog reports a failed native renderer; it never substitutes animation timing.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMilliseconds(command.DurationMilliseconds + 15_000));
-        token = deadline.Token;
+        var runToken = deadline.Token;
         using var outgoing = CreateScene(command.Outgoing, "outgoing", sources);
         using var incoming = CreateScene(command.Incoming, "incoming", sources);
         var settings = ObsNative.obs_data_create();
@@ -33,10 +34,26 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
                 ObsNative.obs_data_set_int(settings, "easing_" + suffix, item.Easing);
                 ObsNative.obs_data_set_int(settings, "easing_function_" + suffix, item.Function);
             }
+            // Keep matched/shared layers following the same curve and easing as incoming motion.
+            ObsNative.obs_data_set_double(settings, "curve_match", move.In.Curve);
+            ObsNative.obs_data_set_int(settings, "easing_match", move.In.Easing);
+            ObsNative.obs_data_set_int(settings, "easing_function_match", move.In.Function);
             transition = ObsNative.obs_source_create_private("move_transition", "Culto Move", settings);
         }
         finally { ObsNative.obs_data_release(settings); }
         if (transition == 0) throw new InvalidOperationException("The real move_transition source is unavailable.");
+        async ValueTask DeliverFrameAsync(ObsFramePump.Frame frame)
+        {
+            if (outputMap is not null)
+            {
+                outputMap.Write(frame.Buffer, frame.Length);
+                await protocol.WriteAsync(ObsMoveMessageType.FrameReady, ReadOnlyMemory<byte>.Empty, runToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await protocol.WriteAsync(ObsMoveMessageType.Frame, frame.Buffer.AsMemory(0, frame.Length), runToken).ConfigureAwait(false);
+            }
+        }
         try
         {
             if (Marshal.PtrToStringUTF8(ObsNative.obs_source_get_id(transition)) != "move_transition")
@@ -50,28 +67,29 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
             while (true)
             {
                 ThrowCallbackError();
-                using var initial = await frames.ReadAsync(token).ConfigureAwait(false);
+                using var initial = await frames.ReadAsync(runToken).ConfigureAwait(false);
                 // A new callback can carry a frame buffered before this command or source assignment.
                 if (!timing.TryAcceptInitialFrame(initial.Timestamp)) continue;
-                await protocol.WriteAsync(ObsMoveMessageType.Frame, initial.Buffer.AsMemory(0, initial.Length), token).ConfigureAwait(false);
+                await DeliverFrameAsync(initial).ConfigureAwait(false);
                 break;
             }
             if (!ObsNative.obs_transition_start(transition, 0, (uint)command.DurationMilliseconds, ObsNative.obs_scene_get_source(incoming.Scene)))
                 throw new InvalidOperationException("The Move plugin refused to start the transition.");
             timing.TransitionStarted(ObsNative.obs_get_video_frame_time());
             ulong completedRenderTime = 0;
+            int settledFrames = 0;
             while (true)
             {
                 ThrowCallbackError();
-                using var frame = await frames.ReadAsync(token).ConfigureAwait(false);
+                using var frame = await frames.ReadAsync(runToken).ConfigureAwait(false);
                 if (!timing.IsTransitionFrame(frame.Timestamp)) continue; // Classify render time, not callback arrival.
                 if (!float.IsFinite(frame.Progress)) throw new InvalidDataException("OBS returned invalid transition progress.");
                 if (frame.Progress >= 1 && completedRenderTime == 0)
                     completedRenderTime = ObsNative.obs_get_video_frame_time();
-                await protocol.WriteAsync(ObsMoveMessageType.Frame, frame.Buffer.AsMemory(0, frame.Length), token).ConfigureAwait(false);
-                // Wait for a real native frame rendered after OBS reported completion,
-                // so the last delivered frame contains the destination, not buffered motion.
-                if (completedRenderTime != 0 && frame.Progress >= 1 && frame.Timestamp > completedRenderTime) break;
+                await DeliverFrameAsync(frame).ConfigureAwait(false);
+                // Wait for two real native frames rendered after OBS reported completion so the
+                // D3D11 staging pipeline flushes the settled 100% destination frame without clipping.
+                if (completedRenderTime != 0 && frame.Progress >= 1 && frame.Timestamp > completedRenderTime && ++settledFrames >= 2) break;
             }
             // Disconnect before releasing transition/scenes; Complete follows the final frame.
         }
@@ -81,7 +99,7 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
             ObsNative.obs_transition_set(transition, 0);
             ObsNative.obs_source_release(transition);
         }
-        await protocol.WriteAsync(ObsMoveMessageType.Complete, ReadOnlyMemory<byte>.Empty, token).ConfigureAwait(false);
+        await protocol.WriteAsync(ObsMoveMessageType.Complete, ReadOnlyMemory<byte>.Empty, runToken).ConfigureAwait(false);
     }
 
     private static void ThrowCallbackError()
@@ -114,10 +132,10 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
     }
     private sealed class LiveSources : IDisposable
     {
-        private readonly Dictionary<(string Id, double Opacity), nint> _sources = [];
+        private readonly Dictionary<(string Id, double Opacity, bool Premultiplied), nint> _sources = [];
         public nint Get(ObsLiveLayer layer)
         {
-            var key = (layer.SourceId, layer.Opacity);
+            var key = (layer.SourceId, layer.Opacity, layer.Premultiplied);
             if (_sources.TryGetValue(key, out var source)) return source;
             var settings = ObsNative.obs_data_create();
             try
@@ -126,6 +144,7 @@ internal sealed class ObsLiveMoveEngine(string runtimePath, int width, int heigh
                 ObsNative.obs_data_set_int(settings, "width", layer.FrameWidth);
                 ObsNative.obs_data_set_int(settings, "height", layer.FrameHeight);
                 ObsNative.obs_data_set_double(settings, "opacity", layer.Opacity);
+                ObsNative.obs_data_set_bool(settings, "premultiplied", layer.Premultiplied);
                 // Same identity and opacity reuse one native source. Different opacity gets
                 // a wrapper reading the same mailbox, retaining the name Move matches.
                 source = ObsNative.obs_source_create_private(ObsLiveVideoSource.Id, layer.SourceId, settings);

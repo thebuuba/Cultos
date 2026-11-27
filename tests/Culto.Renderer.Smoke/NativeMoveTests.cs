@@ -36,49 +36,70 @@ internal static partial class Program
             var red = Image("red", 255, 0); var blue = Image("blue", 0, 255);
             output.ShowCue(red); await Task.Delay(200); window.UpdateLayout();
             output.TransitionTo(blue);
-            var overlays = new HashSet<ImageSource>();
+            var frames = 0;
+            var deliveredFrames = 0;
+            var presentedFrames = 0;
+            var sawSwipe = false;
+            ImageSource? lastSource = null;
             var cadence = Stopwatch.StartNew();
             double firstFrameAt = -1, lastFrameAt = -1;
-            var deadline = DateTime.UtcNow.AddSeconds(40);
-            while (output.IsTransitioning && errors.Count == 0 && DateTime.UtcNow < deadline)
+            bool Direction(BitmapSource frame, bool blueOnLeft)
             {
-                foreach (var image in Descendants(output).OfType<System.Windows.Controls.Image>())
-                    if (image.Visibility == Visibility.Visible && image.Source is BitmapSource source && source.PixelWidth >= 620 && overlays.Add(source))
-                    {
-                        if (firstFrameAt < 0) firstFrameAt = cadence.Elapsed.TotalSeconds;
-                        lastFrameAt = cadence.Elapsed.TotalSeconds;
-                    }
-                await Task.Delay(4);
-            }
-            Check(errors.Count == 0, "Move engine reports no error: " + string.Join(" | ", errors));
-            Check(!output.IsTransitioning, "Native Move finishes rather than freezing the outgoing frame");
-            Check(overlays.Count > 3, "Native Move delivers multiple animation frames at an unaligned viewport size");
-            double fps = (overlays.Count - 1) / (lastFrameAt - firstFrameAt);
-            Check(fps is >= 24 and <= 40, $"Native Move uses the lighter 30 fps cadence ({fps:0.0} fps)");
-            bool Direction(ImageSource source, bool blueOnLeft)
-            {
-                var frame = (BitmapSource)source; var left = new byte[4]; var right = new byte[4];
+                var left = new byte[4]; var right = new byte[4];
                 frame.CopyPixels(new Int32Rect(frame.PixelWidth / 4, frame.PixelHeight / 2, 1, 1), left, 4, 0);
                 frame.CopyPixels(new Int32Rect(frame.PixelWidth * 3 / 4, frame.PixelHeight / 2, 1, 1), right, 4, 0);
                 return blueOnLeft ? left[0] > 200 && left[2] < 30 && right[2] > 200 && right[0] < 30
                     : left[2] > 200 && left[0] < 30 && right[0] > 200 && right[2] < 30;
             }
-            Check(overlays.Any(source => Direction(source, false)), "Configured native swipe enters from the right without shrinking");
+            var mixerField = typeof(ProjectionSurface).GetField("_mixer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var mixerObj = mixerField.GetValue(output)!;
+            var liveMoveField = mixerObj.GetType().GetField("_liveMove", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var deadline = DateTime.UtcNow.AddSeconds(40);
+            while (output.IsTransitioning && errors.Count == 0 && DateTime.UtcNow < deadline)
+            {
+                if (liveMoveField.GetValue(mixerObj) is { } liveMove)
+                {
+                    deliveredFrames = Math.Max(deliveredFrames, (int)liveMove.GetType().GetProperty("DeliveredFrames")!.GetValue(liveMove)!);
+                    presentedFrames = Math.Max(presentedFrames, (int)liveMove.GetType().GetProperty("PresentedFrames")!.GetValue(liveMove)!);
+                }
+                foreach (var image in Descendants(output).OfType<System.Windows.Controls.Image>())
+                    if (image.Visibility == Visibility.Visible && image.Source is BitmapSource source && source.PixelWidth >= 620)
+                    {
+                        if (!ReferenceEquals(lastSource, source))
+                        {
+                            lastSource = source;
+                            frames++;
+                        }
+                        if (firstFrameAt < 0) firstFrameAt = cadence.Elapsed.TotalSeconds;
+                        lastFrameAt = cadence.Elapsed.TotalSeconds;
+                        if (!sawSwipe && Direction(source, false)) sawSwipe = true;
+                    }
+                await Task.Delay(4);
+            }
+            Check(errors.Count == 0, "Move engine reports no error: " + string.Join(" | ", errors));
+            Check(!output.IsTransitioning, "Native Move finishes rather than freezing the outgoing frame");
+            Check(deliveredFrames > 30 && presentedFrames > 3,
+                $"Native Move delivers 60 fps frames at an unaligned viewport size (delivered={deliveredFrames}, presented={presentedFrames}, polled={frames})");
+            double engineFps = (deliveredFrames - 1) / Math.Max(0.001, lastFrameAt - firstFrameAt);
+            Check(engineFps is >= 45 and <= 75, $"Native Move engine delivers smooth 60 fps cadence ({engineFps:0.0} fps, delivered={deliveredFrames}, presented={presentedFrames})");
+            Check(sawSwipe, "Configured native swipe enters from the right without shrinking");
             var bitmap = new RenderTargetBitmap((int)output.ActualWidth, (int)output.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             output.UpdateLayout(); bitmap.Render(output); var pixel = new byte[4];
             bitmap.CopyPixels(new Int32Rect(bitmap.PixelWidth / 2, bitmap.PixelHeight / 2, 1, 1), pixel, 4, 0);
             Check(pixel[0] > 200 && pixel[2] < 30, "Native Move displays its destination image");
             output.Transitions = output.Transitions with { Move = new MoveOptions
             { In = new MoveItemOptions { Position = 68, Zoom = 100, Easing = 0 }, Out = new MoveItemOptions { Position = 72, Zoom = 100, Easing = 0 } } };
-            output.ShowCue(red); await Task.Delay(80); output.TransitionTo(blue); overlays.Clear();
+            output.ShowCue(red); await Task.Delay(80); output.TransitionTo(blue);
+            var sawReverseSwipe = false;
             deadline = DateTime.UtcNow.AddSeconds(40);
             while (output.IsTransitioning && errors.Count == 0 && DateTime.UtcNow < deadline)
             {
                 foreach (var image in Descendants(output).OfType<System.Windows.Controls.Image>())
-                    if (image.Visibility == Visibility.Visible && image.Source is BitmapSource source && source.PixelWidth >= 620) overlays.Add(source);
-                await Task.Delay(20);
+                    if (image.Visibility == Visibility.Visible && image.Source is BitmapSource source && source.PixelWidth >= 620 && Direction(source, true))
+                        sawReverseSwipe = true;
+                await Task.Delay(12);
             }
-            Check(errors.Count == 0 && !output.IsTransitioning && overlays.Any(source => Direction(source, true)),
+            Check(errors.Count == 0 && !output.IsTransitioning && sawReverseSwipe,
                 "Changing saved Move settings reverses the actual native animation");
             output.Loop = true;
             output.TransitionTo(new Cue { Kind = CueKind.Video, FilePath = Path.Combine(Folder, "test.mkv"), Title = "Video Move" });

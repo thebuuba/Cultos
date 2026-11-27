@@ -51,6 +51,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _current = CreateSurface(); Children.Add(_current);
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher);
         _timer.Stop();
+        Loaded += (_, _) => WarmLiveMove();
     }
 
     public ProjectionSurface ActiveSurface => _foregroundAudioReplaced && BackgroundSurface is { } audio ? audio
@@ -81,7 +82,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         set { _loop = value; foreach (var surface in Surfaces()) surface.Loop = value; }
     }
     public string? BackgroundImagePath { get; set; }
-    public TransitionOptions Transitions { get => _options with { }; set => _options = (value ?? new()).Normalize(); }
+    public TransitionOptions Transitions { get => _options with { }; set { _options = (value ?? new()).Normalize(); WarmLiveMove(); } }
     public BibleVisualStyle BibleStyle { get => _style with { }; set => _style = (value ?? new()).Normalize(); }
 
     public void ReloadBrowserSource(Guid id) { foreach (var surface in Surfaces()) surface.ReloadBrowserSource(id); }
@@ -415,13 +416,25 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     {
         if (_disposed) return;
         var transport = _pauseImmediately ? 0 : _transportGain;
+        // A source shared by two scenes is one decoder, not two signals to fade.
+        // Preserve its gain before updating pool owners so volume never dips mid-transition.
+        HashSet<string>? sharedLayers = null;
+        if (!_pauseImmediately && (_outgoing?.SceneCanvas ?? _background?.SceneCanvas) is { } from && _current.SceneCanvas is { } to)
+        {
+            foreach (var source in from.GetLiveLayers().Where(l => !l.Layer.Muted))
+            {
+                var target = to.GetLiveLayers().FirstOrDefault(l => l.SourceId == source.SourceId && !l.Layer.Muted);
+                if (target is not null && target.Layer.Volume == source.Layer.Volume)
+                    (sharedLayers ??= new HashSet<string>(StringComparer.Ordinal)).Add(source.SourceId);
+            }
+        }
         if (_blend is { } blend && _outgoing is not null)
         {
             var sample = Sample(blend);
-            _outgoing.SetMixVolume(_volume, (_outgoingAudioReplaced || _pauseImmediately ? 0 : KeepOutgoingMedia ? 1 : sample.OutgoingGain) * _transportGain, transport);
-            _current.SetMixVolume(_volume, (_foregroundAudioReplaced || _desiredPause ? 0 : blend.ReusedLiveMedia ? 1 : sample.IncomingGain) * _transportGain, transport);
+            _outgoing.SetMixVolume(_volume, (_outgoingAudioReplaced || _pauseImmediately ? 0 : KeepOutgoingMedia ? 1 : sample.OutgoingGain) * _transportGain, transport, sharedLayers, _transportGain);
+            _current.SetMixVolume(_volume, (_foregroundAudioReplaced || _desiredPause ? 0 : blend.ReusedLiveMedia ? 1 : sample.IncomingGain) * _transportGain, transport, sharedLayers, _transportGain);
         }
-        else _current.SetMixVolume(_volume, _foregroundAudioReplaced || _pauseImmediately || (_loading is null && _desiredPause) ? 0 : _transportGain, transport);
+        else _current.SetMixVolume(_volume, _foregroundAudioReplaced || _pauseImmediately || (_loading is null && _desiredPause) ? 0 : _transportGain, transport, sharedLayers, _transportGain);
         if (_incoming is not null) _incoming.SetMixVolume(_volume, _loading?.ReusedLiveMedia == true ? _transportGain : 0, transport);
         if (_retained is not null) _retained.SetMixVolume(_volume, 0, 0);
         if (_audioOutgoing is not null && _audioBlend is { } fade)
@@ -433,18 +446,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             if (_blend is { } replacement && (ShowsMedia(replacement) || !replacement.PreserveAudio)) gain = Math.Min(gain, Sample(replacement).OutgoingGain);
             if (_audioBlend is { } audio) gain = Math.Min(gain, CrossfadeTimeline.Sample(_audioClock.Elapsed.TotalMilliseconds, 0,
                 audio.AudioFadeOutMilliseconds, audio.AudioFadeInMilliseconds).IncomingGain);
-            _background.SetMixVolume(_volume, _pauseImmediately ? 0 : gain * _transportGain, transport);
-        }
-        // A source shared by two scenes is one decoder, not two signals to fade.
-        // Preserve its gain when only its position/size changes between scenes.
-        if (!_pauseImmediately && (_outgoing?.SceneCanvas ?? _background?.SceneCanvas) is { } from && _current.SceneCanvas is { } to)
-        {
-            foreach (var source in from.GetLiveLayers().Where(l => !l.Layer.Muted))
-            {
-                var target = to.GetLiveLayers().FirstOrDefault(l => l.SourceId == source.SourceId && !l.Layer.Muted);
-                if (target is not null && target.Layer.Volume == source.Layer.Volume)
-                    source.Surface.SetMixVolume((int)Math.Round(_volume * source.Layer.Volume / 100d), _transportGain, transport);
-            }
+            _background.SetMixVolume(_volume, _pauseImmediately ? 0 : gain * _transportGain, transport, sharedLayers, _transportGain);
         }
         UpdateCathedralTails();
     }

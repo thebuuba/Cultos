@@ -83,8 +83,8 @@ internal static partial class Program
                     && (bool)move.GetType().GetProperty("Started")!.GetValue(move)!);
                 var moveType = move!.GetType();
                 var captureTimer = (DispatcherTimer)moveType.GetField("_capture", flags)!.GetValue(move)!;
-                Check(captureTimer.Interval.TotalMilliseconds is >= 33 and <= 34,
-                    "Live Move refreshes moving inputs at the lighter 30 fps cadence");
+                Check(captureTimer.Interval.TotalMilliseconds is >= 16 and <= 17.5,
+                    $"Live Move refreshes moving inputs at 60 fps cadence ({captureTimer.Interval.TotalMilliseconds:0.0} ms)");
                 var capture = moveType.GetMethod("Capture", flags)!;
                 captureTimer.Stop();
                 var samples = new List<double>(); var allocation = new List<long>();
@@ -127,9 +127,9 @@ internal static partial class Program
                     }
                     var sorted = gaps.Order().ToArray();
                     Results.Add($"METRIC: Full-HD native Move presented={images} elapsed={clock.Elapsed.TotalSeconds:0.00}s medianGap={(sorted.Length > 0 ? sorted[sorted.Length / 2] : 0):0.0}ms maxGap={(sorted.Length > 0 ? sorted[^1] : 0):0.0}ms");
-                    Check(images >= 30 && !output.IsTransitioning && errors.Count == 0, "Full-HD video-to-video Move advances continuously without fallback");
+                    Check(images >= 60 && !output.IsTransitioning && errors.Count == 0, "Full-HD video-to-video Move advances continuously at 60 fps without fallback");
                     double fps = gaps.Count / (gaps.Sum() / 1000);
-                    Check(fps is >= 24 and <= 40, $"Full-HD live Move uses the lighter 30 fps cadence ({fps:0.0} fps)");
+                    Check(fps is >= 40 and <= 75, $"Full-HD live Move runs smoothly near 60 fps ({fps:0.0} fps)");
                 }
             }
             finally { output.Dispose(); window.Close(); }

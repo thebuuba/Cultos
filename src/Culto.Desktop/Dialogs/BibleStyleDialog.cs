@@ -40,7 +40,7 @@ public sealed partial class BibleStyleDialog : Window
         _example = new Cue { Kind = CueKind.Bible, Body = example.Body, Reference = example.Reference, Version = example.Version, Title = example.Title };
         base.Style = (System.Windows.Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
-        Background = Brush("#191919");
+        Background = CanvasBg;
         Title = "Estilo de la Biblia";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode = ResizeMode.CanResize;
@@ -66,7 +66,7 @@ public sealed partial class BibleStyleDialog : Window
             ItemContainerStyle = (System.Windows.Style)FindResource("EditorPresetItem") };
         _sections = sections;
         AutomationProperties.SetName(sections, "Secciones del estilo de la Biblia");
-        var sidebar = new Border { Background = Brush("#202020"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 0, 1, 0), Child = sections };
+        var sidebar = new Border { Background = SidebarBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 0, 1, 0), Child = sections };
         body.Children.Add(sidebar);
         var sectionHost = new Grid();
         var sectionPanels = new System.Collections.Generic.Dictionary<string, Border>();
@@ -165,13 +165,14 @@ public sealed partial class BibleStyleDialog : Window
         previewPanel.Children.Add(Text("Vista previa", 17, bold: true));
         var previewFrame = new Border
         {
-            Background = Brushes.Black, BorderBrush = Brush("#353535"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14), Padding = new Thickness(6), Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Black, BorderBrush = LineBorder, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(6), Margin = new Thickness(0, 16, 0, 0), VerticalAlignment = VerticalAlignment.Center,
             Child = new Viewbox { Stretch = Stretch.Uniform, Child = _preview }
         };
         Grid.SetRow(previewFrame, 1); previewPanel.Children.Add(previewFrame);
         var previewActions = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
         var test = Action("Probar transición", "TestBibleTransitionButton", () => { _preview.ShowCue(null); _preview.TransitionTo(_example); });
+        test.Background = Primary; test.BorderBrush = Primary; test.Foreground = Brushes.White; test.FontWeight = FontWeights.SemiBold;
         test.HorizontalAlignment = HorizontalAlignment.Left; previewActions.Children.Add(test);
         _status.Margin = new Thickness(0, 12, 0, 0); _status.Foreground = (Brush)FindResource("AmberBrush");
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
@@ -182,9 +183,9 @@ public sealed partial class BibleStyleDialog : Window
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(22, 14, 14, 14) };
         var cancel = Action("Cancelar", "CancelBibleStyleButton", () => DialogResult = false); cancel.IsCancel = true;
-        var save = Action("Guardar", "SaveBibleStyleButton", Save); save.IsDefault = true; save.Background = Jade; save.Foreground = Brush("#171717");
+        var save = Action("Guardar", "SaveBibleStyleButton", Save); save.IsDefault = true; save.Background = Primary; save.BorderBrush = Primary; save.Foreground = Brushes.White; save.FontWeight = FontWeights.SemiBold;
         actions.Children.Add(cancel); actions.Children.Add(save);
-        var footer = new Border { Background = Brush("#242424"), BorderBrush = Brush("#353535"), BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
+        var footer = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 1, 0, 0), Child = actions };
         Grid.SetRow(footer, 2); root.Children.Add(footer);
         Content = root;
         sections.SelectionChanged += (_, _) =>

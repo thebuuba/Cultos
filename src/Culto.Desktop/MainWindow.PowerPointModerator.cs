@@ -14,8 +14,6 @@ public partial class MainWindow
     private PowerPointPresentation? _moderatorPresentation;
     private int _moderatorSlide;
     private string? _moderatorPreviewPath;
-    private OutputMonitor LocalPowerPointMonitor =>
-        _powerPointModerator is { IsVisible: true, WindowState: not WindowState.Minimized } view ? view.Monitor : LiveMonitor;
 
     private void OpenPowerPointModeratorClick(object sender, RoutedEventArgs e)
     {
@@ -63,10 +61,8 @@ public partial class MainWindow
         view.UpdateState(_session.Live?.Title ?? "", _powerPointSlideIndex, presentation?.SlideCount ?? 0,
             running, running && !hidden && !_pendingCuePlayback.IsPending, _isPaused, _session.IsBlackout, _session.IsTextHidden);
         view.Monitor.SetLocalSource(running && hidden ? _output : null);
-        var hostsNativeSlide = running && !hidden && _outputDisplay is null && ReferenceEquals(LocalPowerPointMonitor, view.Monitor);
-        view.Monitor.SetMirrorSource(running && !hidden && _outputDisplay is null && !hostsNativeSlide ? LiveMonitor : null);
-        view.Monitor.SetNativeSource(running && !hidden && (_outputDisplay is not null || hostsNativeSlide) ? presentation!.Handle : IntPtr.Zero,
-            embedded: hostsNativeSlide);
+        view.Monitor.SetMirrorSource(null);
+        view.Monitor.SetNativeSource(running && !hidden ? presentation!.Handle : IntPtr.Zero);
         if (!running)
         {
             _moderatorPresentation = null; _moderatorSlide = 0;

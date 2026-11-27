@@ -23,15 +23,16 @@ public sealed class MoveSettingsEditor : StackPanel
     public MoveSettingsEditor(string title, string prefix, MoveItemOptions options)
     {
         var incoming = prefix == "MoveIn";
-        _accent = Brush(incoming ? "#12A88A" : "#B18CF2");
-        var accentText = Brush(incoming ? "#53D9BA" : "#B18CF2");
+        _accent = Brush(incoming ? "#24B27E" : "#A78BFA");
+        var accentText = Brush(incoming ? "#38D399" : "#C4B5FD");
         Margin = incoming ? new Thickness(0, 0, 8, 0) : new Thickness(8, 0, 0, 0);
-        System.Windows.Documents.TextElement.SetFontFamily(this, new FontFamily("Segoe UI"));
+        if (Application.Current?.TryFindResource("ConsoleFont") is FontFamily consoleFont)
+            System.Windows.Documents.TextElement.SetFontFamily(this, consoleFont);
         var content = new StackPanel();
-        Children.Add(new Border { Background = Brush("#262626"), BorderBrush = Brush("#393939"), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(24), Padding = new Thickness(22), Child = content });
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) };
-        var chip = new Border { Background = Brush("#353535"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 4, 10, 4),
+        Children.Add(new Border { Background = Brush("#1D232C"), BorderBrush = Brush("#3B4655"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(16), Padding = new Thickness(20), Child = content });
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 20) };
+        var chip = new Border { Background = Brush("#303947"), CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 4, 10, 4),
             Child = Text(incoming ? "Entrada" : "Salida", 11, accentText) };
         DockPanel.SetDock(chip, Dock.Right); header.Children.Add(chip);
         var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -70,7 +71,7 @@ public sealed class MoveSettingsEditor : StackPanel
         Grid.SetColumn(easingPanel, 2); top.Children.Add(easingPanel); content.Children.Add(top);
         _zoom = Number(content, "Escala", prefix + "Zoom", 0, 200, 1, "%", "Desde un punto", "200%");
         _curve = Number(content, "Curva", prefix + "Curve", -2, 2, .01, "", "Arco hacia un lado", "Arco al otro"); _curve.Tag = "Centered";
-        content.Children.Add(new Border { Height = 1, Background = Brush("#393939"), Margin = new Thickness(0, 16, 0, 16) });
+        content.Children.Add(new Border { Height = 1, Background = Brush("#3B4655"), Margin = new Thickness(0, 16, 0, 16) });
         content.Children.Add(Label("Suavizado"));
         var modes = new UniformGrid { Columns = 3 };
         foreach (var (value, label) in new[] { (1, "Acelerar"), (2, "Frenar"), (3, "Acelerar y frenar") })
@@ -96,17 +97,17 @@ public sealed class MoveSettingsEditor : StackPanel
     private static SolidColorBrush Brush(string color) => new((Color)ColorConverter.ConvertFromString(color));
     private static TextBlock Text(string text, double size, Brush foreground, FontWeight? weight = null) =>
         new() { Text = text, FontSize = size, Foreground = foreground, FontWeight = weight ?? FontWeights.Normal };
-    private static TextBlock Label(string text) => new() { Text = text, FontSize = 12, Foreground = Brush("#C5C5C5"), Margin = new Thickness(0, 0, 0, 10) };
+    private static TextBlock Label(string text) => new() { Text = text, FontSize = 12, Foreground = Brush("#BBC5D3"), Margin = new Thickness(0, 0, 0, 10) };
     private static Button MakeButton(string text, string name, string accessibleName)
     {
-        var button = new Button { Content = text, Name = name, Foreground = Brush("#AFAFAF"), Background = Brush("#303030"), BorderBrush = Brush("#414141"), BorderThickness = new Thickness(1) };
+        var button = new Button { Content = text, Name = name, Foreground = Brush("#BBC5D3"), Background = Brush("#303947"), BorderBrush = Brush("#3B4655"), BorderThickness = new Thickness(1) };
         button.SetResourceReference(StyleProperty, "EditorButton");
         AutomationProperties.SetName(button, accessibleName); button.ToolTip = accessibleName; return button;
     }
     private static ComboBox Choice(string name, IEnumerable<(int Value, string Label)> options)
     {
         var box = new ComboBox { Name = name, SelectedValuePath = "Tag", FontSize = 12, Margin = new Thickness(0), MinWidth = 0,
-            Background = Brush("#303030"), Foreground = Brushes.WhiteSmoke,
+            Background = Brush("#303947"), Foreground = Brush("#F5F7FC"),
             HorizontalContentAlignment = HorizontalAlignment.Stretch };
         foreach (var option in options) box.Items.Add(new ComboBoxItem { Tag = option.Value, Content = option.Label });
         AutomationProperties.SetName(box, name.EndsWith("Position") ? "Posición" : name.EndsWith("Function") ? "Función de suavizado" : "Suavizado");
@@ -116,30 +117,31 @@ public sealed class MoveSettingsEditor : StackPanel
     {
         var heading = new DockPanel { Margin = new Thickness(0, 18, 0, 8) };
         var value = Text("", 11, Brushes.White, FontWeights.SemiBold);
-        var pill = new Border { Background = Brush("#363636"), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Child = value };
-        DockPanel.SetDock(pill, Dock.Right); heading.Children.Add(pill); heading.Children.Add(Text(title, 12, Brush("#D2D2D2"))); parent.Children.Add(heading);
+        var pill = new Border { Background = Brush("#1B222D"), BorderBrush = Brush("#3B4655"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3), Child = value };
+        DockPanel.SetDock(pill, Dock.Right); heading.Children.Add(pill); heading.Children.Add(Text(title, 12, Brush("#F5F7FC"))); parent.Children.Add(heading);
         var slider = new Slider { Name = name, Minimum = min, Maximum = max, TickFrequency = tick, SmallChange = tick,
             LargeChange = tick * 10, IsSnapToTickEnabled = true, Foreground = _accent, Margin = new Thickness(0, 0, 0, 6) };
         slider.SetResourceReference(StyleProperty, "EditorSlider"); AutomationProperties.SetName(slider, title);
         slider.ValueChanged += (_, _) => { value.Text = $"{slider.Value:0.##}{unit}"; if (!_loading) Changed?.Invoke(); };
         value.Text = $"0{unit}"; parent.Children.Add(slider);
-        var captions = new Grid(); captions.Children.Add(Text(left, 10, Brush("#999999")));
-        var end = Text(right, 10, Brush("#999999")); end.HorizontalAlignment = HorizontalAlignment.Right; captions.Children.Add(end);
-        if (title == "Escala") { var middle = Text("Tamaño real · 100%", 10, Brush("#999999")); middle.HorizontalAlignment = HorizontalAlignment.Center; captions.Children.Add(middle); }
+        var captions = new Grid(); captions.Children.Add(Text(left, 10, Brush("#BBC5D3")));
+        var end = Text(right, 10, Brush("#BBC5D3")); end.HorizontalAlignment = HorizontalAlignment.Right; captions.Children.Add(end);
+        if (title == "Escala") { var middle = Text("Tamaño real · 100%", 10, Brush("#BBC5D3")); middle.HorizontalAlignment = HorizontalAlignment.Center; captions.Children.Add(middle); }
         parent.Children.Add(captions); return slider;
     }
     private void SelectionChanged() { UpdateSelection(); if (!_loading) Changed?.Invoke(); }
     private void UpdateSelection()
     {
-        foreach (var (value, button) in _positions) Select(button, Equals(_position.SelectedValue, value), _accent);
-        foreach (var (value, button) in _easings) Select(button, Equals(_easing.SelectedValue, value), Brushes.White);
+        foreach (var (value, button) in _positions) Select(button, Equals(_position.SelectedValue, value), _accent, darkInk: true);
+        foreach (var (value, button) in _easings) Select(button, Equals(_easing.SelectedValue, value), Brush("#0D73E8"), darkInk: false);
         _positionLabel.Text = (_position.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
         _graph.Mode = (int)(_easing.SelectedValue ?? 3); _graph.Function = (int)(_function.SelectedValue ?? 2); _graph.InvalidateVisual();
     }
-    private void Select(Button button, bool selected, Brush selectedBrush)
+    private void Select(Button button, bool selected, Brush selectedBrush, bool darkInk)
     {
-        button.Background = selected ? selectedBrush : Brush("#303030"); button.Foreground = selected ? Brush("#202020") : Brush("#B7B7B7");
-        button.BorderBrush = selected ? selectedBrush : Brush("#414141"); AutomationProperties.SetItemStatus(button, selected ? "Seleccionado" : "");
+        button.Background = selected ? selectedBrush : Brush("#303947");
+        button.Foreground = selected ? (darkInk ? Brush("#171B22") : Brushes.White) : Brush("#BBC5D3");
+        button.BorderBrush = selected ? selectedBrush : Brush("#3B4655"); AutomationProperties.SetItemStatus(button, selected ? "Seleccionado" : "");
     }
     public void Load(MoveItemOptions options)
     {

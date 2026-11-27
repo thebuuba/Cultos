@@ -75,7 +75,7 @@ public partial class MainWindow
                     presentation.SetAudioGain(0);
                     if (starting)
                     {
-                        presentation.Start(null);
+                        presentation.Start(_outputDisplay);
                         if (_powerPointRequestedStart > 1) presentation.GoToSlide(Math.Min(_powerPointRequestedStart, presentation.SlideCount));
                     }
                     if (!ReferenceEquals(presentation, _powerPoint) || request != _pendingCuePlayback.Token) return;
@@ -169,15 +169,11 @@ public partial class MainWindow
         else
         {
             _outputWindow?.Hide();
-            if (_outputDisplay is null)
-            {
-                // Render at the moderator's full size. The smaller console and
-                // preview mirror this native surface instead of enlarging theirs.
-                var host = LocalPowerPointMonitor;
-                host.SetNativeSource(_powerPoint.Handle, embedded: true);
-                if (!ReferenceEquals(host, LiveMonitor)) LiveMonitor.SetMirrorSource(host);
-            }
-            else LiveMonitor.SetNativeSource(_powerPoint.Handle);
+            // Keep screenClass as an unowned top-level window (on HDMI or offscreen at full HD)
+            // and mirror it directly via DWM thumbnails so native transitions stay smooth and
+            // never pause when operator windows activate, resize or minimize.
+            LiveMonitor.SetNativeSource(_powerPoint.Handle);
+            if (!_isPaused) _powerPoint.EnsureRunning();
         }
         SyncPreviewSource();
         UpdatePowerPointModerator();
@@ -211,8 +207,8 @@ public partial class MainWindow
             if (_session.IsBlackout || _session.IsTextHidden) return;
             try
             {
-                if (AdvancePowerPointWithFade(direction)) UpdatePowerPointPosition();
-                else SetStatus("Sin más pasos en esa dirección.");
+                if (!AdvancePowerPointWithFade(direction))
+                    SetStatus("Sin más pasos en esa dirección.");
             }
             catch (Exception error) { StopPowerPointOutput(); SetStatus("PowerPoint: " + error.Message, true); }
             return;

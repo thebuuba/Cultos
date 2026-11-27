@@ -79,9 +79,20 @@ internal static partial class Program
             Until(()=>output.IsPlaying && !output.IsTransitioning,"List A did not start");
             output.Seek(.9);
             Until(()=>session.Live?.Id==b.Id && output.IsPlaying && !output.IsTransitioning,"List did not advance to B");
+            Check(((OrderListBox)items).IsCuePlayed(a.Id), "Finished video A was not marked as played");
+            Check(!((OrderListBox)items).IsCuePlayed(b.Id), "Currently playing video B was prematurely marked as played");
+            items.UpdateLayout();
+            var rowA = (ListBoxItem)items.ItemContainerGenerator.ContainerFromItem(a);
+            Check(OrderListBox.GetIsPlayed(rowA) && !OrderListBox.GetIsLive(rowA), "Row A did not expose played visual state");
+            var rootA = Descendants(rowA).OfType<Grid>().FirstOrDefault(g => g.Name == "OrderItemRoot");
+            var titleA = Descendants(rowA).OfType<TextBlock>().FirstOrDefault(t => t.Name == "OrderTitle");
+            Check(rootA is { Opacity: < 0.7 }, "Played row A was not dimmed");
+            Check(titleA?.TextDecorations.Any(d => d.Location == TextDecorationLocation.Strikethrough) == true, "Played row A title was not struck through");
             output.Seek(.9);Until(()=>output.HasEnded || session.IsBlackout,"List B did not end");
             Call(window,"AdvanceVideoListIfEnded");Check(session.Live?.Id==b.Id,"List restarted after its last video");
             Until(()=>session.IsBlackout && output.DisplayedBlackout && !output.IsTransitioning,"Last list video did not transition to black");
+            Check(((OrderListBox)items).IsCuePlayed(b.Id), "Last playlist video B was not marked as played");
+            Check(((OrderListBox)items).LiveCueId is null, "Finished last video B kept live highlight over played styling");
             Check(output.PresentedTransitions.Kind==workspace.Transitions.Normalize().Kind,"End of list ignored configured transition");
             Call(window,"AdvanceVideoListIfEnded");
             Check(session.IsBlackout,"Repeated end check restored the picture");
@@ -97,8 +108,10 @@ internal static partial class Program
                 Until(() => output.IsPlaying && !output.IsTransitioning, "Requeue fixture did not start");
                 output.Seek(.9);
                 Until(() => session.Live?.Id == b.Id && output.IsPlaying && !output.IsTransitioning, "Requeue fixture did not advance to B");
+                Check(((OrderListBox)items).IsCuePlayed(a.Id), "Video A was not marked played before reordering");
                 var decoder = output.ActiveSurface;
                 Call(window, "MoveVideoListItem", a, 1);
+                Check(!((OrderListBox)items).IsCuePlayed(a.Id), "Re-queued video A kept its played mark after moving below live");
                 Check(ReferenceEquals(decoder, output.ActiveSurface) && output.IsPlaying && session.Live?.Id == b.Id,
                     "Reordering interrupted or replaced the currently playing video");
                 Call(window, "UpdateUsabilityState"); window.UpdateLayout();
@@ -109,6 +122,21 @@ internal static partial class Program
                 Until(() => session.Live?.Id == c.Id && output.IsPlaying && !output.IsTransitioning, "Playback did not continue in the edited order");
             }
             finally { Call(window, "CloseOutput"); set.Items = [a, b]; Call(window, "SaveWorkspace"); Call(window, "RefreshVideoListItems"); }
+        });
+        Test("Clear list button empties the active playlist, resets played marks and preserves live output", () =>
+        {
+            var clearButton = Field<Button>(window, "_videoListClearButton");
+            Check(clearButton is not null && clearButton.Content?.ToString() == "Limpiar lista" && clearButton.IsEnabled, "Clear list button missing or disabled");
+            Call(window, "PrepareCue", external, null); Call(window, "ProjectPrepared");
+            var output = Field<ProjectionSurface>(window, "_output");
+            Until(() => output.IsPlaying && !output.IsTransitioning && output.DisplayedCue?.Id == external.Id, "External live video did not start before clear test");
+            Check((bool)Call(window, "ClearVideoList")!, "ClearVideoList returned false");
+            Check(set.Items.Count == 0 && items.Items.Count == 0, "Playlist was not emptied");
+            Check(!clearButton!.IsEnabled, "Clear list button stayed enabled when playlist was empty");
+            Check(new WorkspaceStore().Load().VideoCollections.Single(s => s.Id == set.Id).Items.Count == 0, "Cleared playlist was not persisted");
+            Check(session.Live?.Id == external.Id && output.IsPlaying, "Clearing the playlist interrupted the live output");
+            set.Items = [a, b]; Call(window, "SaveWorkspace"); Call(window, "RefreshVideoListItems");
+            Check(clearButton.IsEnabled, "Clear list button did not re-enable after repopulating");
         });
         Test("External projection cancels the list until explicitly enabled for its ending",()=>
         {

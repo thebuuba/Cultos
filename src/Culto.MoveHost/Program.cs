@@ -30,20 +30,12 @@ internal static class Program
             {
                 using var live = new ObsLiveMoveEngine(options.Runtime, options.Width, options.Height);
                 await protocol.WriteAsync(ObsMoveMessageType.Ready, ReadOnlyMemory<byte>.Empty).ConfigureAwait(false);
-                while (await protocol.ReadAsync().ConfigureAwait(false) is { } message)
-                {
-                    if (message.Type != ObsMoveMessageType.Command) throw new InvalidDataException("Expected live Move command.");
-                    await live.RunAsync(ObsLiveMoveCommand.Decode(message.Payload), protocol, CancellationToken.None).ConfigureAwait(false);
-                }
+                await RunCommandLoopAsync(protocol, (payload, token) => live.RunAsync(ObsLiveMoveCommand.Decode(payload), protocol, token)).ConfigureAwait(false);
                 return 0;
             }
             using var engine = new ObsMoveEngine(options.Runtime, options.Width, options.Height);
             await protocol.WriteAsync(ObsMoveMessageType.Ready, ReadOnlyMemory<byte>.Empty).ConfigureAwait(false);
-            while (await protocol.ReadAsync().ConfigureAwait(false) is { } message)
-            {
-                if (message.Type != ObsMoveMessageType.Command) throw new InvalidDataException("MoveHost accepts only command messages.");
-                await engine.RunAsync(ObsMoveProtocol.DecodeCommand(message.Payload), protocol, CancellationToken.None).ConfigureAwait(false);
-            }
+            await RunCommandLoopAsync(protocol, (payload, token) => engine.RunAsync(ObsMoveProtocol.DecodeCommand(payload), protocol, token)).ConfigureAwait(false);
             return 0;
         }
         catch (Exception error)
@@ -60,6 +52,59 @@ internal static class Program
             return 1;
         }
         finally { pipe?.Dispose(); }
+    }
+
+    private static async Task RunCommandLoopAsync(ObsMoveProtocol protocol, Func<byte[], CancellationToken, Task> execute)
+    {
+        CancellationTokenSource? activeCts = null;
+        Task? activeTask = null;
+        try
+        {
+            while (await protocol.ReadAsync().ConfigureAwait(false) is { } message)
+            {
+                if (message.Type == ObsMoveMessageType.Cancel)
+                {
+                    activeCts?.Cancel();
+                    continue;
+                }
+                if (message.Type != ObsMoveMessageType.Command)
+                    throw new InvalidDataException("MoveHost accepts only command or cancel messages.");
+                if (activeTask is not null)
+                {
+                    await activeTask.ConfigureAwait(false);
+                    activeCts?.Dispose();
+                    activeTask = null;
+                    activeCts = null;
+                }
+                var cts = new CancellationTokenSource();
+                activeCts = cts;
+                var payload = message.Payload;
+                activeTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await execute(payload, cts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                    {
+                        try { await protocol.WriteAsync(ObsMoveMessageType.Cancel, ReadOnlyMemory<byte>.Empty).ConfigureAwait(false); }
+                        catch { }
+                    }
+                    catch (Exception error)
+                    {
+                        try { await protocol.WriteAsync(ObsMoveMessageType.Error, Encoding.UTF8.GetBytes(error.Message)).ConfigureAwait(false); }
+                        catch { }
+                    }
+                });
+            }
+        }
+        finally
+        {
+            activeCts?.Cancel();
+            if (activeTask is not null)
+                try { await activeTask.ConfigureAwait(false); } catch { }
+            activeCts?.Dispose();
+        }
     }
 
     private sealed record Options(string Pipe, string Runtime, int Width, int Height, bool CaptureWindow, bool LiveMove);

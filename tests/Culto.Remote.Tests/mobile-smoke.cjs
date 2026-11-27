@@ -220,6 +220,7 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   for (const action of ['blackout', 'background', 'project', 'pause', 'restart']) {
     await staticButtons.find(button => button.dataset.action === action).dispatch('click');
     assert.equal(JSON.parse(commands().at(-1).options.body).action, action);
+    if (action === 'project') assert.equal(JSON.parse(commands().at(-1).options.body).cueId, state.preparedCueId, 'Project must target the preparation shown on the phone');
   }
   elements.get('volume').value = 32; await elements.get('volume').dispatch('change');
   await run('sendVolume()'); // This harness stubs timers; flush the queued volume explicitly.
@@ -284,7 +285,7 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(elements.get('visual-title').textContent, 'Imagen: Logo');
   assert.equal(elements.get('audio-title').textContent, 'Audio: Pista');
   assert.equal(elements.get('return-media').disabled, false);
-  commandHandler = async command => { assert.equal(command.preserveOther, true); assert.equal(command.action, 'project'); return { success: true }; };
+  commandHandler = async command => { assert.equal(command.preserveOther, true); assert.equal(command.action, 'project'); assert.equal(command.cueId, state.preparedCueId); return { success: true }; };
   await elements.get('prepared-preserve').dispatch('click');
   commandHandler = async command => { assert.equal(command.action, 'return-media'); assert.equal(command.preserveOther, undefined); return { success: true }; };
   await elements.get('return-media').dispatch('click');

@@ -3,8 +3,19 @@ using System.Text.Json;
 
 namespace Culto.Core;
 
-public enum ObsMoveMessageType : byte { Command = 1, Frame = 2, Complete = 3, Error = 4, Ready = 5, RefreshCapture = 6, CaptureRefreshed = 7 }
-public sealed record ObsMoveCommand(string OutgoingPath, string IncomingPath, int DurationMilliseconds, MoveOptions? Move = null);
+public enum ObsMoveMessageType : byte
+{
+    Command = 1,
+    Frame = 2,
+    Complete = 3,
+    Error = 4,
+    Ready = 5,
+    RefreshCapture = 6,
+    CaptureRefreshed = 7,
+    FrameReady = 8,
+    Cancel = 9
+}
+public sealed record ObsMoveCommand(string OutgoingPath, string IncomingPath, int DurationMilliseconds, MoveOptions? Move = null, string? OutputMapName = null);
 public sealed record ObsMoveMessage(ObsMoveMessageType Type, byte[] Payload);
 
 /// <summary>One reader, serialized writers; byte type + signed int32 LE length + payload.</summary>
@@ -40,6 +51,11 @@ public sealed class ObsMoveProtocol(Stream stream)
         if (string.IsNullOrWhiteSpace(command.OutgoingPath) || string.IsNullOrWhiteSpace(command.IncomingPath)
             || command.DurationMilliseconds is < 1 or > 60_000)
             throw new InvalidDataException("Move requires two snapshot paths and a duration from 1 to 60000 ms.");
+        if (command.OutputMapName is not null && (string.IsNullOrWhiteSpace(command.OutputMapName)
+            || (!command.OutputMapName.StartsWith("Local\\CultoMoveOut-", StringComparison.Ordinal)
+                && !command.OutputMapName.StartsWith("Local\\CultoLive-", StringComparison.Ordinal))
+            || command.OutputMapName.Length > 200))
+            throw new InvalidDataException("Invalid Move output map name.");
     }
 
     public async ValueTask<ObsMoveMessage?> ReadAsync(CancellationToken cancellationToken = default)
@@ -74,10 +90,11 @@ public sealed class ObsMoveProtocol(Stream stream)
 
     private static void ValidateFrame(ObsMoveMessageType type, int length)
     {
-        if (type is < ObsMoveMessageType.Command or > ObsMoveMessageType.CaptureRefreshed)
+        if (type is < ObsMoveMessageType.Command or > ObsMoveMessageType.Cancel)
             throw new InvalidDataException("Unknown Move message type.");
         if (length is < 0 or > MaximumPayloadBytes) throw new InvalidDataException("Move payload length exceeds limit.");
-        if (type is ObsMoveMessageType.Ready or ObsMoveMessageType.Complete or ObsMoveMessageType.RefreshCapture or ObsMoveMessageType.CaptureRefreshed && length != 0)
+        if (type is ObsMoveMessageType.Ready or ObsMoveMessageType.Complete or ObsMoveMessageType.RefreshCapture or ObsMoveMessageType.CaptureRefreshed
+            or ObsMoveMessageType.FrameReady or ObsMoveMessageType.Cancel && length != 0)
             throw new InvalidDataException("Move control messages must have empty payloads.");
     }
 }

@@ -73,13 +73,15 @@ public sealed partial class LayerSceneCanvas : Viewbox, IDisposable
         ApplyPlayback(_volume, _paused, _loop, _gain);
         if (AnimateOnLoad) StartAnimations();
     }
-    public void ApplyPlayback(int volume, bool paused, bool loop, double envelope = 1)
+    public void ApplyPlayback(int volume, bool paused, bool loop, double envelope = 1,
+        IReadOnlySet<string>? preservedSources = null, double preservedEnvelope = 1)
     {
         _volume = volume; _paused = paused; _loop = loop; _gain = envelope;
         foreach (var source in _live.GroupBy(x => x.SourceId))
         {
             var gain = source.Max(x => x.Layer.Muted ? 0 : x.Layer.Volume);
-            _pool.ApplyPlayback(this, source.Key, (int)Math.Round(volume * gain / 100d), paused, loop || source.Any(item => item.Layer.Loop), envelope);
+            var sourceEnvelope = preservedSources is not null && preservedSources.Contains(source.Key) ? preservedEnvelope : envelope;
+            _pool.ApplyPlayback(this, source.Key, (int)Math.Round(volume * gain / 100d), paused, loop || source.Any(item => item.Layer.Loop), sourceEnvelope);
         }
     }
     public void Dispose()

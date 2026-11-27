@@ -17,6 +17,7 @@ internal sealed class ObsMoveTransitionClient : IDisposable
     private NamedPipeServerStream? _pipe;
     private ObsMoveProtocol? _protocol;
     private Process? _worker;
+    private SharedVideoFrame? _outputMap;
     private int _width, _height;
     private bool _disposed;
     private string? _lastWorkerError;
@@ -26,8 +27,19 @@ internal sealed class ObsMoveTransitionClient : IDisposable
         && File.Exists(Path.Combine(RuntimePath, "bin", "64bit", "obs.dll"))
         && File.Exists(Path.Combine(RuntimePath, "obs-plugins", "64bit", "move-transition.dll"));
 
-    public async Task RenderAsync(string outgoing, string incoming, int width, int height, int milliseconds,
+    public Task RenderAsync(string outgoing, string incoming, int width, int height, int milliseconds,
         Action<byte[]> onFrame, CancellationToken cancellationToken, MoveOptions? move = null)
+    {
+        byte[]? copy = null;
+        return RenderToMailboxAsync(outgoing, incoming, width, height, milliseconds, map =>
+        {
+            copy ??= new byte[map.ByteCount];
+            if (map.TryRead(copy)) onFrame(copy);
+        }, cancellationToken, move);
+    }
+
+    public async Task RenderToMailboxAsync(string outgoing, string incoming, int width, int height, int milliseconds,
+        Action<SharedVideoFrame> onFrameReady, CancellationToken cancellationToken, MoveOptions? move = null)
     {
         await _requestLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -37,40 +49,73 @@ internal sealed class ObsMoveTransitionClient : IDisposable
             timeout.CancelAfter(TimeSpan.FromMilliseconds(30_000L + milliseconds));
             var token = timeout.Token;
             await EnsureConnected(width, height, token).ConfigureAwait(false);
-            var command = new ObsMoveCommand(outgoing, incoming, milliseconds, move?.Normalize());
+            var outputMap = _outputMap!;
+            var command = new ObsMoveCommand(outgoing, incoming, milliseconds, move?.Normalize(), outputMap.MapName);
             await _protocol!.WriteAsync(ObsMoveMessageType.Command, ObsMoveProtocol.EncodeCommand(command), token).ConfigureAwait(false);
             var frameLength = ObsMoveProtocol.FrameByteCount(width, height);
             var receivedFrame = false;
-            while (true)
+            try
             {
-                var message = await _protocol.ReadAsync(token).ConfigureAwait(false)
-                    ?? throw new IOException("El motor Move se cerró. " + _lastWorkerError);
-                switch (message.Type)
+                while (true)
                 {
-                    case ObsMoveMessageType.Frame:
-                        if (message.Payload.Length != frameLength) throw new InvalidDataException("Move entregó un fotograma de tamaño incorrecto.");
-                        receivedFrame = true;
-                        onFrame(message.Payload);
-                        break;
-                    case ObsMoveMessageType.Complete:
-                        if (!receivedFrame) throw new InvalidDataException("Move terminó sin entregar imagen.");
-                        return;
-                    case ObsMoveMessageType.Error:
-                        throw new InvalidOperationException(Encoding.UTF8.GetString(message.Payload));
-                    default: throw new InvalidDataException("Respuesta inesperada del motor Move.");
+                    var message = await _protocol.ReadAsync(token).ConfigureAwait(false)
+                        ?? throw new IOException("El motor Move se cerró. " + _lastWorkerError);
+                    switch (message.Type)
+                    {
+                        case ObsMoveMessageType.FrameReady:
+                            receivedFrame = true;
+                            onFrameReady(outputMap);
+                            break;
+                        case ObsMoveMessageType.Frame:
+                            if (message.Payload.Length != frameLength) throw new InvalidDataException("Move entregó un fotograma de tamaño incorrecto.");
+                            receivedFrame = true;
+                            outputMap.Write(message.Payload);
+                            onFrameReady(outputMap);
+                            break;
+                        case ObsMoveMessageType.Complete:
+                            if (!receivedFrame) throw new InvalidDataException("Move terminó sin entregar imagen.");
+                            return;
+                        case ObsMoveMessageType.Error:
+                            throw new InvalidOperationException(Encoding.UTF8.GetString(message.Payload));
+                        default: throw new InvalidDataException("Respuesta inesperada del motor Move.");
+                    }
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && !_disposed)
+            {
+                if (!await TryDrainCancellationAsync().ConfigureAwait(false)) StopWorker();
+                throw;
+            }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch { StopWorker(); throw; }
         finally { _requestLock.Release(); }
     }
 
+    private async Task<bool> TryDrainCancellationAsync()
+    {
+        if (_protocol is null || _pipe?.IsConnected != true || _worker is not { HasExited: false }) return false;
+        try
+        {
+            using var drainTimeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            await _protocol.WriteAsync(ObsMoveMessageType.Cancel, ReadOnlyMemory<byte>.Empty, drainTimeout.Token).ConfigureAwait(false);
+            while (true)
+            {
+                var message = await _protocol.ReadAsync(drainTimeout.Token).ConfigureAwait(false);
+                if (message is null) return false;
+                if (message.Type is ObsMoveMessageType.Cancel or ObsMoveMessageType.Complete or ObsMoveMessageType.Error) return true;
+            }
+        }
+        catch { return false; }
+    }
+
     private async Task EnsureConnected(int width, int height, CancellationToken token)
     {
-        if (_worker is { HasExited: false } && _pipe?.IsConnected == true && _width == width && _height == height) return;
+        if (_worker is { HasExited: false } && _pipe?.IsConnected == true && _outputMap is not null && _width == width && _height == height) return;
         StopWorker();
         if (!IsAvailable) throw new FileNotFoundException("Falta el motor OBS/Move incluido en la distribución del programa.");
         _ = ObsMoveProtocol.FrameByteCount(width, height);
+        _outputMap = SharedVideoFrame.CreateOutputReader(width, height);
         var pipeName = "CultoMove-" + Guid.NewGuid().ToString("N");
         _pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -106,6 +151,7 @@ internal sealed class ObsMoveTransitionClient : IDisposable
     {
         _protocol = null;
         _pipe?.Dispose(); _pipe = null;
+        _outputMap?.Dispose(); _outputMap = null;
         var process = _worker; _worker = null;
         if (process is null) return;
         try { if (!process.HasExited) process.Kill(entireProcessTree: false); }

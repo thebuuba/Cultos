@@ -22,7 +22,7 @@ internal sealed class TransitionTimeline : FrameworkElement
         {
             var (label, duration, color) = rows[i]; var y = 8 + i * 36d;
             Label(label, 0, y + 6, TransitionEditorUi.Muted, 12);
-            dc.DrawRoundedRectangle(TransitionEditorUi.Brush("#2D2D2D"), null, new Rect(left, y, width, 28), 14, 14);
+            dc.DrawRoundedRectangle(TransitionEditorUi.InputBg, null, new Rect(left, y, width, 28), 14, 14);
             var length = width * duration / total;
             if (length > 0)
             {

@@ -28,8 +28,9 @@ public partial class MainWindow
         RemoteTopButton.ToolTip = "Control remoto · " + status;
         AutomationProperties.SetItemStatus(RemoteTopButton, status);
         var active = _remote is not null;
-        RemoteTopButton.Foreground = (Brush)FindResource(active ? "AccentTextBrush" : "OnActionBrush");
-        RemoteTopButton.Background = (Brush)FindResource(active ? "SelectedBrush" : "TextBrush");
+        RemoteTopButton.Foreground = (Brush)FindResource(active ? "AccentTextBrush" : "TextBrush");
+        RemoteTopButton.Background = (Brush)FindResource(active ? "SelectedBrush" : "RaisedBrush");
+        RemoteTopButton.BorderBrush = (Brush)FindResource(active ? "AccentBrush" : "PanelBorderBrush");
         var animate = active && SystemParameters.ClientAreaAnimation;
         if (_remotePulseActive == animate) return;
         _remotePulseActive = animate;

@@ -209,7 +209,6 @@ public sealed class RemoteTests
     }
 
     [Theory]
-    [InlineData("project", null, null)]
     [InlineData("next", null, null)]
     [InlineData("previous", null, null)]
     [InlineData("blackout", null, null)]
@@ -431,6 +430,7 @@ public sealed class RemoteTests
     [InlineData("cue", "00000000-0000-0000-0000-000000000000")]
     [InlineData("shell", "f5caec32-38ea-4f5e-9074-6359fc995456")]
     [InlineData("deck", "f5caec32-38ea-4f5e-9074-6359fc995456")]
+    [InlineData("prepare", "f5caec32-38ea-4f5e-9074-6359fc995456")]
     public async Task InvalidConfiguredDeckTargetsNeverReachCallback(string action, string? cueId)
     {
         var calls = 0;

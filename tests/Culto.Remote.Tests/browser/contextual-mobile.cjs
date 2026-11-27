@@ -35,9 +35,14 @@ let stopped = false;
       assert.equal(route.request().headers().authorization, undefined, 'IP access must not acquire a bearer token');
       if (stopped) return route.fulfill({ status: 503 });
       if (url.pathname === '/api/state') return route.fulfill({ json: state });
+      if (url.pathname.startsWith('/api/thumbnail/')) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64') });
       if (url.pathname === '/api/catalog') return route.fulfill({ json: [{ id: 'library-audio', title: 'Alabanza', kind: 'Audio' }] });
       if (url.pathname === '/api/command') {
-        commands.push(route.request().postDataJSON());
+        const command = route.request().postDataJSON(); commands.push(command);
+        if (command.action === 'prepare') {
+          assert.equal(command.cueId, 'library-audio'); assert.equal(command.preserveOther, undefined);
+          Object.assign(state, { preparedCueId: 'library-audio', preparedKind: 'Audio', preparedTitle: 'Alabanza' });
+        }
         return route.fulfill({ json: { success: true, message: 'Confirmado' } });
       }
       return route.fulfill({ status: 404 });
@@ -81,7 +86,7 @@ let stopped = false;
     }
     await refresh({ hasOutput: true, preparedKind: 'Bible' });
 
-    // Secondary actions must match the actual image/audio channels, including existing search results.
+    // Secondary actions must match the actual image/audio channels; search results prepare first.
     await show('scenes');
     const preserveLogo = page.locator('#scenes .preserve-action[data-scene-id="logo"]');
     const preserveVideo = page.locator('#scenes .preserve-action[data-scene-id="video"]');
@@ -92,12 +97,22 @@ let stopped = false;
     assert.equal(await page.locator('#order [data-preserve-kind="bible"]').isVisible(), false);
     await show('search');
     await page.locator('#source-videos').click();
-    const catalogPreserve = page.locator('#catalog-results .preserve-action');
-    await catalogPreserve.waitFor();
+    const catalogPrepare = page.locator('#catalog-results [data-action="prepare"]');
+    await catalogPrepare.waitFor();
+    assert.equal(await page.locator('#catalog-results .preserve-action').count(), 0);
+    assert.equal(await page.locator('#catalog-results [data-action="library"]').count(), 0, 'Search must not project directly');
     await refresh({ hasOutput: false });
-    assert.equal(await catalogPreserve.isVisible(), false, 'A loaded result must follow later output changes');
+    assert.equal(await catalogPrepare.isEnabled(), true, 'Preparation is available before any output exists');
+    await catalogPrepare.click();
+    await page.waitForFunction(() => !pending && !document.getElementById('view-live').hidden);
+    assert.equal(commands.at(-1).action, 'prepare'); assert.equal(commands.at(-1).preserveOther, undefined);
+    assert.equal(state.hasOutput, false, 'Preparation must not activate the output');
+    assert.equal(await page.locator('#prepared-title').textContent(), 'Alabanza');
+    await page.locator('#prepared-project').click();
+    await page.waitForFunction(() => !pending);
+    assert.equal(commands.at(-1).action, 'project'); assert.equal(commands.at(-1).cueId, 'library-audio');
+    await refresh({ preparedKind: 'Bible', preparedCueId: 'reading', preparedTitle: 'Juan 3:16' });
     await refresh({ hasOutput: true, liveKind: 'Video', canPause: true, duration: 120 });
-    assert.equal(await catalogPreserve.isVisible(), false, 'A full video is not a static screen to preserve');
     await show('scenes');
     assert.equal(await preserveLogo.isVisible(), true, 'A running video supplies audio that a logo can preserve');
     assert.equal(await preserveVideo.isVisible(), false);

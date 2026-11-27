@@ -45,7 +45,7 @@ internal sealed class ObsRuntime : IDisposable
             {
                 var video = new ObsNative.VideoInfo
                 {
-                    GraphicsModule = graphics, FpsNumerator = 30, FpsDenominator = 1,
+                    GraphicsModule = graphics, FpsNumerator = (uint)(captureOnly ? 30 : 60), FpsDenominator = 1,
                     BaseWidth = (uint)width, BaseHeight = (uint)height, OutputWidth = (uint)width, OutputHeight = (uint)height,
                     OutputFormat = 7, GpuConversion = false, ColorSpace = 3, Range = 2, ScaleType = 1
                 };

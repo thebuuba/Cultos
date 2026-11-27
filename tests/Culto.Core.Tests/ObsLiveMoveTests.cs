@@ -76,4 +76,45 @@ public sealed class ObsLiveMoveTests
         await updates;
         Assert.True(reader.TryRead(result)); Assert.Equal(b, result);
     }
+
+    [Fact]
+    public void OutputSharedMailboxSupportsDirectPointerRoundTripAndSequenceSkip()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var reader = SharedVideoFrame.CreateOutputReader(4, 2);
+        using var writer = SharedVideoFrame.OpenWriter(reader.MapName, 4, 2);
+        var source = Enumerable.Range(0, 32).Select(i => (byte)(i * 7)).ToArray();
+        var srcPin = GCHandle.Alloc(source, GCHandleType.Pinned);
+        var dst = new byte[32];
+        var dstPin = GCHandle.Alloc(dst, GCHandleType.Pinned);
+        try
+        {
+            Assert.False(reader.TryReadToPointer(dstPin.AddrOfPinnedObject(), 16, 4, 2));
+            writer.WriteFromPointer(srcPin.AddrOfPinnedObject(), 16, 4, 2);
+            Assert.True(reader.TryReadToPointer(dstPin.AddrOfPinnedObject(), 16, 4, 2));
+            Assert.Equal(source, dst);
+            var copy = new byte[32];
+            Assert.False(reader.TryReadIfNewer(copy));
+            source[0] = 250;
+            writer.WriteFromPointer(srcPin.AddrOfPinnedObject(), 16, 4, 2);
+            Assert.True(reader.TryReadIfNewer(copy));
+            Assert.Equal(250, copy[0]);
+        }
+        finally
+        {
+            srcPin.Free();
+            dstPin.Free();
+        }
+    }
+
+    [Fact]
+    public void LiveCommandValidatesOptionalOutputMapNameAndPremultipliedFlag()
+    {
+        var layer = Layer with { Premultiplied = true };
+        var valid = new ObsLiveMoveCommand(320, 180, 500, new(), [layer], [layer], "Local\\CultoMoveOut-abc");
+        var decoded = ObsLiveMoveCommand.Decode(ObsLiveMoveCommand.Encode(valid));
+        Assert.Equal("Local\\CultoMoveOut-abc", decoded.OutputMapName);
+        Assert.True(decoded.Outgoing[0].Premultiplied);
+        Assert.Throws<InvalidDataException>(() => (valid with { OutputMapName = "Global\\Evil" }).Validate());
+    }
 }

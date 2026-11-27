@@ -11,10 +11,11 @@ internal sealed class ObsMoveEngine(string runtimePath, int width, int height) :
     public async Task RunAsync(ObsMoveCommand command, ObsMoveProtocol protocol, CancellationToken token)
     {
         ValidatePng(command.OutgoingPath); ValidatePng(command.IncomingPath);
+        using var outputMap = command.OutputMapName is { } mapName ? SharedVideoFrame.OpenWriter(mapName, width, height) : null;
         // A watchdog reports a failed native renderer; it never substitutes animation timing.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMilliseconds(command.DurationMilliseconds + 15_000));
-        token = deadline.Token;
+        var runToken = deadline.Token;
         using var outgoing = CreateScene(command.OutgoingPath, "outgoing");
         using var incoming = CreateScene(command.IncomingPath, "incoming");
         var settings = ObsNative.obs_data_create();
@@ -30,10 +31,25 @@ internal sealed class ObsMoveEngine(string runtimePath, int width, int height) :
                 ObsNative.obs_data_set_int(settings, "easing_" + suffix, item.Easing);
                 ObsNative.obs_data_set_int(settings, "easing_function_" + suffix, item.Function);
             }
+            ObsNative.obs_data_set_double(settings, "curve_match", move.In.Curve);
+            ObsNative.obs_data_set_int(settings, "easing_match", move.In.Easing);
+            ObsNative.obs_data_set_int(settings, "easing_function_match", move.In.Function);
             transition = ObsNative.obs_source_create_private("move_transition", "Culto Move", settings);
         }
         finally { ObsNative.obs_data_release(settings); }
         if (transition == 0) throw new InvalidOperationException("The real move_transition source is unavailable.");
+        async ValueTask DeliverFrameAsync(ObsFramePump.Frame frame)
+        {
+            if (outputMap is not null)
+            {
+                outputMap.Write(frame.Buffer, frame.Length);
+                await protocol.WriteAsync(ObsMoveMessageType.FrameReady, ReadOnlyMemory<byte>.Empty, runToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await protocol.WriteAsync(ObsMoveMessageType.Frame, frame.Buffer.AsMemory(0, frame.Length), runToken).ConfigureAwait(false);
+            }
+        }
         try
         {
             if (Marshal.PtrToStringUTF8(ObsNative.obs_source_get_id(transition)) != "move_transition")
@@ -44,32 +60,31 @@ internal sealed class ObsMoveEngine(string runtimePath, int width, int height) :
             ulong outputAssignedAt = ObsNative.obs_get_video_frame_time();
             while (ObsNative.obs_source_get_width(outgoing.Image) == 0 || ObsNative.obs_source_get_height(outgoing.Image) == 0
                 || ObsNative.obs_source_get_width(incoming.Image) == 0 || ObsNative.obs_source_get_height(incoming.Image) == 0)
-                await Task.Delay(15, token).ConfigureAwait(false);
+                await Task.Delay(10, runToken).ConfigureAwait(false);
             var timing = new ObsFrameTiming(Math.Max(outputAssignedAt, ObsNative.obs_get_video_frame_time()));
             using var frames = new ObsFramePump(transition, width, height, activateOutput: true);
             while (true)
             {
-                using var initial = await frames.ReadAsync(token).ConfigureAwait(false);
+                using var initial = await frames.ReadAsync(runToken).ConfigureAwait(false);
                 // A new callback can carry a frame buffered before this command or source assignment.
                 if (!timing.TryAcceptInitialFrame(initial.Timestamp)) continue;
-                await protocol.WriteAsync(ObsMoveMessageType.Frame, initial.Buffer.AsMemory(0, initial.Length), token).ConfigureAwait(false);
+                await DeliverFrameAsync(initial).ConfigureAwait(false);
                 break;
             }
             if (!ObsNative.obs_transition_start(transition, 0, (uint)command.DurationMilliseconds, ObsNative.obs_scene_get_source(incoming.Scene)))
                 throw new InvalidOperationException("The Move plugin refused to start the transition.");
             timing.TransitionStarted(ObsNative.obs_get_video_frame_time());
             ulong completedRenderTime = 0;
+            int settledFrames = 0;
             while (true)
             {
-                using var frame = await frames.ReadAsync(token).ConfigureAwait(false);
+                using var frame = await frames.ReadAsync(runToken).ConfigureAwait(false);
                 if (!timing.IsTransitionFrame(frame.Timestamp)) continue; // Classify render time, not callback arrival.
                 if (!float.IsFinite(frame.Progress)) throw new InvalidDataException("OBS returned invalid transition progress.");
                 if (frame.Progress >= 1 && completedRenderTime == 0)
                     completedRenderTime = ObsNative.obs_get_video_frame_time();
-                await protocol.WriteAsync(ObsMoveMessageType.Frame, frame.Buffer.AsMemory(0, frame.Length), token).ConfigureAwait(false);
-                // Wait for a real native frame rendered after OBS reported completion,
-                // so the last delivered frame contains the destination, not buffered motion.
-                if (completedRenderTime != 0 && frame.Progress >= 1 && frame.Timestamp > completedRenderTime) break;
+                await DeliverFrameAsync(frame).ConfigureAwait(false);
+                if (completedRenderTime != 0 && frame.Progress >= 1 && frame.Timestamp > completedRenderTime && ++settledFrames >= 2) break;
             }
             // Disconnect before releasing transition/scenes; Complete follows the final frame.
         }
@@ -79,7 +94,7 @@ internal sealed class ObsMoveEngine(string runtimePath, int width, int height) :
             ObsNative.obs_transition_set(transition, 0);
             ObsNative.obs_source_release(transition);
         }
-        await protocol.WriteAsync(ObsMoveMessageType.Complete, ReadOnlyMemory<byte>.Empty, token).ConfigureAwait(false);
+        await protocol.WriteAsync(ObsMoveMessageType.Complete, ReadOnlyMemory<byte>.Empty, runToken).ConfigureAwait(false);
     }
 
     private SceneSnapshot CreateScene(string path, string role)

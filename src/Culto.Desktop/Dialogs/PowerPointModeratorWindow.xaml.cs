@@ -20,9 +20,9 @@ public partial class PowerPointModeratorWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) Close();
-            else if (e.Key == Key.F8 && ModeratorBlackoutButton.IsEnabled) BlackoutRequested?.Invoke();
-            else if (e.Key is Key.Right or Key.PageDown && ModeratorNextButton.IsEnabled) NavigateRequested?.Invoke(1);
-            else if (e.Key is Key.Left or Key.PageUp && ModeratorPreviousButton.IsEnabled) NavigateRequested?.Invoke(-1);
+            else if (e.Key is Key.F8 or Key.B or Key.OemPeriod && ModeratorBlackoutButton.IsEnabled) BlackoutRequested?.Invoke();
+            else if (e.Key is Key.Right or Key.Down or Key.PageDown && ModeratorNextButton.IsEnabled) NavigateRequested?.Invoke(1);
+            else if (e.Key is Key.Left or Key.Up or Key.PageUp && ModeratorPreviousButton.IsEnabled) NavigateRequested?.Invoke(-1);
             else return;
             e.Handled = true;
         };

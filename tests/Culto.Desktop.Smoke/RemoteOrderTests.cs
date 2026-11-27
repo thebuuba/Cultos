@@ -23,7 +23,7 @@ internal static partial class Program
         var oldPlan = plan.ToArray();
         var oldName = ((TextBox)window.FindName("PlanNameBox")).Text;
         var first = new Cue { Title = "Bienvenida remota", Body = "Cuerpo privado de prueba", Notes = "Notas privadas de prueba" };
-        var second = new Cue { Title = "Lectura remota", Kind = CueKind.Bible, Body = "Lectura de prueba" };
+        var second = new Cue { Title = "Lectura remota", Kind = CueKind.Bible, Body = "Lectura de prueba", Reference = "Juan 3:16" };
         var third = new Cue { Title = "Despedida remota", Body = "Fin" };
         var libraryOnly = new Cue { Title = "Solo biblioteca", Body = "No pertenece al orden" };
         RemoteSnapshot State() => (RemoteSnapshot)Call(window, "BuildRemoteState")!;
@@ -79,6 +79,48 @@ internal static partial class Program
                 Check(state.HasOutput && !state.HasExternalOutput && state.LiveCueId == second.Id.ToString()
                     && state.PreparedCueId == second.Id.ToString() && !state.IsBackground && !state.IsBlackout,
                     "Remote live markers do not match the local projection");
+            });
+
+            Test("Remote preparation changes preview without opening or changing live output", () =>
+            {
+                ResetPlan();
+                Check(Command("prepare", second.Id.ToString()).Success, "Plan item could not be prepared remotely");
+                Check(!State().HasOutput && session.Prepared?.Id == second.Id, "Preparing opened output or selected the wrong item");
+                Check(State().PreparedBody == second.Body && State().PreparedReference == second.Reference,
+                    "Prepared Bible preview omitted its text or reference");
+                Check(Field<IReadOnlyList<Cue>?>(window, "_preparedReading") is null, "A plan item acquired an unrelated Bible reading");
+                Check(Command("cue", first.Id.ToString()).Success, "Could not activate live fixture");
+                var live = session.Live; var output = Field<ProjectionSurface>(window, "_output");
+                Check(Command("prepare", second.Id.ToString()).Success && ReferenceEquals(live, session.Live)
+                    && ReferenceEquals(output, Field<ProjectionSurface>(window, "_output")), "Preparing replaced the live output");
+                Check(Command("prepare", third.Id.ToString()).Success, "Could not simulate another operator changing the preview");
+                SetField(window, "_preparedScene", ((string Id, Guid? CueId)?)("blackout", third.Id));
+                Check(!Command("project", second.Id.ToString()).Success && ReferenceEquals(live, session.Live)
+                    && session.Prepared?.Id == third.Id && !State().IsBlackout
+                    && Field<object?>(window, "_preparedScene") is not null,
+                    "A stale project request activated the changed preview or consumed its scene intent");
+                Call(window, "PrepareCue", third, null);
+                Check(Command("project", third.Id.ToString()).Success && session.Live?.Id == third.Id,
+                    "Project rejected the current prepared ID");
+                Check(Command("prepare", second.Id.ToString()).Success && Command("project").Success && session.Live?.Id == second.Id,
+                    "Legacy project without an expected ID stopped working");
+            });
+
+            Test("Remote preparation rejects unknown missing and private items without changing preview", () =>
+            {
+                ResetPlan();
+                var note = new Cue { Title = "Consejo confidencial para mañana", Kind = CueKind.Note, Body = "Secreto", Reference = "Privado" };
+                var missing = new Cue { Title = "Video ausente", Kind = CueKind.Video,
+                    FilePath = Path.Combine(Field<WorkspaceStore>(window, "_store").DirectoryPath, "absent.mp4") };
+                plan.Add(note); plan.Add(missing);
+                var prepared = session.Prepared;
+                foreach (var id in new[] { (string?)null, "invalid", Guid.NewGuid().ToString(), note.Id.ToString(), missing.Id.ToString() })
+                    Check(!Command("prepare", id).Success && ReferenceEquals(prepared, session.Prepared) && !State().HasOutput,
+                        "Rejected preparation changed preview or opened output");
+                Call(window, "PrepareCue", note, null);
+                Check(State().PreparedTitle == "Nota privada" && State().PreparedBody is null && State().PreparedReference is null,
+                    "Private note title or text leaked into prepared content");
+                Check(!Command("project", note.Id.ToString()).Success && !State().HasOutput, "A prepared private note was projected");
             });
 
             Test("Remote next and previous follow reordered plan boundaries", () =>
@@ -196,6 +238,8 @@ internal static partial class Program
                 var task = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "hymns", "014")!;
                 Wait(task); var result = task.Result.Single(item => item.Id == hymn.Id.ToString());
                 Check(session.Live?.Id != hymn.Id, "Searching projected an item");
+                Check(Command("prepare", result.Id).Success && session.Prepared?.Id == hymn.Id && !State().HasOutput
+                    && State().PreparedBody == hymn.Body, "Catalog preparation omitted the preview or opened output");
                 Check(Command("library", result.Id).Success && session.Live?.Id == hymn.Id, "Catalog result did not project");
                 var live = session.Live;
                 Check(!Command("library", Guid.NewGuid().ToString()).Success && ReferenceEquals(live, session.Live), "Unknown catalog ID replaced output");
@@ -206,6 +250,16 @@ internal static partial class Program
                 Check(partial.Result.Count == 0, "An unfinished Bible reference failed instead of waiting for more input");
                 var bible = (Task<IReadOnlyList<RemoteCue>>)Call(window, "SearchRemoteCatalog", "bible", "Juan 3:16")!; Wait(bible);
                 Check(bible.Result.Single().Body == "Texto sintético para el mando", "Bible search has no readable verse");
+                var reading = Field<IReadOnlyList<Cue>>(window, "_bibleReading");
+                Check(Command("prepare", bible.Result.Single().Id).Success
+                    && ReferenceEquals(reading, Field<IReadOnlyList<Cue>?>(window, "_preparedReading")), "Catalog Bible preparation lost its reading context");
+                try
+                {
+                    SetField(window, "_bibleReading", Array.Empty<Cue>());
+                    Check(Command("prepare", bible.Result.Single().Id).Success && Field<IReadOnlyList<Cue>?>(window, "_preparedReading") is null,
+                        "An older catalog verse acquired another Bible version's reading context");
+                }
+                finally { SetField(window, "_bibleReading", reading); }
                 Check(Command("library", bible.Result.Single().Id).Success && session.Live?.Kind == CueKind.Bible, "Remote Bible failed to project");
                 workspace.Library.Remove(hymn);
             });
@@ -332,6 +386,7 @@ internal static partial class Program
                     volume.Value = oldVolume;
                 }
             });
+            RunRemoteThumbnailTests(window);
         }
         finally
         {

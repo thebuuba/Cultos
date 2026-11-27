@@ -19,9 +19,9 @@ internal sealed class ObsFramePump : IDisposable
 
     public ObsFramePump(nint transition, int width, int height, bool activateOutput = false)
     {
-        _frames=Channel.CreateBounded<Frame>(
-            new BoundedChannelOptions(activateOutput ? 1 : 2) {SingleReader=true,SingleWriter=true,FullMode=BoundedChannelFullMode.DropOldest},
-            itemDropped: frame=>frame.Dispose());
+        _frames = Channel.CreateBounded<Frame>(
+            new BoundedChannelOptions(2) { SingleReader = true, SingleWriter = true, FullMode = BoundedChannelFullMode.DropOldest },
+            itemDropped: frame => frame.Dispose());
         _transition = transition; _width = width; _height = height;
         _byteCount = ObsMoveProtocol.FrameByteCount(width, height);
         _video = ObsNative.obs_get_video();
@@ -52,8 +52,11 @@ internal sealed class ObsFramePump : IDisposable
                 int rowBytes = checked(_width * 4);
                 if (plane == 0 || stride < rowBytes) throw new InvalidDataException("OBS returned an invalid BGRA video plane.");
                 rented = ArrayPool<byte>.Shared.Rent(_byteCount);
-                for (int row = 0; row < _height; row++)
-                    Marshal.Copy(nint.Add(plane, checked(row * stride)), rented, row * rowBytes, rowBytes);
+                if (stride == rowBytes)
+                    Marshal.Copy(plane, rented, 0, _byteCount);
+                else
+                    for (int row = 0; row < _height; row++)
+                        Marshal.Copy(nint.Add(plane, checked(row * stride)), rented, row * rowBytes, rowBytes);
                 var frame = new Frame(rented, _byteCount, timestamp, _transition == 0 ? 0 : ObsNative.obs_transition_get_time(_transition));
                 rented = null;
                 if (!_frames.Writer.TryWrite(frame)) frame.Dispose();

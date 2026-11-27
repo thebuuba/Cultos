@@ -43,8 +43,7 @@ public sealed class SceneTileDialog : Window
         MinWidth = Math.Min(760, Width); MinHeight = Math.Min(600, Height);
         MaxHeight = SystemParameters.WorkArea.Height - 24;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush("#191919"); Foreground = Brushes.WhiteSmoke;
-        FontFamily = new FontFamily("Segoe UI");
+        Background = CanvasBg; Foreground = TextInk;
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -77,12 +76,12 @@ public sealed class SceneTileDialog : Window
         _color = new TextBox { Name = "SceneColor", Text = _original.Color, MaxLength = 7 };
         DialogUi.Label(appearance, "Color del botón · #RRGGBB", _color); appearance.Children.Add(_color);
         var colors = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; appearance.Children.Add(colors);
-        foreach (var color in new[] { "#F5FBF3", "#08090C", "#E6F3FC", "#FFF0D7", "#FFFFFF", "#354E6D", "#4274F4", "#BEF264" })
+        foreach (var color in new[] { "#1A332B", "#0E1117", "#1C2F46", "#36281A", "#3B1D24", "#3A231B", "#263345", "#0D73E8", "#24B27E", "#5B3B78" })
         {
             var swatch = Button("", "", () => _color.Text = color);
             swatch.Width = 36; swatch.Height = 36; swatch.MinHeight = 36; swatch.Padding = new Thickness(0);
-            swatch.Background = SceneTileVisual.Background(color); swatch.BorderBrush = Brush("#555555");
-            swatch.ToolTip = color; swatch.Margin = new Thickness(0, 0, 12, 10);
+            swatch.Background = SceneTileVisual.Background(color); swatch.BorderBrush = LineBorder;
+            swatch.ToolTip = color; swatch.Margin = new Thickness(0, 0, 10, 10);
             AutomationProperties.SetName(swatch, "Color " + color); colors.Children.Add(swatch);
         }
         var previewCard = Card(appearance, 20); previewCard.VerticalAlignment = VerticalAlignment.Top;
@@ -142,7 +141,7 @@ public sealed class SceneTileDialog : Window
         cancel.Margin = new Thickness(0, 0, 10, 0); actions.Children.Add(cancel);
         var save = Button("Guardar escena", "SaveScene", Save, true); save.IsDefault = true; actions.Children.Add(save);
         Grid.SetColumn(actions, 1); footer.Children.Add(actions);
-        var footerHost = new Border { Background = Brush("#242424"), BorderBrush = Brush("#353535"),
+        var footerHost = new Border { Background = PanelBg, BorderBrush = LineBorder,
             BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
         Grid.SetRow(footerHost, 2); root.Children.Add(footerHost);
         _action.SelectionChanged += (_, _) => { _error.Text = ""; _fileCue = null; FillContent(); UpdatePreview(); };
@@ -164,21 +163,21 @@ public sealed class SceneTileDialog : Window
         foreach (var type in new[] { typeof(TextBox), typeof(ComboBox) })
         {
             var style = new Style(type, (Style)Application.Current.FindResource(type));
-            style.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#303030")));
-            style.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.WhiteSmoke));
-            style.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("#454545")));
-            style.Setters.Add(new Setter(Control.MinHeightProperty, 42d));
-            style.Setters.Add(new Setter(Control.FontSizeProperty, 14d));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, type == typeof(TextBox) ? InputBg : RaisedBg));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, TextInk));
+            style.Setters.Add(new Setter(Control.BorderBrushProperty, LineBorder));
+            style.Setters.Add(new Setter(Control.MinHeightProperty, 40d));
+            style.Setters.Add(new Setter(Control.FontSizeProperty, 13d));
             var focus = new Trigger { Property = IsKeyboardFocusWithinProperty, Value = true };
-            focus.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#303030")));
-            focus.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.WhiteSmoke));
-            focus.Setters.Add(new Setter(Control.BorderBrushProperty, Jade));
+            focus.Setters.Add(new Setter(Control.BackgroundProperty, type == typeof(TextBox) ? InputBg : RaisedBg));
+            focus.Setters.Add(new Setter(Control.ForegroundProperty, TextInk));
+            focus.Setters.Add(new Setter(Control.BorderBrushProperty, Primary));
             style.Triggers.Add(focus);
             if (type == typeof(TextBox))
             {
-                style.Setters.Add(new Setter(TextBox.CaretBrushProperty, Jade));
-                style.Setters.Add(new Setter(TextBox.SelectionBrushProperty, Jade));
-                style.Setters.Add(new Setter(TextBox.SelectionTextBrushProperty, Brush("#191919")));
+                style.Setters.Add(new Setter(TextBox.CaretBrushProperty, Primary));
+                style.Setters.Add(new Setter(TextBox.SelectionBrushProperty, Primary));
+                style.Setters.Add(new Setter(TextBox.SelectionTextBrushProperty, Brushes.White));
             }
             else
             {

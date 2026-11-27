@@ -14,6 +14,8 @@ fs.mkdirSync(captures, { recursive: true });
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
       page.setDefaultTimeout(5000);
       const queries = [], commands = [], errors = [];
+      const state = { planName: 'Culto', hasOutput: false, order: [], scenes: [], buttons: [], volume: 60 };
+      const catalog = new Map();
       let online = true, releaseOld, releaseTimeout;
       page.on('pageerror', error => errors.push(error.message));
       await page.route('http://eleva.test/**', async route => {
@@ -28,13 +30,23 @@ fs.mkdirSync(captures, { recursive: true });
           return route.fulfill({ contentType: 'font/ttf', body: fs.readFileSync(path.join(root, 'src/Culto.Desktop/Assets/Fonts', filename.includes('semibold') ? 'Lexend-SemiBold.ttf' : 'Lexend-Regular.ttf')) });
         }
         if (!online) return route.fulfill({ status: 503 });
-        if (url.pathname === '/api/state') return route.fulfill({ json: { planName: 'Culto', hasOutput: false, order: [], scenes: [], buttons: [], volume: 60 } });
-        if (url.pathname === '/api/command') { commands.push(route.request().postDataJSON()); return route.fulfill({ json: { success: true } }); }
+        if (url.pathname === '/api/state') return route.fulfill({ json: state });
+        if (url.pathname.startsWith('/api/thumbnail/')) return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=', 'base64') });
+        if (url.pathname === '/api/command') {
+          const command = route.request().postDataJSON(); commands.push(command);
+          assert.equal(command.action, 'prepare'); assert.equal(command.preserveOther, undefined);
+          const item = catalog.get(command.cueId); assert.ok(item, 'Preparation must reference a returned catalog ID');
+          Object.assign(state, { preparedCueId: item.id, preparedTitle: item.title, preparedKind: item.kind,
+            preparedBody: item.body || '', preparedReference: item.kind === 'Bible' ? item.title : '' });
+          return route.fulfill({ json: { success: true } });
+        }
         if (url.pathname === '/api/catalog') {
           const q = url.searchParams.get('q'), source = url.searchParams.get('source'); queries.push({ q, source });
           if (q === 'viejo') await new Promise(resolve => { releaseOld = resolve; });
           if (q === 'timeout') await new Promise(resolve => { releaseTimeout = resolve; });
-          return route.fulfill({ json: [{ id: source + '-' + q, title: q || source, kind: source === 'bible' ? 'Bible' : source === 'videos' ? 'Video' : 'Text', body: source === 'bible' ? 'Texto del pasaje' : null }] }).catch(() => {});
+          const item = { id: source + '-' + q, title: q || source, kind: source === 'bible' ? 'Bible' : source === 'videos' ? 'Video' : 'Text', body: source === 'bible' ? 'Texto del pasaje' : null };
+          catalog.set(item.id, item);
+          return route.fulfill({ json: [item] }).catch(() => {});
         }
         return route.fulfill({ status: 404 });
       });
@@ -85,9 +97,15 @@ fs.mkdirSync(captures, { recursive: true });
       assert.doesNotMatch(await page.locator('#catalog-results').textContent(), /viejo/);
       await page.waitForFunction(() => document.getElementById('catalog-results').textContent.includes('nuevo'));
       assert.deepEqual(queries.at(-1), { source: 'videos', q: 'nuevo' });
-      await page.locator('#catalog-results button').first().click();
-      await page.waitForFunction(() => !pending);
-      assert.equal(commands.length, 1); assert.equal(commands[0].action, 'library');
+      const liveBeforePrepare = await page.locator('#live-title').textContent();
+      await page.locator('#catalog-results [data-action="prepare"]').click();
+      await page.waitForFunction(() => !pending && !document.getElementById('view-live').hidden);
+      assert.equal(commands.length, 1); assert.equal(commands[0].action, 'prepare'); assert.equal(commands[0].cueId, 'videos-nuevo');
+      assert.equal(commands[0].preserveOther, undefined);
+      assert.equal(await page.locator('#prepared-title').textContent(), 'nuevo');
+      assert.equal(await page.locator('#live-title').textContent(), liveBeforePrepare, 'Preparation must not claim an active projection');
+      assert.equal(state.hasOutput, false);
+      await page.locator('#tab-search').click();
 
       // Switching sources invalidates work even while its debounce is pending.
       await page.locator('#catalog-query').fill('cancelar');

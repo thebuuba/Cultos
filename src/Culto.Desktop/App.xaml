@@ -561,15 +561,15 @@
         </Style>
 
         <Style x:Key="ScrollThumb" TargetType="Thumb">
-            <Setter Property="Background" Value="{StaticResource BorderBrush}" />
+            <Setter Property="Background" Value="#5A4E5C70" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
-                        <Border x:Name="Grip" Background="{TemplateBinding Background}"
-                                CornerRadius="4" Margin="2" />
+                        <Border x:Name="Grip" Background="#994E5C70"
+                                CornerRadius="4" Margin="1" />
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Grip" Property="Background" Value="{StaticResource MutedBrush}" />
+                                <Setter TargetName="Grip" Property="Background" Value="#CC6D7F99" />
                             </Trigger>
                             <Trigger Property="IsDragging" Value="True">
                                 <Setter TargetName="Grip" Property="Background" Value="{StaticResource AccentBrush}" />
@@ -591,7 +591,7 @@
             </Setter>
         </Style>
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="14" />
+            <Setter Property="Width" Value="8" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
@@ -624,7 +624,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="Orientation" Value="Horizontal">
                                 <Setter Property="Width" Value="Auto" />
-                                <Setter Property="Height" Value="12" />
+                                <Setter Property="Height" Value="8" />
                                 <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
                                 <Setter TargetName="ScrollGrip" Property="MinHeight" Value="0" />
                                 <Setter TargetName="ScrollGrip" Property="MinWidth" Value="24" />

@@ -114,8 +114,7 @@ public partial class MainWindow
         var live = PreviewFollowsOutput && !_holdingBiblePreview;
         monitor.SetLocalSource(live ? _output : _preview);
         monitor.SetNativeSource(live ? PreviewLiveMonitor.NativeSource : IntPtr.Zero);
-        monitor.SetMirrorSource(live && _session.Live?.Kind == CueKind.PowerPoint && !_powerPointWaitingForTransition && !_session.IsBlackout && !_session.IsTextHidden
-            && _powerPoint?.IsRunning == true && _outputDisplay is null ? LocalPowerPointMonitor : null);
+        monitor.SetMirrorSource(null);
         if (_previewViewer is OutputPlayerWindow player)
         {
             var media = live ? CanControlFileMedia : _session.Prepared?.Kind == CueKind.Video && _preview.HasLoadedMedia;

@@ -2,8 +2,11 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Culto.Core;
 
 namespace Culto.Desktop.Projection;
 
@@ -11,8 +14,7 @@ public sealed partial class ProjectionSurface
 {
     private ObsMoveTransitionClient? _moveClient;
     private CancellationTokenSource? _moveCancellation;
-    private sealed record NativeMoveFrame(int Generation, BitmapSource Image);
-    private NativeMoveFrame? _latestMoveFrame;
+    private SharedVideoFrame? _latestMoveMap;
     private int _moveFrameQueued;
 
     private async void BeginNativeMove()
@@ -27,7 +29,7 @@ public sealed partial class ProjectionSurface
             var move = _presentedTransitions.Move.Normalize();
             // Source changes are rendered asynchronously. Capturing in the same
             // turn can send the old image as both the outgoing and incoming scene.
-            await Dispatcher.InvokeAsync(_root.UpdateLayout, System.Windows.Threading.DispatcherPriority.Loaded, cancellation.Token);
+            await Dispatcher.InvokeAsync(_root.UpdateLayout, DispatcherPriority.Loaded, cancellation.Token);
             if (_disposed || generation != _dissolveGeneration) return;
             // libobs aligns BGRA output width to four pixels and height to two.
             // Render on that canvas; the overlay scales it back into the viewport.
@@ -41,23 +43,50 @@ public sealed partial class ProjectionSurface
             await Task.Run(() => { WriteMoveFrame(outgoing, before); WriteMoveFrame(incoming, after); }, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_disposed || generation != _dissolveGeneration) return;
+            var surfaces = new[]
+            {
+                new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null),
+                new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null)
+            };
+            var surfaceIndex = 0;
+            void PresentMap(SharedVideoFrame map)
+            {
+                if (_disposed || generation != _dissolveGeneration) return;
+                var next = surfaceIndex ^ 1;
+                var target = surfaces[next];
+                bool copied;
+                target.Lock();
+                try
+                {
+                    copied = map.TryReadToPointer(target.BackBuffer, target.BackBufferStride, width, height);
+                    if (copied) target.AddDirtyRect(new Int32Rect(0, 0, width, height));
+                }
+                finally { target.Unlock(); }
+                if (!copied) return;
+                surfaceIndex = next;
+                _dissolve.Source = target;
+            }
             _moveClient ??= new ObsMoveTransitionClient();
-            await _moveClient.RenderAsync(before, after, width, height, _dissolveMilliseconds, pixels =>
+            SharedVideoFrame? finalMap = null;
+            await _moveClient.RenderToMailboxAsync(before, after, width, height, _dissolveMilliseconds, map =>
             {
                 if (cancellation.IsCancellationRequested) return;
-                var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, checked(width * 4));
-                image.Freeze();
-                if (cancellation.IsCancellationRequested) return;
-                Interlocked.Exchange(ref _latestMoveFrame, new NativeMoveFrame(generation, image));
+                finalMap = map;
+                Volatile.Write(ref _latestMoveMap, map);
                 if (Interlocked.Exchange(ref _moveFrameQueued, 1) != 0) return;
-                Dispatcher.BeginInvoke(new Action(() =>
+                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
                 {
-                    var frame = Interlocked.Exchange(ref _latestMoveFrame, null);
+                    var pending = Interlocked.Exchange(ref _latestMoveMap, null);
                     Interlocked.Exchange(ref _moveFrameQueued, 0);
-                    if (!_disposed && frame?.Generation == _dissolveGeneration) _dissolve.Source = frame.Image;
+                    if (pending is not null) PresentMap(pending);
                 }));
             }, cancellation.Token, move);
-            if (!_disposed && generation == _dissolveGeneration) CancelDissolve();
+            if (!_disposed && generation == _dissolveGeneration)
+            {
+                if (finalMap is not null) PresentMap(finalMap);
+                await Dispatcher.Yield(DispatcherPriority.Render);
+                if (!_disposed && generation == _dissolveGeneration) CancelDissolve();
+            }
         }
         catch (OperationCanceledException)
         {

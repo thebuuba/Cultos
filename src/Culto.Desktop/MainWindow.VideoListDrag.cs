@@ -80,6 +80,11 @@ public partial class MainWindow
         list.Items.RemoveAt(from); list.Items.Insert(destination, cue);
         var saved = SaveWorkspace();
         if (!saved) list.Items = old;
+        if (saved && _videoListPlayback.ListId == list.Id && _session.Live is { } live)
+        {
+            var liveIndex = list.Items.FindIndex(item => item.Id == live.Id);
+            if (liveIndex >= 0 && destination > liveIndex) ClearPlayedVideoListItem(list.Id, cue.Id);
+        }
         RefreshVideoListItems();
         _videoListItems.SelectedItem = cue;
         _videoListItems.ScrollIntoView(cue);

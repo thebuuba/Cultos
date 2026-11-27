@@ -18,27 +18,39 @@ namespace Culto.Desktop.Projection;
 internal sealed class LiveMoveTransition : IDisposable
 {
     private sealed record FrameSource(string Id, FrameworkElement Visual, SharedVideoFrame Map, int Width, int Height, bool Animated,
-        CompositedVideo? Video, byte[]? Pixels);
+        CompositedVideo? Video, byte[]? Pixels, RenderTargetBitmap? ScratchBitmap, DrawingVisual? ScratchVisual);
     private readonly Dictionary<string, FrameSource> _sources = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cancel = new();
     private readonly ObsLiveMoveClient _client;
     private readonly DispatcherTimer _capture;
     private readonly Stopwatch _clock = new();
     private readonly Action<string> _error;
+    private readonly WriteableBitmap[] _surfaces;
+    private readonly int _width, _height;
+    private int _surfaceIndex;
     private bool _disposed;
     private int _frameQueued;
-    private BitmapSource? _latest;
+    private int _deliveredFrames;
+    private int _presentedFrames;
+    private SharedVideoFrame? _latestOutput;
     public Image Overlay { get; } = new() { Stretch = Stretch.Fill, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     public bool Started { get; private set; }
     public bool Complete { get; private set; }
     public bool Failed { get; private set; }
+    public int DeliveredFrames => Volatile.Read(ref _deliveredFrames);
+    public int PresentedFrames => Volatile.Read(ref _presentedFrames);
     public double ElapsedMilliseconds => _clock.Elapsed.TotalMilliseconds;
 
     public LiveMoveTransition(ObsLiveMoveClient client, ProjectionSurface outgoing, ProjectionSurface incoming,
         Cue? outgoingCue, Cue? incomingCue, TransitionOptions options, int width, int height, Action<string> error)
     {
-        _client = client; _error = error;
-        _capture = new DispatcherTimer(TimeSpan.FromSeconds(1d / 30), DispatcherPriority.Render, (_, _) => Capture(false), Overlay.Dispatcher);
+        _client = client; _error = error; _width = width; _height = height;
+        _surfaces =
+        [
+            new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null),
+            new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null)
+        ];
+        _capture = new DispatcherTimer(TimeSpan.FromSeconds(1d / 60), DispatcherPriority.Render, (_, _) => Capture(false), Overlay.Dispatcher);
         _capture.Stop();
         _ = Start(outgoing, incoming, outgoingCue, incomingCue, options.Normalize(), width, height);
     }
@@ -50,24 +62,32 @@ internal sealed class LiveMoveTransition : IDisposable
             if (_disposed) return;
             var before = Describe(outgoing, from, width, height);
             var after = Describe(incoming, to, width, height);
-            Capture(true); if (Failed) return; _capture.Start();
+            Capture(true); if (Failed) return;
+            if (_sources.Values.Any(s => s.Animated)) _capture.Start();
             var command = new ObsLiveMoveCommand(width, height, options.DurationMilliseconds, options.Move, before, after);
-            await _client.RenderAsync(command, pixels =>
+            SharedVideoFrame? finalMap = null;
+            await _client.RenderToMailboxAsync(command, map =>
             {
                 if (_disposed || _cancel.IsCancellationRequested) return;
-                var image = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4); image.Freeze();
-                Interlocked.Exchange(ref _latest, image);
+                Interlocked.Increment(ref _deliveredFrames);
+                finalMap = map;
+                Volatile.Write(ref _latestOutput, map);
                 if (Interlocked.Exchange(ref _frameQueued, 1) != 0) return;
                 Overlay.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
                 {
-                    var frame = Interlocked.Exchange(ref _latest, null); Interlocked.Exchange(ref _frameQueued, 0);
-                    if (_disposed || frame is null || Complete) return;
-                    if (!Started) { Started = true; _clock.Restart(); }
-                    Overlay.Source = frame; Overlay.Visibility = Visibility.Visible;
+                    var pending = Interlocked.Exchange(ref _latestOutput, null);
+                    Interlocked.Exchange(ref _frameQueued, 0);
+                    if (_disposed || pending is null || Complete) return;
+                    PresentFrame(pending);
                 }));
             }, _cancel.Token);
-            // Complete may arrive while the final frame is still queued at Render
-            // priority. Let it reach the compositor before allowing the handoff.
+            // Present the final settled frame synchronously before signalling Complete so
+            // the mixer never tears down the overlay while still showing a mid-motion frame.
+            await Overlay.Dispatcher.InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                if (finalMap is not null) PresentFrame(finalMap);
+            }, DispatcherPriority.Render);
             await Dispatcher.Yield(DispatcherPriority.Background);
             if (!_disposed) { if (!Started) { Started = true; _clock.Restart(); } Complete = true; _capture.Stop(); }
         }
@@ -77,6 +97,25 @@ internal sealed class LiveMoveTransition : IDisposable
             if (!_disposed) { Failed = Complete = true; _capture.Stop(); Overlay.Visibility = Visibility.Collapsed;
                 _error("Move en vivo: " + error.Message + " El contenido continúa sin el efecto."); }
         }
+    }
+    private void PresentFrame(SharedVideoFrame map)
+    {
+        var nextIndex = _surfaceIndex ^ 1;
+        var target = _surfaces[nextIndex];
+        bool copied;
+        target.Lock();
+        try
+        {
+            copied = map.TryReadToPointer(target.BackBuffer, target.BackBufferStride, _width, _height);
+            if (copied) target.AddDirtyRect(new Int32Rect(0, 0, _width, _height));
+        }
+        finally { target.Unlock(); }
+        if (!copied) return;
+        _surfaceIndex = nextIndex;
+        Interlocked.Increment(ref _presentedFrames);
+        if (!Started) { Started = true; _clock.Restart(); }
+        Overlay.Source = target;
+        Overlay.Visibility = Visibility.Visible;
     }
     private List<ObsLiveLayer> Describe(ProjectionSurface surface, Cue? cue, int width, int height)
     {
@@ -90,7 +129,7 @@ internal sealed class LiveMoveTransition : IDisposable
             // A suppressed surface must be independent of its hidden media key.
             var key = animatedScene ? "animated-scene-" + Guid.NewGuid().ToString("N") : surface.DisplayedBlackout || surface.DisplayedHidden ? "backdrop-" + Guid.NewGuid().ToString("N") : cue?.Id.ToString("N") ?? Guid.NewGuid().ToString("N");
             var frame = Add(key, surface, width, height, animatedScene || cue?.Clock is not null || cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
-            return [new(key, frame.Map.MapName, frame.Width, frame.Height, 0, 0, width, height)];
+            return [new(key, frame.Map.MapName, frame.Width, frame.Height, 0, 0, width, height, Premultiplied: true)];
         }
         var scene = cue?.Scene;
         var scale = Math.Min(width / (double)(scene?.Width ?? 1920), height / (double)(scene?.Height ?? 1080));
@@ -102,12 +141,12 @@ internal sealed class LiveMoveTransition : IDisposable
             var paper = new Border { Background = new SolidColorBrush(Color.FromRgb(16, 23, 34)), Width = 4, Height = 4 };
             paper.Measure(new Size(4, 4)); paper.Arrange(new Rect(0, 0, 4, 4));
             var baseFrame = Add("canvas-base", paper, 4, 4, false);
-            result.Add(new(baseFrame.Id, baseFrame.Map.MapName, 4, 4, 0, 0, width, height));
+            result.Add(new(baseFrame.Id, baseFrame.Map.MapName, 4, 4, 0, 0, width, height, Premultiplied: true));
             var color = (Color)ColorConverter.ConvertFromString(scene.Background);
             var solid = new Border { Background = new SolidColorBrush(color), Width = 4, Height = 4 };
             solid.Measure(new Size(4, 4)); solid.Arrange(new Rect(0, 0, 4, 4));
             var background = Add("background-" + scene.Background, solid, 4, 4, false);
-            result.Add(new(background.Id, background.Map.MapName, 4, 4, offsetX, offsetY, scene.Width * scale, scene.Height * scale));
+            result.Add(new(background.Id, background.Map.MapName, 4, 4, offsetX, offsetY, scene.Width * scale, scene.Height * scale, Premultiplied: true));
         }
         var instances = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in layers.Where(l => l.Layer.Visible))
@@ -116,7 +155,7 @@ internal sealed class LiveMoveTransition : IDisposable
                 item.Cue.Clock is not null || item.Cue.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource);
             var identity = instances.Add(item.SourceId) ? item.SourceId : item.SourceId + ":" + item.Layer.Id;
             result.Add(new(identity, frame.Map.MapName, frame.Width, frame.Height,
-                offsetX + item.Layer.X * scale, offsetY + item.Layer.Y * scale, item.Layer.Width * scale, item.Layer.Height * scale, item.Layer.Rotation, item.Layer.Opacity));
+                offsetX + item.Layer.X * scale, offsetY + item.Layer.Y * scale, item.Layer.Width * scale, item.Layer.Height * scale, item.Layer.Rotation, item.Layer.Opacity, Premultiplied: true));
         }
         return result;
     }
@@ -141,7 +180,15 @@ internal sealed class LiveMoveTransition : IDisposable
             }
             else video = null; // Unusual, extreme aspect ratios retain the existing compositor path.
         }
-        var frame = new FrameSource(id, visual, SharedVideoFrame.Create(width, height), width, height, animated, video, pixels);
+        RenderTargetBitmap? scratchBitmap = null;
+        DrawingVisual? scratchVisual = null;
+        if (video is null)
+        {
+            pixels = new byte[checked(width * height * 4)];
+            scratchBitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            scratchVisual = new DrawingVisual();
+        }
+        var frame = new FrameSource(id, visual, SharedVideoFrame.Create(width, height), width, height, animated, video, pixels, scratchBitmap, scratchVisual);
         _sources.Add(id, frame); return frame;
     }
     private void Capture(bool all)
@@ -158,11 +205,16 @@ internal sealed class LiveMoveTransition : IDisposable
                 source.Map.Write(source.Pixels!);
                 continue;
             }
-            var canvas = new DrawingVisual();
-            using (var drawing = canvas.RenderOpen()) drawing.DrawRectangle(new VisualBrush(source.Visual) { Stretch = Stretch.Fill }, null, new Rect(0, 0, source.Width, source.Height));
-            var bitmap = new RenderTargetBitmap(source.Width, source.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(canvas);
-            var converted = new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
-            var pixels = new byte[source.Width * source.Height * 4]; converted.CopyPixels(pixels, source.Width * 4, 0);
+            // Render directly as premultiplied Pbgra32 reusing buffers: zero per-frame allocations
+            // and zero FormatConvertedBitmap + CPU premultiply overhead on the OBS graphics thread.
+            var visual = source.ScratchVisual ?? new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+                drawing.DrawRectangle(new VisualBrush(source.Visual) { Stretch = Stretch.Fill }, null, new Rect(0, 0, source.Width, source.Height));
+            var bitmap = source.ScratchBitmap ?? new RenderTargetBitmap(source.Width, source.Height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Clear();
+            bitmap.Render(visual);
+            var pixels = source.Pixels ?? new byte[checked(source.Width * source.Height * 4)];
+            bitmap.CopyPixels(pixels, source.Width * 4, 0);
             source.Map.Write(pixels);
         }
         }

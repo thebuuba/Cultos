@@ -25,7 +25,7 @@ public sealed class RemoteHost : IAsyncDisposable
     private bool disposed;
     private const int BodyLimit = 16 * 1024;
     private static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
-        { "project", "next", "previous", "blackout", "background", "pause", "restart", "volume", "volume-step", "seek", "deck", "cue", "library", "scene", "return-media" };
+        { "prepare", "project", "next", "previous", "blackout", "background", "pause", "restart", "volume", "volume-step", "seek", "deck", "cue", "library", "scene", "return-media" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -42,7 +42,8 @@ public sealed class RemoteHost : IAsyncDisposable
 
     public async Task StartAsync(int port, Func<RemoteSnapshot> snapshot,
         Func<RemoteCommand, Task<CommandResult>> command, bool loopbackOnly = false,
-        Func<string, string, Task<IReadOnlyList<RemoteCue>>>? catalog = null, bool requireToken = false)
+        Func<string, string, Task<IReadOnlyList<RemoteCue>>>? catalog = null, bool requireToken = false,
+        Func<string, CancellationToken, Task<byte[]?>>? thumbnail = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (started) throw new InvalidOperationException("El mando ya está iniciado.");
@@ -125,6 +126,12 @@ public sealed class RemoteHost : IAsyncDisposable
             app.MapGet($"/assets/lexend-{weight}.ttf", () => Results.File(data, "font/ttf"));
         }
         app.MapGet("/api/state", () => Results.Json(snapshot(), Json));
+        app.MapGet("/api/thumbnail/{id}", async (string id, HttpContext context) =>
+        {
+            if (!Guid.TryParse(id, out var cueId) || cueId == Guid.Empty || thumbnail is null) return Results.NotFound();
+            var image = await thumbnail(cueId.ToString(), context.RequestAborted);
+            return image is { Length: > 0 } ? Results.File(image, "image/png") : Results.NotFound();
+        });
         app.MapGet("/api/catalog", async (HttpContext context) =>
         {
             var source = context.Request.Query["source"].ToString();
@@ -158,7 +165,7 @@ public sealed class RemoteHost : IAsyncDisposable
                 if (input.Action == "deck" && !snapshot().Buttons.Any(button =>
                         button.Id == input.ButtonId && (button.Action == "cue"
                             ? Guid.TryParse(button.CueId, out var cueId) && cueId != Guid.Empty
-                            : Actions.Contains(button.Action) && button.Action is not ("deck" or "cue" or "library" or "scene"))))
+                            : Actions.Contains(button.Action) && button.Action is not ("deck" or "cue" or "library" or "scene" or "prepare"))))
                     return InvalidCommand();
                 CommandResult result;
                 try { result = await command(input); }
@@ -226,12 +233,14 @@ public sealed class RemoteHost : IAsyncDisposable
         if (input is null || input.Action is null || !Actions.Contains(input.Action)
             || string.IsNullOrWhiteSpace(input.RequestId) || input.RequestId.Length > 128
             || input.RequestId.Any(character => !(char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or ':'))
-            || (input.Action is not ("cue" or "library") && input.CueId is not null)
+            || (input.Action is not ("cue" or "library" or "prepare" or "project") && input.CueId is not null)
             || (input.PreserveOther is not null && input.Action is not ("scene" or "project" or "cue" or "library"))) return false;
         return input.Action switch
         {
-            "cue" or "library" => input.ButtonId is null && input.Value is null
+            "cue" or "library" or "prepare" => input.ButtonId is null && input.Value is null
                 && Guid.TryParse(input.CueId, out var cueId) && cueId != Guid.Empty,
+            "project" => input.ButtonId is null && input.Value is null
+                && (input.CueId is null || Guid.TryParse(input.CueId, out var preparedId) && preparedId != Guid.Empty),
             "volume" => input.ButtonId is null && input.Value is >= 0 and <= 100,
             "volume-step" => input.ButtonId is null && input.Value is { } step && double.IsFinite(step) && step is >= -100 and <= 100,
             "seek" => input.ButtonId is null && input.Value is >= 0 and <= 1,

@@ -43,14 +43,19 @@ public sealed partial class ProjectionSurface
         ApplyScenePlayback();
     }
     private double _mixGain = 1, _transportAudioGain = 1;
-    internal void SetMixVolume(int volume, double gain, double transportGain = 1)
+    private IReadOnlySet<string>? _preservedLayers;
+    private double _preservedLayerGain = 1;
+    internal void SetMixVolume(int volume, double gain, double transportGain = 1,
+        IReadOnlySet<string>? preservedLayers = null, double preservedLayerGain = 1)
     {
         _mixGain = Math.Clamp(gain, 0, 1);
         _transportAudioGain = Math.Clamp(transportGain, 0, 1);
+        _preservedLayers = preservedLayers;
+        _preservedLayerGain = Math.Clamp(preservedLayerGain, 0, 1);
         _volume = Math.Clamp(volume, 0, 100);
         ApplyAudioVolume(); ApplyBrowserAudioMute();
     }
-    private void ApplyScenePlayback() => _sceneCanvas?.ApplyPlayback(_preview ? 0 : _volume, _pauseRequested || _suppressed, _loop, _mixGain);
+    private void ApplyScenePlayback() => _sceneCanvas?.ApplyPlayback(_preview ? 0 : _volume, _pauseRequested || _suppressed, _loop, _mixGain, _preservedLayers, _preservedLayerGain);
     private void StopScene()
     {
         if (_sceneCanvas is null) return;

@@ -71,12 +71,13 @@ internal static partial class Program
                 Console.WriteLine($"Moderator render: native={rendered.Right}x{rendered.Bottom}; viewport={end.X - start.X:F0}x{end.Y - start.Y:F0}");
                 Check(rendered.Right >= Math.Round(end.X - start.X) - 1 && rendered.Bottom >= Math.Round(end.Y - start.Y) - 1,
                     "The native slide is smaller than the moderator viewport and is being enlarged");
-                Check(PowerPointTestGetParent(presentation.Handle) == new System.Windows.Interop.WindowInteropHelper(moderator).Handle,
+                Check(monitor.IsConnected && monitor.NativeSource == presentation.Handle && Field<OutputMonitor?>(monitor, "_mirrorSource") is null,
                     "Moderator still depends on the small console's rasterized slide");
             });
             Test("Moderator resize and minimize keep native rendering sharp and preserve playback", () =>
             {
                 var monitor = (OutputMonitor)moderator.FindName("ModeratorMonitor");
+                var consoleMonitor = (OutputMonitor)window.FindName("LiveMonitor");
                 var slide = presentation.SlideIndex;
                 var click = presentation.ClickIndex;
                 moderator.WindowState = WindowState.Maximized;
@@ -87,11 +88,12 @@ internal static partial class Program
                     && rendered.Right >= Math.Round(end.X - start.X) - 1 && rendered.Bottom >= Math.Round(end.Y - start.Y) - 1,
                     "Maximizing moderator enlarged a smaller native image");
                 moderator.WindowState = WindowState.Minimized;
-                Check(presentation.IsRunning && PowerPointTestGetParent(presentation.Handle) == new System.Windows.Interop.WindowInteropHelper(window).Handle,
-                    "Minimizing moderator lost the native slideshow or left it in the minimized window");
+                Check(presentation.IsRunning && consoleMonitor.IsConnected && consoleMonitor.NativeSource == presentation.Handle
+                    && PowerPointViewState(presentation) == 1,
+                    "Minimizing moderator lost or paused the native slideshow");
                 moderator.WindowState = WindowState.Normal;
                 WaitForPowerPointMonitorLayout(monitor);
-                Check(PowerPointTestGetParent(presentation.Handle) == new System.Windows.Interop.WindowInteropHelper(moderator).Handle,
+                Check(monitor.IsConnected && monitor.NativeSource == presentation.Handle && PowerPointViewState(presentation) == 1,
                     "Restoring moderator did not restore native rendering");
                 Check(presentation.SlideIndex == slide && presentation.ClickIndex == click, "Resizing restarted the slide or its animations");
             });
@@ -138,8 +140,9 @@ internal static partial class Program
             {
                 moderator.Close();
                 Check(presentation.IsRunning && presentation.SlideIndex == 2, "Closing moderator stopped or restarted the presentation");
-                Check(PowerPointTestGetParent(presentation.Handle) == new System.Windows.Interop.WindowInteropHelper(window).Handle,
-                    "Closing moderator did not return the native slide to the console");
+                var consoleMonitor = (OutputMonitor)window.FindName("LiveMonitor");
+                Check(consoleMonitor.IsConnected && consoleMonitor.NativeSource == presentation.Handle,
+                    "Closing moderator did not keep the native slide connected to the console");
                 open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 moderator = Application.Current.Windows.OfType<Window>().Single(w => w.Title == "Vista de moderador");
                 Call(window, "CloseOutput");

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using Culto.Core;
 using Culto.Desktop;
 using Culto.Desktop.Services;
 
@@ -11,55 +12,82 @@ internal static partial class Program
         var handle = new WindowInteropHelper(window).Handle;
         const int nextId = 0x4351;
         const int previousId = 0x4352;
-        const int reservationId = 0x4353;
         var directions = new List<int>();
-        using var presenter = new PresenterHotkeys(handle, directions.Add);
+        var blackouts = 0;
+        var passThrough = false;
+        var allowBlackout = false;
+        using var presenter = new PresenterHotkeys(handle, directions.Add, () => blackouts++, () => passThrough, () => allowBlackout);
         try
         {
-            Test("Presenter dispatches next/previous without activating a window and releases disabled keys", () =>
+            Test("Presenter auto mode handles Page, horizontal/vertical arrows, blackout, repeats and modifiers without stealing focus", () =>
             {
-                Check(presenter.TryEnable(false, out var error), error ?? "Could not enable presenter");
+                Check(presenter.TryEnable(PresenterKeyMode.Auto, out var error), error ?? "Could not enable auto presenter");
                 var foreground = PresenterGetForegroundWindow();
-                PresenterSendMessage(handle, 0x0312, nextId, 0x22 << 16);
-                PresenterSendMessage(handle, 0x0312, previousId, 0x21 << 16);
-                Check(directions.SequenceEqual(new[] { 1, -1 }), "Presenter direction mapping is incorrect");
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, false, false), "Auto mode ignored PageDown");
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, false, false), "Auto mode did not swallow key repeat");
+                Check(directions.Count == 1, "Key repeat advanced twice");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageUp, false, false), "Auto mode ignored PageUp");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageUp, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkRight, false, false), "Auto mode ignored Right arrow");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkRight, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkLeft, false, false), "Auto mode ignored Left arrow");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkLeft, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkDown, false, false), "Auto mode ignored Down arrow");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkDown, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkUp, false, false), "Auto mode ignored Up arrow");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkUp, true, false);
+                Check(directions.SequenceEqual(new[] { 1, -1, 1, -1, 1, -1 }), "Auto mode direction mapping is incorrect");
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkRight, false, hasModifier: true), "Modifier chord was hijacked");
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkB, false, false), "Blackout key was captured outside PowerPoint context");
+                allowBlackout = true;
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkB, false, false), "Blackout key B was ignored");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkB, true, false);
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkPeriod, false, false), "Blackout key Period was ignored");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkPeriod, true, false);
+                Check(blackouts == 2, "Blackout callback count mismatch");
+                passThrough = true;
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkRight, false, false), "Typing pass-through still hijacked arrow key");
+                passThrough = false;
+                allowBlackout = false;
                 Check(PresenterGetForegroundWindow() == foreground, "Presenter changed the foreground window");
                 presenter.Disable();
-                PresenterSendMessage(handle, 0x0312, nextId, 0x22 << 16);
-                Check(directions.Count == 2, "A queued hotkey advanced after disable");
-                Check(PresenterRegisterHotKey(handle, reservationId, 0x4000, 0x22), "Disabling did not release PageDown");
-                PresenterUnregisterHotKey(handle, reservationId);
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, false, false), "Disabled presenter handled a key");
             });
-            Test("Presenter releases the first registration if the second key is unavailable", () =>
+
+            Test("Presenter single-pair modes filter unrelated keys and preserve WM_HOTKEY compatibility", () =>
             {
-                Check(PresenterRegisterHotKey(handle, reservationId, 0x4000, 0x21), "Could not reserve PageUp for conflict test");
-                try
-                {
-                    Check(!presenter.TryEnable(false, out var error) && !string.IsNullOrWhiteSpace(error), "A key conflict must report failure");
-                    Check(!presenter.IsEnabled, "Partial registration was left enabled");
-                    Check(PresenterRegisterHotKey(handle, reservationId + 1, 0x4000, 0x22), "Conflict left PageDown captured");
-                    PresenterUnregisterHotKey(handle, reservationId + 1);
-                }
-                finally { PresenterUnregisterHotKey(handle, reservationId); }
-            });
-            Test("Presenter arrow mode ignores queued messages from the previous key mapping", () =>
-            {
-                Check(presenter.TryEnable(true, out var error), error ?? "Could not enable arrow presenter");
                 directions.Clear();
+                Check(presenter.TryEnable(true, out var error), error ?? "Could not enable arrow presenter");
                 PresenterSendMessage(handle, 0x0312, nextId, 0x22 << 16);
                 PresenterSendMessage(handle, 0x0312, nextId, 0x27 << 16);
                 PresenterSendMessage(handle, 0x0312, previousId, 0x25 << 16);
                 Check(directions.SequenceEqual(new[] { 1, -1 }), "Arrow mode accepted a stale PageDown message or lost arrow navigation");
-                presenter.Dispose();
-                Check(PresenterRegisterHotKey(handle, reservationId, 0x4000, 0x27), "Disposal did not release Right arrow");
-                PresenterUnregisterHotKey(handle, reservationId);
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkDown, false, false), "Horizontal arrow mode accepted Down arrow");
+                Check(presenter.TryEnable(PresenterKeyMode.VerticalArrows, out error), error ?? "Could not enable vertical arrows");
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkDown, false, false), "Vertical mode ignored Down arrow");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkDown, true, false);
+                Check(!presenter.ProcessVirtualKey(PresenterKeyMapping.VkRight, false, false), "Vertical mode accepted Right arrow");
+                presenter.Disable();
+            });
+
+            Test("Presenter probe mode reports detected USB keys without advancing slides", () =>
+            {
+                directions.Clear();
+                var detected = new List<uint>();
+                Check(presenter.TryStartProbe(detected.Add, out var error), error ?? "Could not start presenter probe");
+                Check(presenter.IsProbing, "Probe flag not active");
+                Check(presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, false, false), "Probe did not capture key");
+                presenter.ProcessVirtualKey(PresenterKeyMapping.VkPageDown, true, false);
+                Check(detected.SequenceEqual(new[] { PresenterKeyMapping.VkPageDown }), "Probe did not report detected key");
+                Check(directions.Count == 0, "Probe mode unexpectedly advanced slides");
+                presenter.StopProbe();
+                Check(!presenter.IsProbing, "Probe did not stop");
             });
         }
         finally
         {
             presenter.Dispose();
-            PresenterUnregisterHotKey(handle, reservationId);
-            PresenterUnregisterHotKey(handle, reservationId + 1);
             Call(window, "SetupPresenterHotkeys");
         }
     }

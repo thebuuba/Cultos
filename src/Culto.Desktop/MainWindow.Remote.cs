@@ -13,7 +13,7 @@ public partial class MainWindow
         var clockCursor = _clockOverlayOrderCursor is { } cursor && cursor.BaseCueId == _session.Live?.Id
             ? _clockOverlayOrderCursor : null;
         return new(
-            PlanNameBox.Text, _session.Prepared?.Title ?? "Nada preparado", _output is null ? "Salida cerrada" : (_outputWindow is null ? "Local · " : "") + (_session.Live?.Title ?? "Fondo"),
+            PlanNameBox.Text, _session.Prepared?.Kind == CueKind.Note ? "Nota privada" : _session.Prepared?.Title ?? "Nada preparado", _output is null ? "Salida cerrada" : (_outputWindow is null ? "Local · " : "") + (_session.Live?.Title ?? "Fondo"),
             _output is not null && _session.IsBlackout, _pendingCuePlayback.IsPending ? _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused
                 : _session.Live?.Kind == CueKind.PowerPoint ? _isPaused : _output?.IsPaused ?? _isPaused,
             (int)VolumeSlider.Value, _output?.Position ?? 0, _output?.Duration ?? 0, _workspace.Deck.ToArray(),
@@ -28,7 +28,10 @@ public partial class MainWindow
             _output is not null ? _session.Live?.Kind.ToString() : null, BuildRemoteScenes(),
             VisualChannelTitle, AudioChannelTitle, _output?.HasBackgroundMedia == true, _session.Prepared?.Kind.ToString(),
             _output is not null && clockCursor is null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.ProgramTitle is not null ? _session.Live.ProgramTitlePage : null,
-            _output is null ? null : (clockCursor?.CueId ?? _session.Live?.Id)?.ToString());
+            _output is null ? null : (clockCursor?.CueId ?? _session.Live?.Id)?.ToString(),
+            _session.Prepared?.Kind is CueKind.Bible or CueKind.Text ? _session.Prepared.Body : null,
+            _session.Prepared?.Kind is CueKind.Bible or CueKind.Text ? _session.Prepared.Reference : null,
+            GetPreparedMediaKey());
     }
 
     private async Task<CommandResult> HandleRemote(RemoteCommand command)
@@ -40,6 +43,16 @@ public partial class MainWindow
         try
         {
             var action = command.Action;
+            if (action == "prepare")
+            {
+                var cue = Guid.TryParse(command.CueId, out var id)
+                    ? _plan.FirstOrDefault(item => item.Id == id) ?? _remoteCatalog.GetValueOrDefault(id) : null;
+                if (cue is null) return new(false, "Busca de nuevo este contenido en el teléfono.");
+                if (cue.Kind == CueKind.Note) return new(false, "Las notas del culto son privadas y no se proyectan.");
+                if (!CheckMedia(cue)) return new(false, "El archivo no está disponible en la PC.");
+                PrepareCue(cue, cue.Kind == CueKind.Bible && _bibleReading.Any(item => item.Id == cue.Id) ? _bibleReading : null);
+                return new(true, "Contenido preparado.");
+            }
             if (action == "scene") return ExecuteRemoteSceneMode(command.ButtonId, command.PreserveOther == true);
             if (action == "return-media")
             {
@@ -51,7 +64,7 @@ public partial class MainWindow
                 if (!Guid.TryParse(command.CueId, out var id) || !_remoteCatalog.TryGetValue(id, out var selected))
                     return new(false, "Busca de nuevo este contenido en el teléfono.");
                 if (!CheckMedia(selected)) return new(false, "El archivo no está disponible en la PC.");
-                PrepareCue(selected, selected.Kind == CueKind.Bible ? _bibleReading : null);
+                PrepareCue(selected, selected.Kind == CueKind.Bible && _bibleReading.Any(item => item.Id == selected.Id) ? _bibleReading : null);
                 if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
                 ProjectPrepared();
                 return new(IsCueOnAir(selected), StatusText.Text);
@@ -99,6 +112,8 @@ public partial class MainWindow
             switch (action)
             {
                 case "project":
+                    if (command.CueId is not null && (!Guid.TryParse(command.CueId, out var expectedId) || _session.Prepared?.Id != expectedId))
+                        return new(false, "El contenido preparado cambió. Revisa la vista previa.");
                     if (TryHandlePreparedScene(activate: !_handlingStreamDeck, preserve: command.PreserveOther == true, out var projectedScene))
                         return new(projectedScene, StatusText.Text);
                     if (_session.Prepared is null) return new(false, "No hay contenido preparado.");
@@ -144,7 +159,7 @@ public partial class MainWindow
             var host = new RemoteHost();
             try
             {
-                await host.StartAsync(18765, GetRemoteState, HandleRemote, catalog: SearchRemoteCatalog);
+                await host.StartAsync(18765, GetRemoteState, HandleRemote, catalog: SearchRemoteCatalog, thumbnail: GetRemoteThumbnailAsync);
                 _remote = host; RemoteButton.Header = "Mando móvil activo…";
                 UpdateWorkspaceHeader();
                 SetStatus("Mando local activado.");
