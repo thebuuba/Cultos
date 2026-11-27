@@ -10,10 +10,10 @@
     <RootNamespace>Culto.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/CultoStudio.ico</ApplicationIcon>
-    <Version>0.44.29-eleva</Version>
-    <Authors>Eleva</Authors>
-    <Product>Eleva</Product>
-    <AssemblyTitle>Eleva</AssemblyTitle>
+    <Version>0.44.30-cultopro</Version>
+    <Authors>CultoPro</Authors>
+    <Product>CultoPro</Product>
+    <AssemblyTitle>CultoPro</AssemblyTitle>
     <Description>Consola local para preparar y proyectar cultos.</Description>
     <!-- WPF owns startup/DPI; WinForms is referenced only for display enumeration. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>

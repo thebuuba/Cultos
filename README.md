@@ -1,4 +1,6 @@
-# Culto Studio
+# CultoPro
+
+El nombre definitivo del programa es **CultoPro** desde la versión **0.44.30-cultopro**. Abre **Abrir CultoPro.cmd** para usar la versión actual. Los cultos, las Biblias y los ajustes existentes se conservan en el mismo perfil de datos.
 
 En **0.44.28-lima**, las escenas recuperan sus imágenes a color, tamaño y etiquetas anteriores. Las pestañas superiores vuelven a mostrar siempre el nombre junto al icono; si falta ancho, se conserva el desplazamiento horizontal. Se mantiene la corrección de los controles del reproductor al usar HDMI.
 
@@ -72,7 +74,7 @@ La pestaña **Notas** sustituye al editor Texto: permite crear varias notas, bus
 
 El menú **⋯** del Orden del culto incluye **Eliminar todo**, con confirmación. Vacía únicamente el orden y conserva la salida actual, la biblioteca y las notas. En Biblia se retiran los botones de añadir versículos y «Separados»; puedes seguir arrastrando una selección al orden. El Himnario muestra los filtros **Todo, Himnos y Audio**.
 
-Ejecuta siempre **Abrir Culto Studio.cmd** en esta carpeta, o abre `artifacts/CultoStudio/CultoStudio.exe`. Esta es la ubicación fija del programa: las actualizaciones se publican encima de esta misma instalación y el acceso no cambia de versión. Cierra Culto Studio antes de actualizar y vuelve a abrirlo con el mismo acceso. La distribución incluye .NET y el reproductor nativo; conserva todos los archivos de esa carpeta junto al ejecutable. Windows x64.
+Ejecuta siempre **Abrir CultoPro.cmd** en esta carpeta, o abre `artifacts/CultoPro/CultoStudio.exe`. Esta es la ubicación fija del programa: las actualizaciones se publican encima de esta misma instalación y el acceso no cambia de versión. Cierra Culto Studio antes de actualizar y vuelve a abrirlo con el mismo acceso. La distribución incluye .NET y el reproductor nativo; conserva todos los archivos de esa carpeta junto al ejecutable. Windows x64.
 
 En **0.40.2**, se retiran el indicador Progreso y el botón/editor Notas. Las notas que ya existían en archivos guardados se conservan como datos. Para próximas entregas locales, usa `scripts/build.ps1 -Publish` con su carpeta predeterminada `artifacts/CultoStudio`; el script avisa si esa instalación sigue abierta. Este cambio mantiene un acceso fijo; no descarga actualizaciones de Internet automáticamente.
 

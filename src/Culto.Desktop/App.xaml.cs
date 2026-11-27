@@ -42,20 +42,20 @@ public partial class App : Application
                 File.AppendAllText(log, $"{DateTimeOffset.Now:O} {args.Exception}\n");
             }
             catch (IOException) { }
-            MessageBox.Show("No se pudo completar la acción.\n\n" + args.Exception.Message, "Eleva", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("No se pudo completar la acción.\n\n" + args.Exception.Message, "CultoPro", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         try { _workspaceSession = Services.WorkspaceSession.Open(new Services.WorkspaceStore().DirectoryPath); }
         catch (IOException error) when ((error.HResult & 0xFFFF) is 32 or 33)
         {
-            MessageBox.Show("Eleva ya está abierto con estos datos. Usa la ventana abierta o ciérrala antes de abrir otra versión para conservar tus ajustes.",
-                "Eleva", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("CultoPro ya está abierto con estos datos. Usa la ventana abierta o ciérrala antes de abrir otra versión para conservar tus ajustes.",
+                "CultoPro", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(); return;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show("No se pudo abrir la carpeta de datos.\n\n" + error.Message,
-                "Eleva", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "CultoPro", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown(); return;
         }
         base.OnStartup(e);

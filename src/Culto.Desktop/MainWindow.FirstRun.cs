@@ -47,5 +47,5 @@ public partial class MainWindow
     }
 
     private void UpdateChurchWindowTitle() => Title = string.IsNullOrEmpty(_workspace.ChurchName)
-        ? "Eleva — Consola de iglesia" : "Eleva — " + _workspace.ChurchName;
+        ? "CultoPro — Consola de iglesia" : "CultoPro — " + _workspace.ChurchName;
 }

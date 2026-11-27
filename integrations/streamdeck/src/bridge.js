@@ -31,7 +31,7 @@ export class Bridge {
     if (!response.ok) throw new Error('Bridge unavailable');
     return response.json();
   }
-  offline() { this.state = null; this.error = 'Sin conexión. Abre Eleva y activa Stream Deck.'; this.onChange(); }
+  offline() { this.state = null; this.error = 'Sin conexión. Abre CultoPro y activa Stream Deck.'; this.onChange(); }
   refresh() {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {

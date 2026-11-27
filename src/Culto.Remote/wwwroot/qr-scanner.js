@@ -62,7 +62,7 @@
       busy = true; button.disabled = true; message('Leyendo QR…');
       try {
         const target = connectionUrl(await readPhoto(file));
-        if (!target) throw new Error('Ese QR no es un enlace local de Eleva.');
+        if (!target) throw new Error('Ese QR no es un enlace local de CultoPro.');
         message('Conectando…');
         location.assign(target);
       } catch (error) {

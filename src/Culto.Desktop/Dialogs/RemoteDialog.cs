@@ -63,7 +63,7 @@ public sealed class RemoteDialog : Window
     {
         Style = (Style)Application.Current.FindResource(typeof(Window));
         _host = host; _buttons = new(buttons);
-        Title = "Control remoto — Eleva";
+        Title = "Control remoto — CultoPro";
         Width = Math.Min(822, SystemParameters.WorkArea.Width - 32);
         Height = Math.Min(722, SystemParameters.WorkArea.Height - 32);
         MinHeight = 500; MinWidth = 640;

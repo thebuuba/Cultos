@@ -45,7 +45,7 @@ $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $source 'Cul
 if ([string]::IsNullOrWhiteSpace($version) -or $version -notmatch '^\d+(\.\d+){1,3}$') { throw 'La version del ejecutable no es valida para el paquete.' }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $staging = Join-Path $output ('.staging-' + [Guid]::NewGuid().ToString('N'))
-$packageRoot = Join-Path $staging 'CultoStudio'
+$packageRoot = Join-Path $staging 'CultoPro'
 $app = Join-Path $packageRoot 'App'
 New-Item -ItemType Directory -Path $app -Force | Out-Null
 try {
@@ -71,7 +71,7 @@ try {
             Copy-Item -LiteralPath $entry.FullName -Destination $destination
         }
     }
-    foreach ($name in @('Install.ps1', 'Instalar Culto Studio.cmd')) {
+    foreach ($name in @('Install.ps1', 'Instalar CultoPro.cmd')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot ('packaging\' + $name)) -Destination $packageRoot
     }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\PRIMEROS-PASOS.md') -Destination $packageRoot
@@ -87,7 +87,7 @@ try {
         [ordered]@{ Path = $_.FullName.Substring($packageRoot.Length + 1).Replace('\', '/'); Bytes = $_.Length; Sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
     })
     [ordered]@{
-        SchemaVersion = 1; Application = 'Culto Studio'; Version = $version; Architecture = 'win-x64'
+        SchemaVersion = 1; Application = 'CultoPro'; Version = $version; Architecture = 'win-x64'
         CreatedUtc = [DateTime]::UtcNow.ToString('o'); IncludesUserProfile = $false
         IncludesBundledContent = [bool]$ContentDirectory
         RuntimeComponents = @($runtime.Assets | Select-Object Component, Version, Source, Sha256)
@@ -95,13 +95,13 @@ try {
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $packageRoot 'package-manifest.json') -Encoding UTF8
     $edition = if ($ContentDirectory) { '-Completo' } else { '' }
     if ($Installer) {
-        $package = Join-Path $output ("CultoStudio-$version-Windows-x64-Setup.exe")
+        $package = Join-Path $output ("CultoPro-$version-Windows-x64-Setup.exe")
         if (Test-Path -LiteralPath $package) { throw "Ya existe $package. Usa otra carpeta de salida para conservar el paquete anterior." }
         & $CompilerPath "/DPackageDirectory=$packageRoot" "/DAppVersion=$version" "/DInstallerOutput=$output" (Join-Path $projectRoot 'packaging\CultoStudio.iss')
         if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación del instalador EXE.' }
     }
     else {
-        $package = Join-Path $output ("CultoStudio-$version-Windows-x64$edition.zip")
+        $package = Join-Path $output ("CultoPro-$version-Windows-x64$edition.zip")
         if (Test-Path -LiteralPath $package) { throw "Ya existe $package. Usa otra carpeta de salida para conservar el paquete anterior." }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::CreateFromDirectory($staging, $package, [IO.Compression.CompressionLevel]::Fastest, $false)
@@ -115,7 +115,7 @@ try {
             installerUrl = "https://github.com/$($channel.repository)/releases/download/v$version/$([IO.Path]::GetFileName($package))"
             sha256 = $digest
             size = (Get-Item -LiteralPath $package).Length
-            notes = 'Mejoras de Eleva. Consulta las novedades en GitHub Releases.'
+            notes = 'Mejoras de CultoPro. Consulta las novedades en GitHub Releases.'
         } | ConvertTo-Json
         [IO.File]::WriteAllText((Join-Path $output 'update.json'), $updateManifest, [Text.UTF8Encoding]::new($false))
     }

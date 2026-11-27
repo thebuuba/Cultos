@@ -202,7 +202,7 @@ public sealed class SceneTileDialog : Window
     {
         _content.Items.Clear();
         _content.Items.Add(new ComboBoxItem { Content = SelectedAction == "program" ? "Tema → Propósito (dos pantallas)" : SelectedAction == "powerpoint"
-            ? "Volver al PowerPoint iniciado en Eleva" : "Usar la selección actual del equipo" });
+            ? "Volver al PowerPoint iniciado en CultoPro" : "Usar la selección actual del equipo" });
         foreach (var cue in (_fileCue is null ? _sources : new[] { _fileCue }.Concat(_sources)).Where(Matches).DistinctBy(c => c.Id))
             _content.Items.Add(new ComboBoxItem { Content = cue.Title, Tag = cue });
         _content.SelectedItem = _content.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as Cue)?.Id == _fileCue?.Id && i.Tag is not null)

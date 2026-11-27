@@ -88,7 +88,7 @@ const fixtures = name => path.join(__dirname, 'fixtures', name);
         await page.screenshot({ path: path.join(captures, name.split(' / ')[0] + '-qr-feedback.png'), fullPage: true });
         for (const fixture of ['external-qr.png', 'script-qr.png', 'credentials-qr.png', 'path-qr.png', 'query-qr.png']) {
           await page.locator('#qrPhoto').setInputFiles(fixtures(fixture));
-          await page.waitForFunction(() => /Eleva/.test(document.getElementById('qrStatus').textContent));
+          await page.waitForFunction(() => /CultoPro/.test(document.getElementById('qrStatus').textContent));
           assert.equal(page.url(), base + '/', fixture + ' must not navigate away');
           assert.equal(await page.locator('#scanQr').isEnabled(), true);
         }

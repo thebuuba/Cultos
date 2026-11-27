@@ -16,7 +16,7 @@ $expectedUrl = "https://github.com/$repository/releases/download/v$($manifest.ve
 if ($hash -ne $manifest.sha256 -or (Get-Item -LiteralPath $installer).Length -ne $manifest.size -or
     $manifest.installerUrl -ne $expectedUrl -or $version -ne $manifest.version) { throw 'El instalador no coincide con el manifiesto de publicación.' }
 $tag = 'v' + $manifest.version
-$arguments = @('release','create',$tag,'--repo',$repository,'--title',('Eleva ' + $manifest.version),'--notes-file',$notes)
+$arguments = @('release','create',$tag,'--repo',$repository,'--title',('CultoPro ' + $manifest.version),'--notes-file',$notes)
 if ($Publish) { $arguments += '--latest' } else { $arguments += '--draft' }
 $arguments += @($installer, ($installer + '.sha256'), $manifestPath)
 & gh @arguments

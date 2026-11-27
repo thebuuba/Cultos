@@ -168,7 +168,7 @@ def ebible(path, source_id):
     if empty:
         notes += "Referencias sin texto en la fuente VPL, no rellenadas: " + ", ".join(empty) + ".\n"
     if excluded:
-        notes += "Esta copia incluye los 66 libros admitidos por Culto Studio; libros adicionales de la fuente no incluidos: " + ", ".join(sorted(excluded)) + ".\n"
+        notes += "Esta copia incluye los 66 libros admitidos por CultoPro; libros adicionales de la fuente no incluidos: " + ", ".join(sorted(excluded)) + ".\n"
     return dict(name=TITLES[source_id], attribution=(f"Fuente: https://ebible.org/bible/details.php?id={source_id}\n"
                 "Conversión de formato VPL a JSON UTF-8, sin reescribir el texto de los versículos.\n" + notes + "\n".join(notice.parts)), verses=verses)
 

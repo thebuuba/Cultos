@@ -13,7 +13,7 @@ try {
         $target.StartsWith($data + '\', [StringComparison]::OrdinalIgnoreCase) -or $target.Equals($source, [StringComparison]::OrdinalIgnoreCase) -or
         $target.StartsWith($source + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Elige una carpeta de programa distinta de la carpeta de datos y del paquete.' }
     $exe = Join-Path $target 'CultoStudio.exe'
-    if (Get-Process -Name CultoStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Cierra Eleva antes de instalar o actualizar. No se cerrara automaticamente.' }
+    if (Get-Process -Name CultoStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }) { throw 'Cierra CultoPro antes de instalar o actualizar. No se cerrara automaticamente.' }
     if (-not (Test-Path -LiteralPath (Join-Path $source 'CultoStudio.exe') -PathType Leaf)) { throw 'Extrae el ZIP completo antes de instalar; falta la carpeta App.' }
     $files = @(Get-ChildItem -LiteralPath $source -Recurse -Force)
     if ($files | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { throw 'El paquete contiene enlaces no admitidos.' }
@@ -32,14 +32,14 @@ try {
         $shell = New-Object -ComObject WScript.Shell
         foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
             if (-not [string]::IsNullOrWhiteSpace($folder)) {
-                $shortcut = $shell.CreateShortcut((Join-Path $folder 'Eleva.lnk'))
+                $shortcut = $shell.CreateShortcut((Join-Path $folder 'CultoPro.lnk'))
                 $shortcut.TargetPath = $exe; $shortcut.WorkingDirectory = $target; $shortcut.IconLocation = "$exe,0"
-                $shortcut.Description = 'Eleva'; $shortcut.Save()
+                $shortcut.Description = 'CultoPro'; $shortcut.Save()
             }
         }
     }
-    Write-Output "Eleva instalado en: $target"
-    Write-Output 'Abre Eleva desde el acceso directo o desde CultoStudio.exe.'
+    Write-Output "CultoPro instalado en: $target"
+    Write-Output 'Abre CultoPro desde el acceso directo o desde CultoStudio.exe.'
     Write-Output 'Tus datos existentes se conservan en LocalAppData\CultoStudio. No se abre el programa automaticamente.'
     if (Test-Path -LiteralPath (Join-Path $target 'Content\content-manifest.json')) {
         Write-Output 'Instalacion completa: himnario, Biblias y fondos incluidos para usar sin internet.'

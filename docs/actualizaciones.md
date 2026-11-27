@@ -1,8 +1,8 @@
-# Actualizaciones de Culto Studio
+# Actualizaciones de CultoPro
 
-Desde la versión 0.43.0, Culto Studio comprueba las versiones estables de `thebuuba/Cultos` en GitHub Releases al abrir. El aviso aparece en la barra inferior, sin abrir ventanas ni cambiar la proyección. En **Configuración → Buscar actualizaciones…** se puede comprobar manualmente. **Buscar actualizaciones al abrir** permite desactivar la comprobación inicial.
+Desde la versión 0.43.0, CultoPro comprueba las versiones estables de `thebuuba/Cultos` en GitHub Releases al abrir. El aviso aparece en la barra inferior, sin abrir ventanas ni cambiar la proyección. En **Configuración → Buscar actualizaciones…** se puede comprobar manualmente. **Buscar actualizaciones al abrir** permite desactivar la comprobación inicial.
 
-La persona pulsa el aviso, descarga el instalador y elige **Instalar y cerrar Culto Studio**. Se verifica tamaño y SHA-256 antes de ofrecer la instalación. Si hay una salida abierta, debe confirmar expresamente que se detendrá. El culto se guarda por el cierre normal; un error al guardar cancela la instalación. La descarga se puede cancelar y se puede aplazar la instalación. Una descarga completa se reutiliza solo después de comprobar su integridad otra vez.
+La persona pulsa el aviso, descarga el instalador y elige **Instalar y cerrar CultoPro**. Se verifica tamaño y SHA-256 antes de ofrecer la instalación. Si hay una salida abierta, debe confirmar expresamente que se detendrá. El culto se guarda por el cierre normal; un error al guardar cancela la instalación. La descarga se puede cancelar y se puede aplazar la instalación. Una descarga completa se reutiliza solo después de comprobar su integridad otra vez.
 
 El programa no instala en segundo plano ni requiere una cuenta de GitHub del usuario. No envía su biblioteca ni sus ajustes. Sin internet, el trabajo local sigue funcionando. El canal usa HTTPS y permite instaladores de la misma release del repositorio configurado. La verificación SHA-256 detecta corrupción; no sustituye la firma digital del editor ni protege ante el compromiso de la cuenta que publica.
 

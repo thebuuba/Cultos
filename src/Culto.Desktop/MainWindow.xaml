@@ -8,7 +8,7 @@
         xmlns:projection="clr-namespace:Culto.Desktop.Projection"
         xmlns:services="clr-namespace:Culto.Desktop.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-        Title="Eleva — Consola de iglesia" Width="1480" Height="900"
+        Title="CultoPro — Consola de iglesia" Width="1480" Height="900"
         MinWidth="1200" MinHeight="680" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}">
   <Window.Resources>
@@ -306,9 +306,9 @@
     <Grid Margin="6,4,6,8" MinHeight="44">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Eleva">
-          <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de Eleva"/>
-          <TextBlock Text="eleva" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="CultoPro">
+          <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de CultoPro"/>
+          <TextBlock Text="CultoPro" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
         </StackPanel>
         <Button x:Name="FileMenuButton" Content="_Archivo" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick" AutomationProperties.Name="Archivo">
           <Button.ContextMenu><ContextMenu>
@@ -1165,7 +1165,7 @@
 <Border x:Name="YouTubePanel" Background="{StaticResource YouTubePanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de Eleva." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
+              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de CultoPro." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
               <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="Detectar YouTube" Click="RefreshYouTubeClick" Padding="9,5" MinHeight="32" FontSize="12" AutomationProperties.Name="Detectar YouTube en Chrome"/>

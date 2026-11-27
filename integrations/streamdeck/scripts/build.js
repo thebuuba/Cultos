@@ -1,7 +1,6 @@
 import { build } from 'esbuild';
 import { mkdir, writeFile, readFile, cp } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-import { deflateSync } from 'node:zlib';
 import { actions } from '../src/state.js';
 
 const root = resolve(import.meta.dirname, '..');
@@ -32,23 +31,13 @@ const paths = {
 for (const [kind, path] of Object.entries(paths)) {
   await writeFile(join(output, `imgs/${kind}.svg`), `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><path d="${path}" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
 }
-// A deterministic PNG category/plugin icon requires no external image conversion runtime.
-function crc(buffer) { let value = 0xffffffff; for (const byte of buffer) { value ^= byte; for (let i = 0; i < 8; i++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0); } return (value ^ 0xffffffff) >>> 0; }
-function chunk(type, data) { const name = Buffer.from(type), length = Buffer.alloc(4), checksum = Buffer.alloc(4); length.writeUInt32BE(data.length); checksum.writeUInt32BE(crc(Buffer.concat([name, data]))); return Buffer.concat([length, name, data, checksum]); }
-function png(size, category = false) {
-  const rows = Buffer.alloc((size * 4 + 1) * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const index = y * (size * 4 + 1) + 1 + x * 4; const cross = (x > size * .4 && x < size * .6 && y > size * .22 && y < size * .78) || (x > size * .22 && x < size * .78 && y > size * .4 && y < size * .58); rows.set(cross ? [255, 255, 255, 255] : category ? [0, 0, 0, 0] : [25, 59, 96, 255], index); }
-  const header = Buffer.alloc(13); header.writeUInt32BE(size, 0); header.writeUInt32BE(size, 4); header[8] = 8; header[9] = 6;
-  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
-}
-await writeFile(join(output, 'imgs/plugin.png'), png(256));
-await writeFile(join(output, 'imgs/plugin@2x.png'), png(512));
-await writeFile(join(output, 'imgs/category.png'), png(28, true));
-await writeFile(join(output, 'imgs/category@2x.png'), png(56, true));
+// Reuse the same native-rendered CultoPro logo as the desktop application.
+for (const [name, size] of [['plugin', 256], ['plugin@2x', 512], ['category', 28], ['category@2x', 56]])
+  await cp(join(root, 'assets', `CultoPro-${size}.png`), join(output, `imgs/${name}.png`));
 const manifest = {
   $schema: 'https://schemas.elgato.com/streamdeck/plugins/manifest.json',
-  Actions: Object.entries(actions).map(([kind, [name]]) => ({ UUID: `com.cultostudio.control.${kind}`, Name: name, Icon: `imgs/${kind}`, Controllers: ['Keypad'], SupportedInMultiActions: false, UserTitleEnabled: false, States: [{ Image: `imgs/${kind}`, TitleAlignment: 'bottom', FontSize: 11 }], Tooltip: `${name} en Eleva`, PropertyInspectorPath: 'ui/inspector.html' })),
-  Author: 'Eleva', Name: 'Eleva', Description: 'Control nativo local de proyección, escenas y orden del culto.', Category: 'Eleva', CategoryIcon: 'imgs/category', Icon: 'imgs/plugin',
+  Actions: Object.entries(actions).map(([kind, [name]]) => ({ UUID: `com.cultostudio.control.${kind}`, Name: name, Icon: `imgs/${kind}`, Controllers: ['Keypad'], SupportedInMultiActions: false, UserTitleEnabled: false, States: [{ Image: `imgs/${kind}`, TitleAlignment: 'bottom', FontSize: 11 }], Tooltip: `${name} en CultoPro`, PropertyInspectorPath: 'ui/inspector.html' })),
+  Author: 'CultoPro', Name: 'CultoPro', Description: 'Control nativo local de proyección, escenas y orden del culto.', Category: 'CultoPro', CategoryIcon: 'imgs/category', Icon: 'imgs/plugin',
   CodePath: 'bin/plugin.js', UUID: 'com.cultostudio.control', Version: '1.0.0.0', SDKVersion: 2,
   Nodejs: { Version: '24' }, OS: [{ Platform: 'windows', MinimumVersion: '10' }], Software: { MinimumVersion: '7.1' }
 };

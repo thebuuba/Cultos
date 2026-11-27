@@ -1,4 +1,4 @@
-param([string]$ApplicationDirectory = 'artifacts\CultoStudio')
+param([string]$ApplicationDirectory = 'artifacts\CultoPro')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $pluginRoot = Join-Path $projectRoot 'integrations\streamdeck'
