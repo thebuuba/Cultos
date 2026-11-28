@@ -4,6 +4,19 @@ public enum CueKind { Text, Bible, Image, Video, Audio, PowerPoint, WindowCaptur
 
 public sealed record ProgramTitle(string ThemeImagePath, string PurposeImagePath, string ThemeText = "", string PurposeText = "");
 
+public sealed record BiblePageVerse(int Verse, int EndVerse, string Text)
+{
+    public string Number => EndVerse > Verse ? $"{Verse}-{EndVerse}" : Verse.ToString();
+}
+
+public sealed record BiblePageContext(
+    string Book,
+    int BookIndex,
+    int Chapter,
+    int VerseStart,
+    int VerseEnd,
+    IReadOnlyList<BiblePageVerse> ChapterVerses);
+
 public sealed class Cue
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -20,6 +33,8 @@ public sealed class Cue
     public ProgramTitle? ProgramTitle { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public int ProgramTitlePage { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public BiblePageContext? BiblePage { get; set; }
     public WindowCaptureOptions? Capture { get; set; }
     public BrowserSourceOptions? Browser { get; set; }
     public SceneComposition? Scene { get; set; }

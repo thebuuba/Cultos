@@ -25,6 +25,8 @@
     <Resource Include="Assets/Fonts/*.ttf" />
     <Resource Include="Assets/CultoStudio.ico" />
     <Resource Include="Assets/CultoStudio.png" />
+    <Resource Include="Assets/Transitions/*.png" />
+    <Resource Include="Assets/Transitions/*.jpg" />
     <None Update="Assets/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Assets/Licenses/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../Culto.Core/Culto.Core.csproj" />

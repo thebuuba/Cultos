@@ -367,5 +367,129 @@ internal static partial class Program
             });
             Check(original.BackgroundImagePath == missing, "Missing-image fallback mutated source");
         });
+
+        Test("Open Bible mode toggles, previews, persists, and renders photorealistic macro captures", () =>
+        {
+            var doc = new BibleDocument
+            {
+                Name = "Reina-Valera 1960",
+                Verses =
+                [
+                    new BibleVerse("Juan", 3, 12, "Si os he dicho cosas terrenales, y no creéis, ¿cómo creeréis si os dijere las celestiales?"),
+                    new BibleVerse("Juan", 3, 13, "Nadie subió al cielo, sino el que descendió del cielo; el Hijo del Hombre, que está en el cielo."),
+                    new BibleVerse("Juan", 3, 14, "Y como Moisés levantó la serpiente en el desierto, así es necesario que el Hijo del Hombre sea levantado,"),
+                    new BibleVerse("Juan", 3, 15, "para que todo aquel que en él cree, no se pierda, mas tenga vida eterna."),
+                    new BibleVerse("Juan", 3, 16, "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna."),
+                    new BibleVerse("Juan", 3, 17, "Porque no envió Dios a su Hijo al mundo para condenar al mundo, sino para que el mundo sea salvo por él."),
+                    new BibleVerse("Juan", 3, 18, "El que en él cree, no es condenado; pero el que no cree, ya ha sido condenado, porque no ha creído en el nombre del unigénito Hijo de Dios."),
+                    new BibleVerse("Juan", 3, 19, "Y esta es la condenación: que la luz vino al mundo, y los hombres amaron más las tinieblas que la luz, porque sus obras eran malas."),
+                    new BibleVerse("Juan", 3, 20, "Porque todo aquel que hace lo malo, aborrece la luz y no viene a la luz, para que sus obras no sean reprendidas."),
+                    new BibleVerse("Juan", 3, 21, "Mas el que practica la verdad viene a la luz, para que sea manifiesto que sus obras son hechas en Dios.")
+                ]
+            };
+            var catalog = new BibleCatalog(doc);
+            var juan316 = catalog.ToCue(doc.Verses[4]);
+
+            var dialog = new BibleStyleDialog(new BibleVisualStyle(), juan316);
+            Check(Exercise(dialog, editor =>
+            {
+                Control<ListBox>(editor, "BibleStyleSections").SelectedIndex = 2;
+                editor.UpdateLayout();
+                var openCheck = Control<CheckBox>(editor, "BibleOpenMode");
+                var openTheme = Control<ComboBox>(editor, "BibleOpenTheme");
+                var openDuration = Control<Slider>(editor, "BibleOpenDuration");
+                Check(openCheck.IsChecked == false && !openTheme.IsEnabled && !openDuration.IsEnabled,
+                    "Open Bible controls should start disabled when mode is off");
+                openCheck.IsChecked = true;
+                Check(openTheme.IsEnabled && openDuration.IsEnabled, "Enabling Open Bible mode did not activate its controls");
+                openTheme.SelectedValue = "Parchment";
+                openDuration.Value = 2000;
+                var preview = Field<ProjectionSurface>(editor, "_preview");
+                Check(preview.BibleStyle.OpenBibleMode && preview.BibleStyle.OpenBibleTheme == "Parchment"
+                    && preview.BibleStyle.OpenBibleDurationMilliseconds == 2000, "Open Bible draft did not update preview");
+                Click(editor, "TestBibleTransitionButton");
+                Check(preview.IsTransitioning, "Open Bible preview animation did not start");
+                Click(editor, "SaveBibleStyleButton");
+            }) == true, "Open Bible settings were not saved");
+
+            var saved = dialog.EditedStyle;
+            Check(saved.OpenBibleMode && saved.OpenBibleTheme == "Parchment" && saved.OpenBibleDurationMilliseconds == 2000,
+                "Saved Open Bible style lost values");
+
+            var reopened = new BibleStyleDialog(saved, juan316);
+            Exercise(reopened, editor =>
+            {
+                Control<ListBox>(editor, "BibleStyleSections").SelectedIndex = 2;
+                editor.UpdateLayout();
+                Check(Control<CheckBox>(editor, "BibleOpenMode").IsChecked == true
+                    && Control<ComboBox>(editor, "BibleOpenTheme").SelectedValue as string == "Parchment"
+                    && Math.Abs(Control<Slider>(editor, "BibleOpenDuration").Value - 2000) < 1,
+                    "Reopening Bible editor lost Open Bible settings");
+                Click(editor, "CancelBibleStyleButton");
+            });
+
+            // Capture photorealistic Open Bible phases deterministically
+            var captureDir = System.IO.Path.Combine(Environment.CurrentDirectory, ".tools", "transitions-new");
+            System.IO.Directory.CreateDirectory(captureDir);
+            using var surface = new ProjectionSurface(preview: false)
+            {
+                Width = 1280, Height = 720,
+                BibleStyle = new BibleVisualStyle { OpenBibleMode = true, OpenBibleTheme = "Cinema", FontFamily = "Georgia", FontSize = 68, ShowVersion = true }
+            };
+            var host = new Window
+            {
+                Width = 1280, Height = 720, WindowStyle = WindowStyle.None, AllowsTransparency = false,
+                ShowInTaskbar = false, Left = -3000, Top = -3000, Content = surface
+            };
+            host.Show();
+            try
+            {
+                surface.ShowCue(juan316);
+                void CapturePhase(double p, string fileName)
+                {
+                    surface.SeekOpenBibleAnimation(p, sameChapterGlide: false, flipDirection: 1);
+                    host.UpdateLayout();
+                    PumpFor(30);
+                    CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, fileName));
+                }
+                CapturePhase(0.24, "open-bible-flip.png");
+                CapturePhase(0.56, "open-bible-highlight.png");
+                CapturePhase(1.00, "open-bible-macro.png");
+
+                // Verify seamless pull-back continuity when jumping to a distant book (Juan 3:16 -> Salmos 23:1)
+                var salmosDoc = new BibleDocument
+                {
+                    Name = "Reina-Valera 1960",
+                    Verses =
+                    [
+                        new BibleVerse("Salmos", 23, 1, "Jehová es mi pastor; nada me faltará."),
+                        new BibleVerse("Salmos", 23, 2, "En lugares de delicados pastos me hará descansar; junto a aguas de reposo me pastoreará."),
+                        new BibleVerse("Salmos", 23, 3, "Confortará mi alma; me guiará por sendas de justicia por amor de su nombre."),
+                        new BibleVerse("Salmos", 23, 4, "Aunque ande en valle de sombra de muerte, no temeré mal alguno, porque tú estarás conmigo.")
+                    ]
+                };
+                var salmos23 = new BibleCatalog(salmosDoc).ToCue(salmosDoc.Verses[0]);
+                var juan17 = catalog.ToCue(doc.Verses[5]);
+
+                surface.TransitionTo(juan17);
+                Check(surface.IsTransitioning && surface.OpenBibleMotionModeName == "SameChapterGlide",
+                    "Nearby verse in same chapter should use SameChapterGlide");
+                surface.ShowCue(juan316);
+
+                surface.TransitionTo(salmos23);
+                Check(surface.IsTransitioning && surface.OpenBibleMotionModeName == "PullBackAndSearch",
+                    "Distant verse jump should trigger continuous PullBackAndSearch instead of cutting");
+
+                // Capture mid pull-back and mid backward page-flip of continuous transition
+                surface.SeekOpenBibleCurrentAnimation(0.14);
+                host.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, "open-bible-pullback.png"));
+
+                surface.SeekOpenBibleCurrentAnimation(0.42);
+                host.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, "open-bible-pullback-flip.png"));
+            }
+            finally { host.Close(); }
+        });
     }
 }

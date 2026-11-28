@@ -6,11 +6,43 @@ namespace Culto.Desktop;
 
 public partial class MainWindow
 {
+    private bool _updatingOpenBibleToggle;
+
+    private void SyncOpenBibleToggle()
+    {
+        if (OpenBibleModeToggle is null) return;
+        _updatingOpenBibleToggle = true;
+        try { OpenBibleModeToggle.IsChecked = _workspace.BibleStyle.OpenBibleMode; }
+        finally { _updatingOpenBibleToggle = false; }
+    }
+
+    private void OpenBibleModeToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || _updatingOpenBibleToggle) return;
+        var enabled = OpenBibleModeToggle.IsChecked == true;
+        var next = (_workspace.BibleStyle with { OpenBibleMode = enabled }).Normalize();
+        if (!ApplyBibleStyle(next))
+        {
+            SyncOpenBibleToggle();
+            return;
+        }
+        if (_output is not null) _output.BibleStyle = next;
+        SetStatus(enabled ? "Modo Biblia abierta activado." : "Modo Biblia abierta desactivado.");
+    }
+
+    private Cue? EnrichBiblePageContext(Cue? cue)
+    {
+        if (cue?.Kind == CueKind.Bible && cue.BiblePage is null && _bible is not null)
+            cue.BiblePage = _bible.TryBuildPageContextFromReference(cue.Reference);
+        return cue;
+    }
+
     private void BibleStyleClick(object sender, RoutedEventArgs e)
     {
         var example = _session.Prepared?.Kind == CueKind.Bible ? _session.Prepared
             : (BibleResults.SelectedItem as BibleResult)?.Cue ?? _bibleReading.FirstOrDefault()
                 ?? new Cue { Kind = CueKind.Bible, Title = "Vista previa", Body = "Texto bíblico", Reference = "Referencia", Version = "Biblia" };
+        EnrichBiblePageContext(example);
         var dialog = new BibleStyleDialog(_workspace.BibleStyle, example, _workspace.Transitions)
         { Owner = this, PersistStyle = ApplyBibleStyle };
         dialog.ShowDialog();
@@ -22,6 +54,7 @@ public partial class MainWindow
         var next = style.Normalize();
         _workspace.BibleStyle = next;
         if (!SaveWorkspace()) { _workspace.BibleStyle = previous; return false; }
+        SyncOpenBibleToggle();
         _preview.BibleStyle = next.Normalize();
         if (_session.Prepared?.Kind == CueKind.Bible)
         {
@@ -43,7 +76,7 @@ public partial class MainWindow
         if (_output is null) return;
         var preserve = _preserveAudioForNextCue;
         _preserveAudioForNextCue = false;
-        var cue = WithYouTubeLayout(_session.Live);
+        var cue = EnrichBiblePageContext(WithYouTubeLayout(_session.Live));
         _output.BibleStyle = bibleStyle;
         _output.Transitions = transitions;
         _output.BackgroundImagePath = CurrentBackgroundPath;
@@ -51,7 +84,6 @@ public partial class MainWindow
         if (cue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame) cue = frame;
         if (_session.IsTextHidden && !_session.IsBlackout && _logoSlides.IsRunning)
         {
-            _output.Transitions = transitions with { Kind = "Dissolve", DurationMilliseconds = _workspace.LogoPlayback.Normalize().TransitionMilliseconds };
             if (_preserveAudioForBackdrop) _output.TransitionVisual(cue, false, true);
             else _output.TransitionToBackdrop(cue, false, true);
             _logoAwaitingOutput = false;

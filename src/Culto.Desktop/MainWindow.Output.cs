@@ -16,6 +16,7 @@ public partial class MainWindow
     private void ProjectPreparedWithoutActivation() => ProjectPreparedCore(activate: false);
     private void ProjectPreparedCore(bool activate, bool preserve = false, bool resolveYouTube = true)
     {
+        if (TryFinishManualTBarOnProject(activate)) return;
         if (resolveYouTube && TryHandlePreparedScene(activate, preserve, out _)) return;
         _preserveAudioForNextCue = false;
         var cue = _session.Prepared;
@@ -134,6 +135,7 @@ public partial class MainWindow
             _output.BibleStyle = _workspace.BibleStyle.Normalize();
             _output.Transitions = _workspace.Transitions.Normalize();
             _output.PlaybackError += OnOutputPlaybackError;
+            AttachOutputTBarEvents(_output);
             var initialCue = WithYouTubeLayout(_session.Live);
             _output.ShowCue(initialCue, blackout: true);
             _output.ShowCue(initialCue, _session.IsBlackout, _session.IsTextHidden);
@@ -215,6 +217,7 @@ public partial class MainWindow
     }
     private void CloseOutput()
     {
+        ResetTBarUi();
         _clockOverlayOrderCursor = null; _activeClockOverlayCue = null;
         _youTubeLinkProjection?.Cancel();
         _videoListPlayback.Cancel();

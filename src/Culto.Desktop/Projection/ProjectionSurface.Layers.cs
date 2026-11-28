@@ -21,6 +21,16 @@ public sealed partial class ProjectionSurface
         if (_mixer is not null) _mixer.ReplaySceneAnimations();
         else StartSceneAnimations();
     }
+    public void ReplaySceneExit()
+    {
+        if (_mixer is not null) _mixer.ReplaySceneExit();
+        else BeginSceneExit();
+    }
+    public void SeekSceneAnimations(double elapsedMilliseconds, bool exit = false)
+    {
+        if (_mixer is not null) _mixer.SeekSceneAnimations(elapsedMilliseconds, exit);
+        else _sceneCanvas?.SeekAnimation(elapsedMilliseconds, exit);
+    }
     internal IReadOnlyList<LiveSceneLayer> GetLiveLayers() => _sceneCanvas?.GetLiveLayers() ?? Array.Empty<LiveSceneLayer>();
 
     private void ShowScene(Cue cue, bool paused)

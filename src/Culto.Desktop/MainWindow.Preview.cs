@@ -12,6 +12,7 @@ public partial class MainWindow
         && !(_preparedBibleStyleChanged && _session.Prepared?.Kind == CueKind.Bible);
     private void RenderPreparedPreview()
     {
+        if (_tBarActive && _tBarPreparedCue?.Id != _session.Prepared?.Id) CancelTBarIfActive();
         var cue = WithYouTubeLayout(_session.Prepared);
         _preview.BibleStyle = _workspace.BibleStyle.Normalize();
         PreparedMediaCover.Cue = cue;

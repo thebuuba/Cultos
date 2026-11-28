@@ -25,7 +25,23 @@ public sealed partial class ProjectionSurface
         get => _mixer?.Transitions ?? _transitions with { };
         set { _transitions = (value ?? new()).Normalize(); if (_mixer is not null) _mixer.Transitions = _transitions; }
     }
-    public bool IsTransitioning => _mixer?.IsTransitioning ?? (_pendingPresentation is not null || _dissolve.Visibility == Visibility.Visible || _bibleTextAnimating);
+    public bool IsTransitioning => _mixer?.IsTransitioning ?? (_pendingPresentation is not null || _dissolve.Visibility == Visibility.Visible || _bibleTextAnimating || _openBibleView?.IsAnimating == true);
+    public bool IsManualTransitionActive => _mixer?.IsManualTransitionActive == true;
+    public double ManualTransitionProgress => _mixer?.ManualTransitionProgress ?? 0;
+    public event Action<double>? ManualTransitionProgressChanged
+    {
+        add { if (_mixer is not null) _mixer.ManualTransitionProgressChanged += value; }
+        remove { if (_mixer is not null) _mixer.ManualTransitionProgressChanged -= value; }
+    }
+    public event Action<bool>? ManualTransitionCompleted
+    {
+        add { if (_mixer is not null) _mixer.ManualTransitionCompleted += value; }
+        remove { if (_mixer is not null) _mixer.ManualTransitionCompleted -= value; }
+    }
+    public bool BeginManualTransition(Cue cue) => _mixer?.BeginManualTransition(cue) == true;
+    public void SetManualTransitionProgress(double progress) => _mixer?.SetManualTransitionProgress(progress);
+    public void CommitManualTransition(bool immediate = false) => _mixer?.CommitManualTransition(immediate);
+    public void CancelManualTransition() => _mixer?.CancelManualTransition();
 
     private void InitializeDissolve()
     {
@@ -41,7 +57,7 @@ public sealed partial class ProjectionSurface
         SuppressClockOverlay(false);
         if (_mixer is not null) { _mixer.TransitionTo(cue); return; }
         var kind = cue.Kind == CueKind.Bible && _bibleStyle.Transition != "System" ? _bibleStyle.Transition : _transitions.Kind;
-        Present(CreatePresentation(cue, false, false, (kind != "Cut" || cue.Kind == CueKind.Bible && _bibleStyle.UsesTextTransition)) with { AnimateAudio = true });
+        Present(CreatePresentation(cue, false, false, (kind != "Cut" || cue.Kind == CueKind.Bible && (_bibleStyle.UsesTextTransition || _bibleStyle.OpenBibleMode))) with { AnimateAudio = true });
     }
 
     public void TransitionToBackdrop(Cue? live, bool blackout, bool hideText)
@@ -54,6 +70,14 @@ public sealed partial class ProjectionSurface
     private void TransitionToCore(Presentation presentation)
     {
         if (_disposed) return;
+        if (presentation.Cue?.Kind == CueKind.Bible && !presentation.Blackout && !presentation.HideText
+            && !presentation.PauseAfter && presentation.BibleStyle.OpenBibleMode)
+        {
+            var previousSnapshot = CaptureOpenBibleSnapshot();
+            ShowCueCore(presentation.Cue);
+            BeginOpenBibleAnimation(previousSnapshot, forceFull: previousSnapshot is null);
+            return;
+        }
         if (presentation.Cue?.Kind == CueKind.Bible && !presentation.Blackout && !presentation.HideText
             && !presentation.PauseAfter && presentation.BibleStyle.UsesTextTransition)
         {
@@ -126,6 +150,7 @@ public sealed partial class ProjectionSurface
     private void CancelDissolve()
     {
         CancelBibleTextTransition();
+        _openBibleView?.StopAnimation();
         _moveCancellation?.Cancel();
         _latestMoveMap = null;
         _dissolveGeneration++;

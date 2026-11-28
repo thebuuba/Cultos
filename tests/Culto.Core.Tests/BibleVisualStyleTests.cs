@@ -95,4 +95,66 @@ public class BibleVisualStyleTests
         Assert.True(copy.Bold && copy.Italic);
         Assert.Equal(96, copy.FontSize);
     }
+
+    [Fact]
+    public void OpenBibleModeDefaultsOffAndNormalizesThemeAndDuration()
+    {
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<BibleVisualStyle>("""{"FontFamily":"Georgia"}""")!.Normalize();
+        Assert.False(legacy.OpenBibleMode);
+        Assert.Equal("Cinema", legacy.OpenBibleTheme);
+        Assert.Equal(2400, legacy.OpenBibleDurationMilliseconds);
+
+        var custom = new BibleVisualStyle
+        {
+            OpenBibleMode = true,
+            OpenBibleTheme = "Parchment",
+            OpenBibleDurationMilliseconds = 3200,
+            Transition = "TextRise"
+        }.Normalize();
+        Assert.True(custom.OpenBibleMode);
+        Assert.Equal("Parchment", custom.OpenBibleTheme);
+        Assert.Equal(3200, custom.OpenBibleDurationMilliseconds);
+        Assert.False(custom.UsesTextTransition);
+
+        var restored = System.Text.Json.JsonSerializer.Deserialize<BibleVisualStyle>(
+            System.Text.Json.JsonSerializer.Serialize(custom))!.Normalize();
+        Assert.Equal(custom, restored);
+
+        var invalid = (custom with { OpenBibleTheme = "Unknown", OpenBibleDurationMilliseconds = 500 }).Normalize();
+        Assert.Equal("Cinema", invalid.OpenBibleTheme);
+        Assert.Equal(1400, invalid.OpenBibleDurationMilliseconds);
+        var tooLong = (custom with { OpenBibleDurationMilliseconds = 99999 }).Normalize();
+        Assert.Equal(4000, tooLong.OpenBibleDurationMilliseconds);
+    }
+
+    [Fact]
+    public void BibleCatalogPopulatesChapterPageContextOnCues()
+    {
+        var doc = new BibleDocument
+        {
+            Name = "RVR1960",
+            Verses =
+            [
+                new BibleVerse("Juan", 3, 15, "para que todo aquel que en él cree..."),
+                new BibleVerse("Juan", 3, 16, "Porque de tal manera amó Dios al mundo..."),
+                new BibleVerse("Juan", 3, 17, "Porque no envió Dios a su Hijo al mundo...")
+            ]
+        };
+        var catalog = new BibleCatalog(doc);
+        var cue = catalog.ToCue(doc.Verses[1]);
+        Assert.NotNull(cue.BiblePage);
+        Assert.Equal("Juan", cue.BiblePage!.Book);
+        Assert.Equal(42, cue.BiblePage.BookIndex);
+        Assert.Equal(3, cue.BiblePage.Chapter);
+        Assert.Equal(16, cue.BiblePage.VerseStart);
+        Assert.Equal(16, cue.BiblePage.VerseEnd);
+        Assert.Equal(3, cue.BiblePage.ChapterVerses.Count);
+
+        var copy = cue.Copy();
+        Assert.Equal(cue.BiblePage, copy.BiblePage);
+        var fromRef = catalog.TryBuildPageContextFromReference("Juan 3:16-17");
+        Assert.NotNull(fromRef);
+        Assert.Equal(16, fromRef!.VerseStart);
+        Assert.Equal(17, fromRef.VerseEnd);
+    }
 }

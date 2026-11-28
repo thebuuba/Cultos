@@ -137,7 +137,7 @@ public partial class MainWindow
         if (next is null) return;
         if (!TrySelectLogoFrame(next)) { StopLogo(); SetStatus("Logo no tiene imágenes disponibles.", true); return; }
         _logoAwaitingOutput = true;
-        ApplyBackdropTransition();
+        ApplyBackdropTransition(logoSlideCycle: true);
     }
 
     private void StopLogo()

@@ -262,6 +262,62 @@ internal static partial class Program
                 Check(((IReadOnlyList<RemoteScene>)Call(window, "BuildRemoteScenes")!).Single(s => s.Id == tile.Id).Active, "Layered scene lacks active marker");
                 Call(window, "CloseOutput");
             });
+            Test("Logo + Background clash choreography converges vertically, scrubs timeline and stays settled", () =>
+            {
+                var bgPath = Path.Combine(store.DirectoryPath, "clash-bg.png");
+                var logoPath = Path.Combine(store.DirectoryPath, "clash-logo.png");
+                void WriteSamplePng(string path, int w, int h, Action<System.Windows.Media.DrawingContext> draw)
+                {
+                    var dv = new System.Windows.Media.DrawingVisual();
+                    using (var dc = dv.RenderOpen()) draw(dc);
+                    var rtb = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    rtb.Render(dv);
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                    enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(rtb));
+                    using var fs = File.Create(path); enc.Save(fs);
+                }
+                WriteSamplePng(bgPath, 640, 360, dc =>
+                {
+                    dc.DrawRectangle(new System.Windows.Media.LinearGradientBrush(
+                        System.Windows.Media.Color.FromRgb(18, 42, 74),
+                        System.Windows.Media.Color.FromRgb(10, 20, 34), 90), null, new Rect(0, 0, 640, 360));
+                    dc.DrawEllipse(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(60, 36, 178, 126)), null, new Point(320, 180), 220, 130);
+                });
+                WriteSamplePng(logoPath, 260, 260, dc =>
+                {
+                    // Transparent background PNG with golden emblem circle
+                    dc.DrawEllipse(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(13, 115, 232)),
+                        new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 8), new Point(130, 130), 100, 100);
+                    dc.DrawRectangle(System.Windows.Media.Brushes.White, null, new Rect(118, 65, 24, 130));
+                    dc.DrawRectangle(System.Windows.Media.Brushes.White, null, new Rect(80, 105, 100, 24));
+                });
+
+                var bgCue = MediaLibrary.FromFile(bgPath);
+                bgCue.Title = "Fondo culto";
+                var dialog = new SceneLayersDialog(null, [bgCue], Preview, logoPath) { Owner = window };
+                var outDir = Path.Combine(Environment.CurrentDirectory, ".tools", "transitions-new");
+                Directory.CreateDirectory(outDir);
+                Modal(dialog, () =>
+                {
+                    Click(dialog, "Añadir seleccionada");
+                    Click(dialog, "+ Añadir Logo");
+                    var clashBtn = Descendants(dialog).OfType<Button>().Single(b => b.Name == "Choreography_logo_clash");
+                    clashBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var scene = Field<SceneComposition>(dialog, "_scene");
+                    Check(scene.ImpactOnMeet, "Logo clash choreography did not enable impact pulse");
+                    Check(scene.Layers.Count == 2 && scene.Layers[0].Animation.Entrance == "ZoomRiseUp" && scene.Layers[1].Animation.Entrance == "ZoomDropDown",
+                        "Logo clash did not assign opposing vertical zooms");
+                    Check(scene.Layers.All(l => l.Animation.HoldMilliseconds == 0), "Objects did not configure indefinite hold");
+
+                    var scrubber = Descendants(dialog).OfType<Slider>().Single(s => s.Name == "LayerTimelineScrubber");
+                    scrubber.Value = 160; dialog.UpdateLayout(); PumpFor(60);
+                    CaptureDesignWindow(dialog, Path.Combine(outDir, "layer-clash-mid.png"));
+                    scrubber.Value = 500; dialog.UpdateLayout(); PumpFor(60);
+                    CaptureDesignWindow(dialog, Path.Combine(outDir, "layer-clash-settled.png"));
+                    Click(dialog, "Guardar capas");
+                });
+                Check(dialog.SelectedCue?.Scene is { ImpactOnMeet: true, Layers.Count: 2 }, "Saved clash scene lost layers or impact flag");
+            });
         }
         finally
         {

@@ -21,8 +21,11 @@ public sealed record BibleVisualStyle
     public string? ReferenceTransition { get; set; }
     public string FavoriteTransitions { get; set; } = "";
     public int TransitionMilliseconds { get; set; } = 400;
+    public bool OpenBibleMode { get; set; }
+    public string OpenBibleTheme { get; set; } = "Cinema";
+    public int OpenBibleDurationMilliseconds { get; set; } = 2400;
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool UsesTextTransition => BibleTextTransitionCatalog.TryGet(Transition, out _) || ReferenceTransition is not null;
+    public bool UsesTextTransition => !OpenBibleMode && (BibleTextTransitionCatalog.TryGet(Transition, out _) || ReferenceTransition is not null);
 
     public BibleVisualStyle Normalize() => this with
     {
@@ -42,7 +45,9 @@ public sealed record BibleVisualStyle
             .Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Where(id => BibleTextTransitionCatalog.TryGet(id, out _))
             .Distinct(StringComparer.Ordinal).Take(64)),
-        TransitionMilliseconds = Math.Clamp(TransitionMilliseconds, 100, 2000)
+        TransitionMilliseconds = Math.Clamp(TransitionMilliseconds, 100, 2000),
+        OpenBibleTheme = OpenBibleTheme is "Parchment" or "Ivory" ? OpenBibleTheme : "Cinema",
+        OpenBibleDurationMilliseconds = Math.Clamp(OpenBibleDurationMilliseconds, 1400, 4000)
     };
 
     public static bool ValidColor(string? value) => value is not null && Regex.IsMatch(value, "^#[0-9a-fA-F]{6}$");

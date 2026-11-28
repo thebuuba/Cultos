@@ -129,8 +129,13 @@ internal static partial class Program
                 workspace.BackgroundImages = [imagePath, secondImagePath];
                 workspace.BackgroundImagePath = imagePath;
                 workspace.LogoPlayback = new LogoPlaybackOptions { IntervalSeconds = 1, TransitionMilliseconds = 100 };
+                var oldTransitions = workspace.Transitions;
+                workspace.Transitions = new TransitionOptions { Kind = "StopMotionLogos", DurationMilliseconds = 250 };
                 Click("ChurchBackgroundButton");
                 var output = Field<ProjectionSurface>(window, "_output");
+                Check(output.Transitions.Kind == "StopMotionLogos",
+                    "Entering Logo scene did not use the selected system transition");
+                workspace.Transitions = oldTransitions;
                 Until(() => output.BackgroundImagePath == secondImagePath && !output.IsTransitioning,
                     "Logo did not advance to the second image");
                 Check(workspace.BackgroundImagePath == imagePath, "Automatic advance changed the saved starting image");

@@ -97,9 +97,10 @@ public partial class MainWindow : Window
         PlanNameBox.Text = _workspace.Plan.Name;
         VolumeSlider.Value = _workspace.Volume;
         LoopCheck.IsChecked = _workspace.Loop;
-        _preview = new ProjectionSurface(preview: true);
+        _preview = new ProjectionSurface(preview: true) { BibleStyle = _workspace.BibleStyle.Normalize() };
         _preview.PlaybackError += message => Dispatcher.BeginInvoke(() => SetStatus(message, true));
         PreviewHost.Content = _preview;
+        SyncOpenBibleToggle();
         InitializeVideoListsPanel();
         InitializeDocking();
         _session.Changed += UpdateSessionLabels;
@@ -136,6 +137,7 @@ public partial class MainWindow : Window
         _independentScenePreview = false;
         _preparedReading = reading;
         if (cue.Kind == CueKind.PowerPoint) _currentPowerPointFile = cue;
+        EnrichBiblePageContext(cue);
         _session.Prepare(cue);
         if (cue.Kind == CueKind.PowerPoint) RefreshPowerPointFiles();
         if (cue.Kind == CueKind.PowerPoint) LoadPowerPointSlides(cue);

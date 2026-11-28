@@ -15,6 +15,52 @@ public sealed partial class ProjectionSurface
     private BibleVisualStyle _presentedBibleStyle = new();
     private static (string Path, DateTime Modified, long Length, BitmapImage Image)? _bibleBackground;
     private readonly Border _bibleDim = new() { Background = Brushes.Black, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+    private OpenBibleView? _openBibleView;
+
+    internal OpenBibleView? OpenBibleView => _openBibleView;
+    internal OpenBibleSnapshot? CaptureOpenBibleSnapshot() => _openBibleView?.Visibility == Visibility.Visible ? _openBibleView.CaptureSnapshot() : null;
+
+    private OpenBibleView EnsureOpenBibleView()
+    {
+        if (_openBibleView is not null) return _openBibleView;
+        _openBibleView = new OpenBibleView { Visibility = Visibility.Collapsed };
+        _root.Children.Add(_openBibleView);
+        return _openBibleView;
+    }
+
+    private void ShowOpenBible(Cue cue)
+    {
+        _root.Background = Brushes.Black;
+        var view = EnsureOpenBibleView();
+        view.SetPassage(cue, _presentedBibleStyle);
+        view.ShowSettled();
+        view.Visibility = Visibility.Visible;
+    }
+
+    internal void BeginOpenBibleAnimation(OpenBibleSnapshot? previousSnapshot = null, bool forceFull = false)
+    {
+        if (_disposed || _preview || _suppressed || !_presentedBibleStyle.OpenBibleMode || _openBibleView is null) return;
+        _openBibleView.Visibility = Visibility.Visible;
+        _openBibleView.BeginAnimation(previousSnapshot, forceFull);
+    }
+
+    public string? OpenBibleMotionModeName => _mixer is not null
+        ? _mixer.ActiveSurface.OpenBibleMotionModeName
+        : _openBibleView?.Visibility == Visibility.Visible ? _openBibleView.CurrentMotionMode.ToString() : null;
+
+    public void SeekOpenBibleAnimation(double progress, bool sameChapterGlide = false, int flipDirection = 1)
+    {
+        if (_mixer is not null) { _mixer.ActiveSurface.SeekOpenBibleAnimation(progress, sameChapterGlide, flipDirection); return; }
+        if (_openBibleView is not null && _openBibleView.Visibility == Visibility.Visible)
+            _openBibleView.Seek(progress, sameChapterGlide ? OpenBibleMotionMode.SameChapterGlide : OpenBibleMotionMode.OpenAndSearch, flipDirection);
+    }
+
+    public void SeekOpenBibleCurrentAnimation(double progress)
+    {
+        if (_mixer is not null) { _mixer.ActiveSurface.SeekOpenBibleCurrentAnimation(progress); return; }
+        if (_openBibleView is not null && _openBibleView.Visibility == Visibility.Visible)
+            _openBibleView.Seek(progress);
+    }
 
     // Each request captures its own value, including when outgoing audio delays presentation.
     public BibleVisualStyle BibleStyle

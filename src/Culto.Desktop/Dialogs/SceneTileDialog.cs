@@ -25,12 +25,14 @@ public sealed class SceneTileDialog : Window
     private string? _imageData;
     private Cue? _fileCue;
     private readonly Func<SceneComposition, FrameworkElement>? _scenePreviewFactory;
+    private readonly string? _logoPath;
     public SceneTile? Result { get; private set; }
 
     public SceneTileDialog(SceneTile? scene, IEnumerable<Cue> sources, IEnumerable<TransitionPreset>? transitions = null,
-        Func<SceneComposition, FrameworkElement>? scenePreviewFactory = null)
+        Func<SceneComposition, FrameworkElement>? scenePreviewFactory = null, string? logoPath = null)
     {
         _scenePreviewFactory = scenePreviewFactory;
+        _logoPath = logoPath;
         _original = scene ?? new SceneTile();
         _imageData = _original.ImageData;
         _fileCue = _original.Cue?.Copy();
@@ -251,7 +253,7 @@ public sealed class SceneTileDialog : Window
         if (SelectedAction is "logo" or "blackout") { _error.Text = "Esta acción no necesita un archivo. Usa Imagen del botón para personalizarla."; return; }
         if (SelectedAction == "scene")
         {
-            var editor = new SceneLayersDialog(SelectedCue, _sources, _scenePreviewFactory) { Owner = this };
+            var editor = new SceneLayersDialog(SelectedCue, _sources, _scenePreviewFactory, _logoPath) { Owner = this };
             if (editor.ShowDialog() != true || editor.SelectedCue is not { } cue) return;
             _fileCue = cue;
         }

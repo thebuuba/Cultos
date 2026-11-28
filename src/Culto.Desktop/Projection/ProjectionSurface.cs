@@ -153,6 +153,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _suppressed = blackout || hideText;
         _root.Background = blackout || (!hideText && cue?.Kind == CueKind.Video) ? Brushes.Black : _transparentBackground ? Brushes.Transparent : BackgroundBrush;
         _image.Visibility = _text.Visibility = _compositedVideo.Visibility = Visibility.Collapsed;
+        if (_openBibleView is not null) { _openBibleView.StopAnimation(); _openBibleView.Visibility = Visibility.Collapsed; }
         if (_clockContentView is not null) _clockContentView.Visibility = Visibility.Collapsed;
         ResetVisualStyle();
         ApplyMediaView();
@@ -202,8 +203,15 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
                     _root.Background = Brushes.Black;
                     break;
                 case CueKind.Bible:
-                    ApplyBibleStyle();
-                    ShowText(string.IsNullOrWhiteSpace(cue.Body) ? cue.Title : cue.Body, cue.Reference, cue.Version, _presentedBibleStyle.FontSize, bible: true);
+                    if (_presentedBibleStyle.OpenBibleMode)
+                    {
+                        ShowOpenBible(cue);
+                    }
+                    else
+                    {
+                        ApplyBibleStyle();
+                        ShowText(string.IsNullOrWhiteSpace(cue.Body) ? cue.Title : cue.Body, cue.Reference, cue.Version, _presentedBibleStyle.FontSize, bible: true);
+                    }
                     break;
                 case CueKind.Image:
                     _image.Source = ReadImage(cue.FilePath);
@@ -521,6 +529,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _playbackGeneration++;
         CancelAudioFade(silence: true);
         CancelDissolve();
+        _openBibleView?.StopAnimation();
         _disposed = true;
         DisposeClocks();
         if (_previewInitialization is { } initialization && _vlc is null)

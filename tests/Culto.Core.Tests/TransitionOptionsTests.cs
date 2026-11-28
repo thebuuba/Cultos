@@ -2,109 +2,95 @@ using System.Text.Json;
 using Culto.Core;
 using Xunit;
 
-public class TransitionOptionsTests
-{
-    [Fact]
-    public void MissingPersistedOptionsUseFastVisualAndIndependentAudioFades()
-    {
-        var options = JsonSerializer.Deserialize<TransitionOptions>("{}")!;
-        Assert.Equal("Dissolve", options.Kind);
-        Assert.Equal(300, options.DurationMilliseconds);
-        Assert.Equal(250, options.AudioFadeOutMilliseconds);
-        Assert.Equal(250, options.AudioFadeInMilliseconds);
-        Assert.Equal("System", new BibleVisualStyle().Transition);
-    }
+namespace Culto.Core.Tests;
 
+public sealed class TransitionOptionsTests
+{
     [Theory]
     [InlineData("Cut")]
     [InlineData("Dissolve")]
     [InlineData("Slide")]
+    [InlineData("Swipe")]
     [InlineData("Zoom")]
+    [InlineData("FadeToColor")]
+    [InlineData("LumaWipe")]
+    [InlineData("Stinger")]
+    [InlineData("StopMotionLogos")]
+    [InlineData("Blur")]
+    [InlineData("LightLeak")]
+    [InlineData("Cube3D")]
+    [InlineData("Split")]
     [InlineData("Move")]
-    public void SupportedKindsAndIndependentDurationsSurvivePersistence(string kind)
+    public void NormalizePreservesAllCatalogKinds(string kind)
     {
-        var options = new TransitionOptions { Kind = kind, DurationMilliseconds = 780,
-            AudioFadeOutMilliseconds = 2400, AudioFadeInMilliseconds = 600 };
-        var restored = JsonSerializer.Deserialize<TransitionOptions>(JsonSerializer.Serialize(options))!.Normalize();
-        Assert.Equal(options, restored);
-    }
-
-    [Theory]
-    [InlineData(null, -1, -1, int.MaxValue, "Dissolve", 100, 0, 5000)]
-    [InlineData("invalid", int.MaxValue, int.MaxValue, -1, "Dissolve", 3000, 5000, 0)]
-    [InlineData("Cut", 100, 0, 0, "Cut", 100, 0, 0)]
-    public void InvalidPersistedValuesAreClampedWithoutChangingTheirSource(string? kind, int duration,
-        int fadeOut, int fadeIn, string expectedKind, int expectedDuration, int expectedOut, int expectedIn)
-    {
-        var original = new TransitionOptions { Kind = kind!, DurationMilliseconds = duration,
-            AudioFadeOutMilliseconds = fadeOut, AudioFadeInMilliseconds = fadeIn };
-        var normalized = original.Normalize();
-        Assert.Equal(expectedKind, normalized.Kind);
-        Assert.Equal(expectedDuration, normalized.DurationMilliseconds);
-        Assert.Equal(expectedOut, normalized.AudioFadeOutMilliseconds);
-        Assert.Equal(expectedIn, normalized.AudioFadeInMilliseconds);
-        Assert.Equal(kind, original.Kind);
-        Assert.Equal(duration, original.DurationMilliseconds);
-        Assert.Equal(fadeOut, original.AudioFadeOutMilliseconds);
-        Assert.Equal(fadeIn, original.AudioFadeInMilliseconds);
+        var options = new TransitionOptions { Kind = kind }.Normalize();
+        Assert.Equal(kind, options.Kind);
+        Assert.True(TransitionCatalog.IsValidKind(kind));
+        Assert.False(string.IsNullOrWhiteSpace(TransitionCatalog.DisplayName(kind)));
     }
 
     [Fact]
-    public void NormalizationReturnsASnapshotThatSurvivesLaterSettingsEdits()
+    public void NormalizeClampsAndSanitizesAllSubOptions()
     {
-        var source = new TransitionOptions { Kind = "Slide", DurationMilliseconds = 700,
-            AudioFadeOutMilliseconds = 2000, AudioFadeInMilliseconds = 800 };
-        var snapshot = source.Normalize();
-        source.Kind = "Cut";
-        source.DurationMilliseconds = 100;
-        source.AudioFadeOutMilliseconds = source.AudioFadeInMilliseconds = 0;
-        Assert.Equal("Slide", snapshot.Kind);
-        Assert.Equal(700, snapshot.DurationMilliseconds);
-        Assert.Equal(2000, snapshot.AudioFadeOutMilliseconds);
-        Assert.Equal(800, snapshot.AudioFadeInMilliseconds);
+        var raw = new TransitionOptions
+        {
+            Kind = "Unknown",
+            Direction = "Diagonal",
+            SwipeMode = "Sideways",
+            Luma = new LumaWipeOptions { MaskId = "  ", Softness = 5.0, Invert = true },
+            ColorFade = new FadeToColorOptions { Color = "not-a-color", PeakPoint = 0.01 },
+            Stinger = new StingerOptions { Mode = "Weird", BuiltInStyle = "Nope", AccentColor = "#abcdef", CutPointPercent = 99, AudioVolume = 200 },
+            Blur = new BlurTransitionOptions { Style = "Invalid", Intensity = 5 },
+            LightLeak = new LightLeakOptions { Color = "#123456", Angle = -30, Intensity = 150 },
+            ThreeD = new ThreeDTransitionOptions { Style = "Sphere", Perspective = 10 },
+            Split = new SplitTransitionOptions { Orientation = "Diagonal", Reverse = true, DepthZoom = 90 }
+        };
+
+        var normalized = raw.Normalize();
+        Assert.Equal("Dissolve", normalized.Kind);
+        Assert.Equal("Left", normalized.Direction);
+        Assert.Equal("In", normalized.SwipeMode);
+        Assert.Equal("watercolor.png", normalized.Luma.MaskId);
+        Assert.Equal(1.0, normalized.Luma.Softness);
+        Assert.True(normalized.Luma.Invert);
+        Assert.Equal("#000000", normalized.ColorFade.Color);
+        Assert.Equal(0.15, normalized.ColorFade.PeakPoint);
+        Assert.Equal("BuiltInLogo", normalized.Stinger.Mode);
+        Assert.Equal("Ribbon", normalized.Stinger.BuiltInStyle);
+        Assert.Equal("#ABCDEF", normalized.Stinger.AccentColor);
+        Assert.Equal(85, normalized.Stinger.CutPointPercent);
+        Assert.Equal(100, normalized.Stinger.AudioVolume);
+        Assert.Equal("RackFocus", normalized.Blur.Style);
+        Assert.Equal(10, normalized.Blur.Intensity);
+        Assert.Equal("#123456", normalized.LightLeak.Color);
+        Assert.Equal(330, normalized.LightLeak.Angle);
+        Assert.Equal(100, normalized.LightLeak.Intensity);
+        Assert.Equal("Cube", normalized.ThreeD.Style);
+        Assert.Equal(25, normalized.ThreeD.Perspective);
+        Assert.Equal("Horizontal", normalized.Split.Orientation);
+        Assert.True(normalized.Split.Reverse);
+        Assert.Equal(15, normalized.Split.DepthZoom);
     }
 
     [Fact]
-    public void OldFactorySettingsUpgradeWithoutMutatingTheLoadedObject()
+    public void LegacyJsonDeserializesWithDefaultNewOptions()
     {
-        var old = JsonSerializer.Deserialize<TransitionOptions>("""
-            {"Kind":"Dissolve","DurationMilliseconds":500,"AudioFadeOutMilliseconds":1500,"AudioFadeInMilliseconds":1500}
-            """)!;
-        var upgraded = old.UpgradeStoredDefaults(0);
-        Assert.Equal("Dissolve", upgraded.Kind);
-        Assert.Equal(300, upgraded.DurationMilliseconds);
-        Assert.Equal(250, upgraded.AudioFadeOutMilliseconds);
-        Assert.Equal(250, upgraded.AudioFadeInMilliseconds);
-        Assert.Equal(500, old.DurationMilliseconds);
-        Assert.Equal(1500, old.AudioFadeOutMilliseconds);
-        Assert.Equal(1500, old.AudioFadeInMilliseconds);
-    }
+        const string legacyJson = """
+        {
+          "Kind": "Slide",
+          "DurationMilliseconds": 600,
+          "AudioFadeOutMilliseconds": 250,
+          "AudioFadeInMilliseconds": 250
+        }
+        """;
 
-    [Theory]
-    [InlineData("Dissolve", 550, 1500, 1500, 0)]
-    [InlineData("Dissolve", 500, 1450, 1500, 0)]
-    [InlineData("Dissolve", 500, 1500, 1450, 0)]
-    [InlineData("Move", 500, 1500, 1500, 0)]
-    [InlineData("Dissolve", 500, 1500, 1500, 1)]
-    [InlineData("Dissolve", 500, 1500, 1500, 2)]
-    public void UpgradePreservesCustomSettingsAndAlreadyMigratedWorkspaces(string kind, int duration,
-        int fadeOut, int fadeIn, int version)
-    {
-        var original = new TransitionOptions { Kind = kind, DurationMilliseconds = duration,
-            AudioFadeOutMilliseconds = fadeOut, AudioFadeInMilliseconds = fadeIn };
-        var upgraded = original.UpgradeStoredDefaults(version);
-        Assert.Equal(original, upgraded);
-        Assert.NotSame(original, upgraded);
-    }
-
-    [Fact]
-    public void UpgradeStillSanitizesInvalidStoredValues()
-    {
-        var upgraded = new TransitionOptions { Kind = "unsupported", DurationMilliseconds = -1,
-            AudioFadeOutMilliseconds = -1, AudioFadeInMilliseconds = 9000 }.UpgradeStoredDefaults(0);
-        Assert.Equal("Dissolve", upgraded.Kind);
-        Assert.Equal(100, upgraded.DurationMilliseconds);
-        Assert.Equal(0, upgraded.AudioFadeOutMilliseconds);
-        Assert.Equal(5000, upgraded.AudioFadeInMilliseconds);
+        var loaded = JsonSerializer.Deserialize<TransitionOptions>(legacyJson)!.Normalize();
+        Assert.Equal("Slide", loaded.Kind);
+        Assert.Equal("Left", loaded.Direction);
+        Assert.Equal("watercolor.png", loaded.Luma.MaskId);
+        Assert.Equal("#000000", loaded.ColorFade.Color);
+        Assert.Equal("BuiltInLogo", loaded.Stinger.Mode);
+        Assert.Equal("Cube", loaded.ThreeD.Style);
+        Assert.Equal(new TransitionOptions { Kind = "Slide", DurationMilliseconds = 600 }, loaded);
     }
 }

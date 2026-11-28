@@ -39,6 +39,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     private bool _loop, _disposed, _desiredPause, _pauseImmediately, _blackout, _hidden;
     private TransitionOptions _options = new(), _appliedOptions = new();
     private BibleVisualStyle _style = new();
+    private readonly TransitionVisualEngine _visualEngine = new();
     public event Action<string>? PlaybackError;
 
     public ProjectionMixer(Func<LibVLC>? engineFactory = null)
@@ -49,6 +50,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _layerPool.PlaybackError += message => PlaybackError?.Invoke(message);
         Panel.SetZIndex(_layerPool.Depot, -1000); Children.Add(_layerPool.Depot);
         _current = CreateSurface(); Children.Add(_current);
+        Panel.SetZIndex(_visualEngine.OverlayRoot, 950); Children.Add(_visualEngine.OverlayRoot);
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher);
         _timer.Stop();
         Loaded += (_, _) => WarmLiveMove();
@@ -107,7 +109,15 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         // capture must resume frames/audio automatically; files keep paused restore.
         if (cue?.Kind is CueKind.WindowCapture or CueKind.BrowserSource && !blackout && !hidden) pauseAfter = false;
         var options = _options.Normalize();
-        if (cue?.Kind == CueKind.Bible && !pauseAfter && (_style.Transition != "System" || _style.UsesTextTransition))
+        if (cue?.Kind == CueKind.Bible && !pauseAfter && _style.OpenBibleMode)
+        {
+            bool alreadyOpenBible = _currentCue?.Kind == CueKind.Bible && _visible?.Style.OpenBibleMode == true
+                && !DisplayedBlackout && !DisplayedHidden;
+            options = alreadyOpenBible
+                ? options with { Kind = "Cut", DurationMilliseconds = 0 }
+                : options.Kind == "Cut" ? options : options with { Kind = "Dissolve", DurationMilliseconds = Math.Min(options.DurationMilliseconds, 320) };
+        }
+        else if (cue?.Kind == CueKind.Bible && !pauseAfter && (_style.Transition != "System" || _style.UsesTextTransition))
             options = options with { Kind = _style.UsesTextTransition ? "Cut" : _style.Transition, DurationMilliseconds = _style.TransitionMilliseconds };
         if (options.Kind != "Cut" && _current.SceneExitDuration > options.DurationMilliseconds)
             options = options with { DurationMilliseconds = _current.SceneExitDuration };
@@ -183,6 +193,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     private void Enqueue(Request request)
     {
         if (_disposed) return;
+        if (_manualTransition) CancelManualTransition();
         // A visual-only change must retain a pause requested during its release.
         if (request.PreserveAudio && !ShowsMedia(request) && _transportPaused == true)
             SetPausedCore(true);
@@ -348,12 +359,26 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 _incoming = null; _loading = null; _blend = loading;
                 if (!KeepOutgoingMedia) _outgoing.BeginCathedralFade(loading.Options);
                 _clock.Restart();
-                if (!loading.Blackout && !loading.Hidden && !loading.PauseAfter && loading.Cue?.Kind == CueKind.Bible
-                    && loading.Style.UsesTextTransition) _current.BeginBibleTextTransition(loading.SystemTransition);
+                if (!loading.Blackout && !loading.Hidden && !loading.PauseAfter && loading.Cue?.Kind == CueKind.Bible)
+                {
+                    if (loading.Style.OpenBibleMode)
+                    {
+                        var previousSnapshot = _outgoingCue?.Kind == CueKind.Bible ? _outgoing.CaptureOpenBibleSnapshot() : null;
+                        _current.BeginOpenBibleAnimation(previousSnapshot, forceFull: previousSnapshot is null);
+                    }
+                    else if (loading.Style.UsesTextTransition)
+                        _current.BeginBibleTextTransition(loading.SystemTransition);
+                }
                 _sceneAnimationsPending = true;
                 if (loading.Options.Kind == "Move") BeginLiveMove(loading);
                 else StartLayerAnimations(loading.Options.Kind != "Cut");
             }
+        }
+        if (_manualTransition && _manualAutoCompleting && _blend is not null)
+        {
+            var frac = _manualFinishDurationMs <= 0 ? 1 : Math.Min(1, _clock.Elapsed.TotalMilliseconds / _manualFinishDurationMs);
+            _manualProgress = _manualFinishStartProgress + (1 - _manualFinishStartProgress) * frac;
+            ManualTransitionProgressChanged?.Invoke(_manualProgress);
         }
         if (_audioBlend is { } audioBlend && _audioClock.Elapsed.TotalMilliseconds >= Math.Max(audioBlend.AudioFadeOutMilliseconds, audioBlend.AudioFadeInMilliseconds)) FinishAudioBlend();
         if (_blend is { } blend && _outgoing is not null)
@@ -370,14 +395,14 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             }
             else
             {
-                _outgoing.Opacity = 1 - sample.VisualProgress;
-                ApplyTransforms(blend.Options.Kind, sample.VisualProgress);
+                _visualEngine.Apply(_outgoing, _current, sample.VisualProgress, ActualWidth, ActualHeight, blend.Options, BackgroundImagePath);
             }
             ApplyVolumes();
             if (sample.Complete && (_liveMove is null || _liveMove.Complete)) FinishBlend();
         }
         ApplyVolumes();
         if (_loading is null && _blend is null && _audioBlend is null && _cathedralTails.Count == 0) _timer.Stop();
+        else if (_manualTransition && !_manualAutoCompleting && _loading is null && _audioBlend is null && _cathedralTails.Count == 0) _timer.Stop();
     }
 
     private void StartLayerAnimations(bool animateExit)
@@ -388,29 +413,22 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     }
 
     public void ReplaySceneAnimations() => _current.StartSceneAnimations();
+    public void ReplaySceneExit() => _current.BeginSceneExit();
+    public void SeekSceneAnimations(double elapsedMilliseconds, bool exit = false) => _current.SeekSceneAnimations(elapsedMilliseconds, exit);
 
-    private CrossfadeSample Sample(Request request) => CrossfadeTimeline.Sample(_liveMove is { Failed: false } live ? live.Started ? live.ElapsedMilliseconds : 0 : _clock.Elapsed.TotalMilliseconds,
-        request.Options.Kind == "Cut" ? 0 : request.Options.DurationMilliseconds,
-        !KeepOutgoingMedia && (_outgoing?.HasLoadedMedia == true || _background is not null && (!request.PreserveAudio || ShowsMedia(request)))
-            ? request.Options.AudioFadeOutMilliseconds : 0,
-        _current.HasLoadedMedia && !_desiredPause && !request.ReusedLiveMedia ? request.Options.AudioFadeInMilliseconds : 0);
-
-    private void ApplyTransforms(string kind, double progress)
+    private CrossfadeSample Sample(Request request)
     {
-        if (_outgoing is null) return;
-        if (kind == "Slide")
+        if (_manualTransition)
         {
-            var eased = progress * progress * (3 - 2 * progress);
-            _outgoing.RenderTransform = new TranslateTransform(-ActualWidth * eased, 0);
-            _current.RenderTransform = new TranslateTransform(ActualWidth * (1 - eased), 0);
+            var p = Math.Clamp(_manualProgress, 0, 1);
+            var done = _manualAutoCompleting && p >= 0.999;
+            return new CrossfadeSample(p, 1 - p, p, done);
         }
-        else if (kind == "Zoom")
-        {
-            var eased = progress * progress * (3 - 2 * progress);
-            _outgoing.RenderTransformOrigin = _current.RenderTransformOrigin = new Point(.5, .5);
-            _outgoing.RenderTransform = new ScaleTransform(1 + .12 * eased, 1 + .12 * eased);
-            _current.RenderTransform = new ScaleTransform(.88 + .12 * eased, .88 + .12 * eased);
-        }
+        return CrossfadeTimeline.Sample(_liveMove is { Failed: false } live ? live.Started ? live.ElapsedMilliseconds : 0 : _clock.Elapsed.TotalMilliseconds,
+            request.Options.Kind == "Cut" ? 0 : request.Options.DurationMilliseconds,
+            !KeepOutgoingMedia && (_outgoing?.HasLoadedMedia == true || _background is not null && (!request.PreserveAudio || ShowsMedia(request)))
+                ? request.Options.AudioFadeOutMilliseconds : 0,
+            _current.HasLoadedMedia && !_desiredPause && !request.ReusedLiveMedia ? request.Options.AudioFadeInMilliseconds : 0);
     }
     private void ApplyVolumes()
     {
@@ -456,7 +474,14 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _audioBlend = null;
     }
     private static void ResetVisual(ProjectionSurface surface)
-    { surface.Opacity = 1; surface.RenderTransform = Transform.Identity; surface.RenderTransformOrigin = new Point(); }
+    {
+        surface.Opacity = 1;
+        surface.OpacityMask = null;
+        surface.Effect = null;
+        surface.Clip = null;
+        surface.RenderTransform = Transform.Identity;
+        surface.RenderTransformOrigin = new Point();
+    }
 
     private void FinishBlend()
     {
@@ -464,6 +489,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         EndLiveMove();
         var request = _blend; var outgoing = _outgoing;
         var keepOutgoing = KeepOutgoingMedia;
+        var wasManual = _manualTransition;
+        _manualTransition = false; _manualAutoCompleting = false; _manualProgress = 0; _manualPreviousVisible = null;
+        _visualEngine.Reset(outgoing, _current);
         _blend = null; _outgoing = null; _timer.Stop();
         ResetVisual(_current);
         if (outgoing is not null)
@@ -488,6 +516,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (request is not null && (ShowsMedia(request) || !request.PreserveAudio)) ReleaseBackground();
         _outgoingCue = null;
         ApplyVolumes();
+        if (wasManual) ManualTransitionCompleted?.Invoke(true);
         if (_audioBlend is not null || _cathedralTails.Count > 0) _timer.Start();
         if (_queued is { } queued)
         {
@@ -556,6 +585,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             || cue?.Scene?.Layers.Any(layer => layer.Source.Kind is CueKind.Video or CueKind.Audio) == true))
         { Enqueue(Capture(cue, blackout, hidden, false)); return; }
         _queued = null; CancelLoading();
+        if (_manualTransition) CancelManualTransition();
         if (_blend is not null) FinishBlend();
         var request = Capture(cue, blackout, hidden, blackout || hidden);
         var resumeCapture = false;
@@ -634,6 +664,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (_disposed) return;
         CancelTransportFade();
         EndLiveMove(); _liveMoveClient?.Dispose(); _liveMoveClient = null;
+        _visualEngine.Dispose();
         _timer.Stop(); _disposed = true;
         StopCathedralTails();
         var surfaces = Surfaces().ToArray(); Children.Clear();

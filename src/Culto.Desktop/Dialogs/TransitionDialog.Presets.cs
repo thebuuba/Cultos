@@ -41,7 +41,7 @@ public sealed partial class TransitionDialog
         {
             _presetPicker.Items.Clear(); _presetList.Items.Clear();
             AddChoice("Ajustes actuales", "", "Transición del sistema");
-            foreach (var preset in _presets) AddChoice(preset.Name, preset.Id, $"{preset.Options.Kind} · {preset.Options.DurationMilliseconds / 1000d:0.00} s");
+            foreach (var preset in _presets) AddChoice(preset.Name, preset.Id, $"{TransitionCatalog.ShortName(preset.Options.Kind)} · {preset.Options.DurationMilliseconds / 1000d:0.00} s");
             _presetPicker.SelectedValue = _selectedPresetId ?? ""; _presetList.SelectedValue = _selectedPresetId ?? "";
             _presetName.Text = _presets.FirstOrDefault(p => p.Id == _selectedPresetId)?.Name ?? "Nueva transición";
         }

@@ -31,7 +31,7 @@ public partial class MainWindow
 
     private void TransitionSettingsClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new TransitionDialog(_workspace.Transitions, _workspace.TransitionPresets, _workspace.ActiveTransitionPresetId) { Owner = this };
+        var dialog = new TransitionDialog(_workspace.Transitions, _workspace.TransitionPresets, _workspace.ActiveTransitionPresetId, _workspace.BackgroundImagePath) { Owner = this };
         if (dialog.ShowDialog() != true) return;
         var previous = _workspace.Transitions;
         var previousPresets = _workspace.TransitionPresets;

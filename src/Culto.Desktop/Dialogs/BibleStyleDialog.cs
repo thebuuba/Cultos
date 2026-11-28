@@ -37,7 +37,7 @@ public sealed partial class BibleStyleDialog : Window
         _draft = (style with { }).Normalize();
         _savedStyle = _draft with { };
         // A Bible-only copy keeps the editor isolated from live content and media playback.
-        _example = new Cue { Kind = CueKind.Bible, Body = example.Body, Reference = example.Reference, Version = example.Version, Title = example.Title };
+        _example = new Cue { Kind = CueKind.Bible, Body = example.Body, Reference = example.Reference, Version = example.Version, Title = example.Title, BiblePage = example.BiblePage };
         base.Style = (System.Windows.Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
         Background = CanvasBg;
@@ -151,6 +151,31 @@ public sealed partial class BibleStyleDialog : Window
         imageActions.Children.Add(Action("Quitar", "ClearBibleImageButton", () => { _draft.BackgroundImagePath = null; UpdateImageName(); SetStatus(""); RefreshPreview(); }));
         controls.Children.Add(imageActions);
         AddField(controls, "Oscurecer imagen", CreateSlider("BibleBackgroundDim", 0, .9, _draft.BackgroundDim, .05, value => { _draft.BackgroundDim = value; RefreshPreview(); }, "P0"));
+
+        var openDivider = new Border { Height = 1, Background = LineBorder, Margin = new Thickness(0, 8, 0, 14) };
+        controls.Children.Add(openDivider);
+        var openHeading = Text("Modo Biblia abierta", 14, bold: true);
+        openHeading.Margin = new Thickness(0, 0, 0, 8);
+        controls.Children.Add(openHeading);
+        var openHint = Text("Abre una Biblia fotorrealista, busca la página del capítulo, resalta el versículo y hace zoom macro como fondo.", 11.5, Muted);
+        openHint.Margin = new Thickness(0, 0, 0, 12);
+        controls.Children.Add(openHint);
+        var openMode = new CheckBox { Name = "BibleOpenMode", Content = "Activar Biblia abierta fotorrealista", IsChecked = _draft.OpenBibleMode, Margin = new Thickness(0, 0, 0, 12) };
+        AutomationProperties.SetName(openMode, "Activar Biblia abierta fotorrealista");
+        controls.Children.Add(openMode);
+        var openTheme = Choice("BibleOpenTheme", _draft.OpenBibleTheme, [("Cinema", "Noche cinematográfica"), ("Parchment", "Pergamino cálido"), ("Ivory", "Marfil editorial")], value => _draft.OpenBibleTheme = value);
+        AddField(controls, "Ambiente de la Biblia", openTheme);
+        var openDurationField = CreateSlider("BibleOpenDuration", 1400, 4000, _draft.OpenBibleDurationMilliseconds, 100, value => { _draft.OpenBibleDurationMilliseconds = (int)value; RefreshPreview(); }, "0' ms'");
+        var openDurationSlider = (Slider)((DockPanel)openDurationField).Children[1];
+        AddField(controls, "Duración de búsqueda y zoom", openDurationField);
+        void SyncOpenBibleFields()
+        {
+            openTheme.IsEnabled = _draft.OpenBibleMode;
+            openDurationSlider.IsEnabled = _draft.OpenBibleMode;
+        }
+        openMode.Checked += (_, _) => { _draft.OpenBibleMode = true; SyncOpenBibleFields(); RefreshPreview(); };
+        openMode.Unchecked += (_, _) => { _draft.OpenBibleMode = false; SyncOpenBibleFields(); RefreshPreview(); };
+        SyncOpenBibleFields();
 
         controls = Section("transicion", "Transición", "Texto y referencia");
         CreateTransitionSelector(controls);
@@ -302,8 +327,8 @@ public sealed partial class BibleStyleDialog : Window
         DockPanel.SetDock(number, Dock.Right); row.Children.Add(number);
         var slider = new Slider { Name = name, Minimum = min, Maximum = max, Value = value, TickFrequency = step, SmallChange = step, LargeChange = step * 2, IsSnapToTickEnabled = true };
         slider.Style = (System.Windows.Style)FindResource("EditorSlider");
-        slider.Foreground = name == "BibleBackgroundDim" ? Cyan : name == "BibleTransitionDuration" ? Violet : Jade;
-        AutomationProperties.SetName(slider, name switch { "BibleFontSize" => "Tamaño de fuente", "BibleBackgroundDim" => "Oscurecer imagen", _ => "Duración de transición" });
+        slider.Foreground = name == "BibleBackgroundDim" ? Cyan : name is "BibleTransitionDuration" or "BibleOpenDuration" ? Violet : Jade;
+        AutomationProperties.SetName(slider, name switch { "BibleFontSize" => "Tamaño de fuente", "BibleBackgroundDim" => "Oscurecer imagen", "BibleOpenDuration" => "Duración de Biblia abierta", _ => "Duración de transición" });
         slider.ValueChanged += (_, _) => { number.Text = slider.Value.ToString(format); update(slider.Value); };
         row.Children.Add(slider); return row;
     }

@@ -140,7 +140,7 @@ public partial class MainWindow
     {
         if (!_ready || _refreshingScenes || SceneTransitionPicker.SelectedItem is not ComboBoxItem { Tag: string kind }) return;
         var preset = _workspace.TransitionPresets.FirstOrDefault(p => "preset:" + p.Id == kind);
-        if (preset is null && kind is not ("Cut" or "Dissolve" or "Slide" or "Zoom" or "Move")) return;
+        if (preset is null && !TransitionCatalog.IsValidKind(kind)) return;
         if (preset is null && _workspace.ActiveTransitionPresetId is null && kind == _workspace.Transitions.Kind) return;
         var previous = _workspace.Transitions;
         var previousActive = _workspace.ActiveTransitionPresetId;

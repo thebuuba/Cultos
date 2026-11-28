@@ -29,7 +29,7 @@ public partial class MainWindow
         ApplyBackdropTransition();
     }
 
-    private void ApplyBackdropTransition()
+    private void ApplyBackdropTransition(bool logoSlideCycle = false)
     {
         _youTubeLinkProjection?.Cancel();
         _preserveAudioForNextCue = false;
@@ -45,7 +45,7 @@ public partial class MainWindow
             }
         }
         var transitions = CurrentTransitions;
-        if (_sceneTransitionOverride is null && _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout)
+        if (logoSlideCycle && _sceneTransitionOverride is null && _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout)
             transitions = transitions with { Kind = "Dissolve", DurationMilliseconds = _workspace.LogoPlayback.Normalize().TransitionMilliseconds };
         FadePowerPointOut(() => ApplyBackdropTransitionCore(transitions), transitions.AudioFadeOutMilliseconds);
     }

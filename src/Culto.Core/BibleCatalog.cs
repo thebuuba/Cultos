@@ -34,6 +34,7 @@ public sealed class BibleCatalog
     private static readonly string[] SearchBookKeys = Books.Select(BookKey).ToArray();
     private readonly List<BibleVerse> verses;
     private readonly string[] normalizedTexts;
+    private readonly Dictionary<(string Book, int Chapter), BiblePageVerse[]> _chapterPages;
     public BibleDocument Document { get; }
 
     public BibleCatalog(BibleDocument document)
@@ -55,6 +56,8 @@ public sealed class BibleCatalog
         }
         verses = verses.OrderBy(v => BookNumbers[BookKey(v.Book)]).ThenBy(v => v.Chapter).ThenBy(v => v.Verse).ToList();
         normalizedTexts = verses.Select(verse => Normalize(verse.Text)).ToArray();
+        _chapterPages = verses.GroupBy(v => (v.Book, v.Chapter))
+            .ToDictionary(g => g.Key, g => g.Select(v => new BiblePageVerse(v.Verse, v.LastVerse, v.Text)).ToArray());
         Document = new BibleDocument { Name = document.Name ?? "", Attribution = document.Attribution ?? "", Verses = [.. verses] };
     }
 
@@ -162,7 +165,12 @@ public sealed class BibleCatalog
     {
         ArgumentNullException.ThrowIfNull(verse);
         var reference = $"{verse.Book} {verse.Chapter}:{verse.VerseNumber}";
-        return new Cue { Title = reference, Kind = CueKind.Bible, Body = verse.Text, Reference = reference, Version = Document.Name, Notes = Document.Attribution };
+        return new Cue
+        {
+            Title = reference, Kind = CueKind.Bible, Body = verse.Text, Reference = reference,
+            Version = Document.Name, Notes = Document.Attribution,
+            BiblePage = BuildPageContext(verse.Book, verse.Chapter, verse.Verse, verse.LastVerse)
+        };
     }
 
     public Cue ToCue(IEnumerable<BibleVerse> selectedVerses)
@@ -188,8 +196,39 @@ public sealed class BibleCatalog
         var reference = string.Join("; ", chapters.Select(chapter =>
             $"{chapter.Key.Book} {chapter.Key.Chapter}:{CompactVerseNumbers(chapter.SelectMany(verse => Enumerable.Range(verse.Verse, verse.LastVerse - verse.Verse + 1)))}"));
         var body = string.Join("\n", passage.Select(verse => verse.Text));
-        return new Cue { Title = reference, Kind = CueKind.Bible, Body = body, Reference = reference,
-            Version = Document.Name, Notes = Document.Attribution };
+        var first = passage[0];
+        var sameChapterEnd = passage.Where(v => v.Book == first.Book && v.Chapter == first.Chapter).Max(v => v.LastVerse);
+        return new Cue
+        {
+            Title = reference, Kind = CueKind.Bible, Body = body, Reference = reference,
+            Version = Document.Name, Notes = Document.Attribution,
+            BiblePage = BuildPageContext(first.Book, first.Chapter, first.Verse, sameChapterEnd)
+        };
+    }
+
+    public static int GetBookIndex(string? value) => TrySearchBook(value, out var number) ? number : -1;
+
+    public BiblePageContext BuildPageContext(string book, int chapter, int verseStart, int verseEnd)
+    {
+        var canonicalBook = TryBook(book, out var index) ? Books[index] : book;
+        if (index < 0 && TrySearchBook(book, out var searched)) { index = searched; canonicalBook = Books[searched]; }
+        if (!_chapterPages.TryGetValue((canonicalBook, chapter), out var chapterVerses))
+            chapterVerses = [];
+        return new BiblePageContext(canonicalBook, index, chapter, verseStart, Math.Max(verseStart, verseEnd), chapterVerses);
+    }
+
+    public BiblePageContext? TryBuildPageContextFromReference(string? reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference)) return null;
+        var firstPart = reference.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(firstPart)) return null;
+        var match = Regex.Match(firstPart, @"^(?<book>.+?)\s+(?<chapter>\d+)\s*[:.,]\s*(?<start>\d+)(?:\s*[-–—]\s*(?<end>\d+))?", RegexOptions.CultureInvariant);
+        if (!match.Success || !TrySearchBook(match.Groups["book"].Value, out var bookIndex)
+            || !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0
+            || !int.TryParse(match.Groups["start"].Value, out var start) || start <= 0)
+            return null;
+        var end = match.Groups["end"].Success && int.TryParse(match.Groups["end"].Value, out var parsedEnd) && parsedEnd >= start ? parsedEnd : start;
+        return BuildPageContext(Books[bookIndex], chapter, start, end);
     }
 
     private static string CompactVerseNumbers(IEnumerable<int> verseNumbers)

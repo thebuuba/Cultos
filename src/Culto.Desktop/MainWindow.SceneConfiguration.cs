@@ -69,7 +69,7 @@ public partial class MainWindow
             var preview = new Projection.ProjectionSurface(smoothTransitions: true) { Volume = 0 };
             preview.ShowCue(new Cue { Kind = CueKind.Scene, Scene = composition.Copy(), Title = "Vista previa de capas" });
             return preview;
-        }) { Owner = this };
+        }, InitialLogoPath()) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is { } edited) SaveSceneTile(edited);
     }
 

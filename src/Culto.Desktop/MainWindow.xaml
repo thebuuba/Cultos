@@ -8,7 +8,7 @@
         xmlns:projection="clr-namespace:Culto.Desktop.Projection"
         xmlns:services="clr-namespace:Culto.Desktop.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-        Title="CultoPro — Consola de iglesia" Width="1480" Height="900"
+        Title="CultoPro" Width="1480" Height="900"
         MinWidth="1200" MinHeight="680" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}">
   <Window.Resources>
@@ -596,12 +596,77 @@
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
             <ComboBox x:Name="SceneTransitionPicker" SelectionChanged="SceneTransitionsChanged" AutomationProperties.Name="Transición entre escenas" FontSize="12" Height="32" MinHeight="32" Padding="8,4,22,4">
-              <ComboBoxItem Tag="Cut">Corte</ComboBoxItem><ComboBoxItem Tag="Dissolve">Fundido</ComboBoxItem><ComboBoxItem Tag="Slide">Deslizar</ComboBoxItem><ComboBoxItem Tag="Zoom">Zoom</ComboBoxItem><ComboBoxItem Tag="Move">Move</ComboBoxItem>
+              <ComboBoxItem Tag="Cut">Corte</ComboBoxItem>
+              <ComboBoxItem Tag="Dissolve">Fundido</ComboBoxItem>
+              <ComboBoxItem Tag="Slide">Deslizar</ComboBoxItem>
+              <ComboBoxItem Tag="Swipe">Cortinilla</ComboBoxItem>
+              <ComboBoxItem Tag="Zoom">Zoom</ComboBoxItem>
+              <ComboBoxItem Tag="FadeToColor">Fundido color</ComboBoxItem>
+              <ComboBoxItem Tag="LumaWipe">Luma Wipe</ComboBoxItem>
+              <ComboBoxItem Tag="Stinger">Stinger / Logo</ComboBoxItem>
+              <ComboBoxItem Tag="StopMotionLogos">Stop Motion</ComboBoxItem>
+              <ComboBoxItem Tag="Blur">Desenfoque</ComboBoxItem>
+              <ComboBoxItem Tag="LightLeak">Fuga de luz</ComboBoxItem>
+              <ComboBoxItem Tag="Cube3D">3D</ComboBoxItem>
+              <ComboBoxItem Tag="Split">Telón</ComboBoxItem>
+              <ComboBoxItem Tag="Move">Move</ComboBoxItem>
             </ComboBox>
             <Button Grid.Column="2" Template="{StaticResource TransitionButtonTemplate}" Click="TransitionSettingsClick" Height="32" MinHeight="32" Padding="0" ToolTip="Ajustes de transición" AutomationProperties.Name="Ajustes de transición">
               <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
             </Button>
           </Grid>
+          <Grid Margin="0,12,0,3">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="T-Bar manual" Foreground="{StaticResource MutedBrush}" FontSize="10.5" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" x:Name="TBarPercentText" Text="0%" Foreground="{StaticResource MutedBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </Grid>
+          <Slider x:Name="ManualTBarSlider" Minimum="0" Maximum="100" Value="0" Height="26" IsMoveToPointEnabled="True"
+                  ValueChanged="ManualTBarValueChanged" PreviewMouseLeftButtonUp="ManualTBarMouseUp"
+                  ToolTip="Palanca manual T-Bar · Arrastra de 0% a 100% para mezclar Vista previa hacia En pantalla en tiempo real"
+                  AutomationProperties.Name="Palanca manual T-Bar">
+            <Slider.Template>
+              <ControlTemplate TargetType="Slider">
+                <Grid Background="Transparent" VerticalAlignment="Center" Height="26">
+                  <Border Height="8" CornerRadius="4" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" Margin="6,0"/>
+                  <Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+                    <Track.DecreaseRepeatButton>
+                      <RepeatButton Focusable="False" Command="{x:Static Slider.DecreaseLarge}">
+                        <RepeatButton.Template>
+                          <ControlTemplate TargetType="RepeatButton">
+                            <Border Background="Transparent" Height="26">
+                              <Border Height="6" CornerRadius="3,0,0,3" Background="{StaticResource ActionBrush}" VerticalAlignment="Center" Margin="7,0,0,0"/>
+                            </Border>
+                          </ControlTemplate>
+                        </RepeatButton.Template>
+                      </RepeatButton>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                      <Thumb Width="14" Height="22" Cursor="Hand">
+                        <Thumb.Template>
+                          <ControlTemplate TargetType="Thumb">
+                            <Border x:Name="Handle" CornerRadius="5" Background="#E2E8F0" BorderBrush="{StaticResource ActionBrush}" BorderThickness="1.5">
+                              <Border Width="2" Height="10" CornerRadius="1" Background="#475569" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Handle" Property="Background" Value="White"/></Trigger>
+                              <Trigger Property="IsDragging" Value="True"><Setter TargetName="Handle" Property="Background" Value="White"/><Setter TargetName="Handle" Property="BorderBrush" Value="{StaticResource LiveTextBrush}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Thumb.Template>
+                      </Thumb>
+                    </Track.Thumb>
+                    <Track.IncreaseRepeatButton>
+                      <RepeatButton Focusable="False" Command="{x:Static Slider.IncreaseLarge}">
+                        <RepeatButton.Template>
+                          <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+                        </RepeatButton.Template>
+                      </RepeatButton>
+                    </Track.IncreaseRepeatButton>
+                  </Track>
+                </Grid>
+              </ControlTemplate>
+            </Slider.Template>
+          </Slider>
         </StackPanel>
         <Border Grid.Column="2" x:Name="LivePanel" VerticalAlignment="Top" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0" CornerRadius="0" Padding="4,4,4,2" SizeChanged="OutputPanelSizeChanged">
           <Grid>
@@ -1004,6 +1069,32 @@
                   <TextBlock x:Name="BibleNameText" Text="Biblia" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                  <ToggleButton x:Name="OpenBibleModeToggle" Click="OpenBibleModeToggleClick" Margin="0,0,6,0" Height="26" Padding="9,0" Cursor="Hand"
+                                ToolTip="Activa o desactiva el modo Biblia abierta fotorrealista con búsqueda de páginas y zoom macro al versículo"
+                                AutomationProperties.Name="Modo Biblia abierta">
+                    <ToggleButton.Template>
+                      <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Pill" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="{TemplateBinding Padding}">
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="Dot" Width="6" Height="6" Fill="{StaticResource MutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="Label" Text="Biblia abierta" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                          </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource HoverBrush}"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextBrush}"/>
+                          </Trigger>
+                          <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Pill" Property="Background" Value="#3B2B14"/>
+                            <Setter TargetName="Pill" Property="BorderBrush" Value="#E0A948"/>
+                            <Setter TargetName="Dot" Property="Fill" Value="#F5C85B"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="#FCE5B2"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </ToggleButton.Template>
+                  </ToggleButton>
                   <Button Content="+" Style="{StaticResource CompactIconButton}" ToolTip="Agregar versiones de la Biblia" Click="ImportBibleClick" AutomationProperties.Name="Agregar versiones de la Biblia"/>
                   <Button Content="⋯" Style="{StaticResource CompactIconButton}" ToolTip="Estilo de la Biblia" Click="BibleStyleClick" AutomationProperties.Name="Editar estilo de la Biblia"/>
                 </StackPanel>

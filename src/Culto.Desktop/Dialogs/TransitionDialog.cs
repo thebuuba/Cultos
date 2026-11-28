@@ -10,15 +10,19 @@ namespace Culto.Desktop.Dialogs;
 public sealed partial class TransitionDialog : Window
 {
     private readonly TransitionOptions _draft;
+    private readonly string? _logoPath;
     private readonly TransitionTimeline _timeline = new() { Height = 140, Name = "TransitionTimeline" };
     private readonly TextBlock _total = Text("", 12, Muted), _dirtyLabel = Text("", 12, Muted);
     private readonly List<(string Kind, Button Button)> _effects = [];
+    private TransitionEffectInspector _effectInspector = null!;
+    private Border _moveCard = null!;
     private Action _refreshEditor = () => { };
     private string _savedSignature = "";
     public TransitionOptions Options => _draft.Normalize();
 
-    public TransitionDialog(TransitionOptions options, IEnumerable<TransitionPreset>? presets = null, string? activePresetId = null)
+    public TransitionDialog(TransitionOptions options, IEnumerable<TransitionPreset>? presets = null, string? activePresetId = null, string? logoPath = null)
     {
+        _logoPath = logoPath;
         _draft = options.Normalize(); _currentOptions = _draft.Normalize();
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
@@ -71,12 +75,15 @@ public sealed partial class TransitionDialog : Window
         yield return null;
         fields.Children.Add(Text("Efecto visual", 16, bold: true));
         var type = new ComboBox { Name = "TransitionKind", SelectedValuePath = "Tag", Visibility = Visibility.Collapsed };
-        var effectRow = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new Thickness(0, 10, 0, 22) };
-        foreach (var (value, title) in new[] { ("Cut", "Corte"), ("Dissolve", "Disolución"), ("Slide", "Deslizar"), ("Zoom", "Zoom"), ("Move", "Move") })
+        var effectRow = new WrapPanel { Margin = new Thickness(0, 10, 0, 18) };
+        foreach (var info in TransitionCatalog.Effects)
         {
-            type.Items.Add(new ComboBoxItem { Tag = value, Content = title });
-            var effect = Button(title, "Effect" + value, () => type.SelectedValue = value); effect.Height = 44; effect.Margin = new Thickness(0, 0, 8, 0);
-            effectRow.Children.Add(effect); _effects.Add((value, effect));
+            type.Items.Add(new ComboBoxItem { Tag = info.Kind, Content = info.Name });
+            var effect = Button(info.Name, "Effect" + info.Kind, () => type.SelectedValue = info.Kind);
+            effect.Height = 38; effect.MinWidth = 104; effect.Padding = new Thickness(12, 6, 12, 6);
+            effect.Margin = new Thickness(0, 0, 8, 8);
+            effect.ToolTip = info.Description;
+            effectRow.Children.Add(effect); _effects.Add((info.Kind, effect));
         }
         type.SelectedValue = _draft.Kind; fields.Children.Add(type); fields.Children.Add(effectRow);
         yield return null;
@@ -96,6 +103,10 @@ public sealed partial class TransitionDialog : Window
         var audioIn = AddTimingCard(times, "Audio al entrar", "AudioFadeIn", "\uE9D9", 0, 5000, _draft.AudioFadeInMilliseconds, Cyan, v => _draft.AudioFadeInMilliseconds = v);
         Grid.SetColumn(times, 2); previewAndTimes.Children.Add(times); fields.Children.Add(previewAndTimes);
         yield return null;
+        _effectInspector = new TransitionEffectInspector(_logoPath);
+        _effectInspector.Changed += () => { RefreshVisuals(); RefreshLiveScrubPreview(revealAtMidpointIfIdle: true); };
+        fields.Children.Add(_effectInspector);
+        yield return null;
         BuildAudioEffectControls(fields);
         yield return null;
         var moveSection = new StackPanel();
@@ -103,7 +114,9 @@ public sealed partial class TransitionDialog : Window
         var badge = Card(Text("AVANZADO", 10, Brushes.White, true), 5); badge.Background = Violet; badge.CornerRadius = new CornerRadius(9); badge.Margin = new Thickness(10, 0, 0, 0); moveTitle.Children.Add(badge);
         moveSection.Children.Add(moveTitle);
         var moveFields = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 16, 0, 0) };
-        moveSection.Children.Add(moveFields); fields.Children.Add(Card(moveSection));
+        moveSection.Children.Add(moveFields);
+        _moveCard = Card(moveSection);
+        fields.Children.Add(_moveCard);
         _moveIn = new MoveSettingsEditor("Contenido que entra", "MoveIn", _draft.Move.In);
         moveFields.Children.Add(_moveIn);
         yield return null;
@@ -114,6 +127,7 @@ public sealed partial class TransitionDialog : Window
         _refreshEditor = () =>
         {
             var cut = _draft.Kind == "Cut"; visualDuration.IsEnabled = !cut; moveFields.IsEnabled = _draft.Kind == "Move";
+            _moveCard.Visibility = _draft.Kind == "Move" ? Visibility.Visible : Visibility.Collapsed;
             foreach (var (kind, button) in _effects)
             {
                 var selected = kind == _draft.Kind;
@@ -126,15 +140,39 @@ public sealed partial class TransitionDialog : Window
             _total.Text = "Total " + (total / 1000d).ToString("0.00", CultureInfo.InvariantCulture) + " s";
             _timeline.Update(Options);
         };
-        type.SelectionChanged += (_, _) => { if (type.SelectedValue is string kind) { _draft.Kind = kind; RefreshVisuals(); } };
+        type.SelectionChanged += (_, _) =>
+        {
+            if (type.SelectedValue is string kind)
+            {
+                _draft.Kind = kind;
+                _effectInspector.Load(_draft);
+                RefreshVisuals();
+                RefreshLiveScrubPreview();
+            }
+        };
         _loadOptions = value =>
         {
-            type.SelectedValue = value.Kind; visualDuration.Value = value.DurationMilliseconds;
-            audioOut.Value = value.AudioFadeOutMilliseconds; audioIn.Value = value.AudioFadeInMilliseconds;
-            _draft.Move = value.Move.Normalize(); _moveIn.Load(_draft.Move.In); _moveOut.Load(_draft.Move.Out); RefreshVisuals();
-            _draft.AudioFadeEffect = value.AudioFadeEffect; _draft.CathedralIntensityPercent = value.CathedralIntensityPercent;
-            _draft.CathedralTailMilliseconds = value.CathedralTailMilliseconds; LoadAudioEffectControls(value); RefreshVisuals();
+            var normalized = value.Normalize();
+            _draft.Direction = normalized.Direction;
+            _draft.SwipeMode = normalized.SwipeMode;
+            _draft.Luma = normalized.Luma;
+            _draft.ColorFade = normalized.ColorFade;
+            _draft.Stinger = normalized.Stinger;
+            _draft.Blur = normalized.Blur;
+            _draft.LightLeak = normalized.LightLeak;
+            _draft.ThreeD = normalized.ThreeD;
+            _draft.Split = normalized.Split;
+            _draft.StopMotion = normalized.StopMotion;
+            type.SelectedValue = normalized.Kind; visualDuration.Value = normalized.DurationMilliseconds;
+            audioOut.Value = normalized.AudioFadeOutMilliseconds; audioIn.Value = normalized.AudioFadeInMilliseconds;
+            _draft.Move = normalized.Move; _moveIn.Load(_draft.Move.In); _moveOut.Load(_draft.Move.Out);
+            _draft.AudioFadeEffect = normalized.AudioFadeEffect; _draft.CathedralIntensityPercent = normalized.CathedralIntensityPercent;
+            _draft.CathedralTailMilliseconds = normalized.CathedralTailMilliseconds; LoadAudioEffectControls(normalized);
+            _effectInspector.Load(_draft);
+            RefreshVisuals();
+            RefreshLiveScrubPreview();
         };
+        _effectInspector.Load(_draft);
         _presetPicker.SelectionChanged += (_, _) => SelectPreset();
         _presetName.TextChanged += (_, _) => RefreshDirtyState();
         var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(22, 14, 22, 14) };

@@ -8,13 +8,14 @@ public sealed class SceneComposition
     public int Width { get; set; } = 1920;
     public int Height { get; set; } = 1080;
     public string Background { get; set; } = "#000000";
+    public bool ImpactOnMeet { get; set; }
     // Layers are painted from back to front, in list order.
     public List<SceneLayer> Layers { get; set; } = [];
 
     public SceneComposition Copy()
     {
         Validate();
-        return new SceneComposition { Width = Width, Height = Height, Background = Background,
+        return new SceneComposition { Width = Width, Height = Height, Background = Background, ImpactOnMeet = ImpactOnMeet,
             Layers = Layers.Select(layer => layer.Copy()).ToList() };
     }
 
