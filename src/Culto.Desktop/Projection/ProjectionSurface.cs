@@ -36,6 +36,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     private DefaultAudioDeviceFollower? _audioDeviceFollower;
     private Media? _media;
     private string? _mediaKey;
+    private bool _mediaHasStartTime;
     private bool _suppressed;
     private bool _pauseRequested;
     private bool _started;
@@ -160,7 +161,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         if (_suppressed) SetPaused(true);
 
         bool mediaCue = cue?.Kind is CueKind.Video or CueKind.Audio;
-        string? key = mediaCue ? $"{cue!.Id}|{cue.Kind}|{cue.FilePath}" : null;
+        double startTime = mediaCue && cue!.StartTimeSeconds is > 0.25 and var s && double.IsFinite(s) ? s : 0;
+        string? key = mediaCue ? $"{cue!.Id}|{cue.Kind}|{cue.FilePath}|{(startTime > 0 ? startTime.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "")}" : null;
         if (key != _mediaKey)
         {
             _playbackGeneration++;
@@ -170,6 +172,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
             if (_player is not null) _player.Media = null;
             _media?.Dispose(); _media = null;
             _mediaKey = key;
+            _mediaHasStartTime = false;
             _started = false;
             _ended = false;
             _pauseRequested = paused || _suppressed;
@@ -237,6 +240,11 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
                     {
                         _media = new Media(_vlc!, Path.GetFullPath(cue.FilePath!), FromType.FromPath);
                         if (_preview) _media.AddOption(":no-audio");
+                        if (startTime > 0)
+                        {
+                            _media.AddOption($":start-time={startTime.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}");
+                            _mediaHasStartTime = true;
+                        }
                         _player!.Media = _media;
                     }
                     if (!_started && !_pauseRequested) Start();
@@ -505,6 +513,15 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _playbackGeneration++;
         CancelAudioFade(silence: true);
         _player.Stop();
+        if (_mediaHasStartTime && _shownCue?.FilePath is { } restartPath && File.Exists(restartPath))
+        {
+            _player.Media = null;
+            _media?.Dispose();
+            _media = new Media(_vlc!, Path.GetFullPath(restartPath), FromType.FromPath);
+            if (_preview) _media.AddOption(":no-audio");
+            _player.Media = _media;
+            _mediaHasStartTime = false;
+        }
         _started = false;
         _ended = false;
         _pauseRequested = _suppressed;

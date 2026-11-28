@@ -93,6 +93,7 @@ internal static partial class Program
         // player, dispatcher loop or desktop interaction.
         if (args.Contains("--scene-config")) return RunSceneConfigurationTests();
         if (args.Contains("--clock-headless")) return RunClockHeadlessTests();
+        if (args.Contains("--preview-start-headless")) return RunPreviewStartHeadlessTests();
         if (args.Contains("--move-completion-headless")) return RunMoveCompletionHeadlessTests();
         if (args.Contains("--video-scene-selection")) return RunVideoSceneSelectionTests();
         if (args.Contains("--youtube-sources")) return RunYouTubeSourceTests();
@@ -543,16 +544,16 @@ internal static partial class Program
             Check(session.Live!.Id == live, "Deep scrolling/reorder/removal changed live output");
         });
 
-        Test("Preparing videos keeps live output and never creates preview playback", () =>
+        Test("Preparing videos keeps live output and stays silent in preview", () =>
         {
             var live = session.Live!.Id;
             var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "test.mkv");
             Call(window, "PrepareCue", new Cue { Title = "Prepared video", Kind = CueKind.Video, FilePath = fixture }, null);
-            Check(window.FindName("PreviewPauseButton") is null, "Preview retains independent controls");
             var preview = Field<ProjectionSurface>(window, "_preview");
             Until(() => preview.IsPlaying, "Prepared video did not autoplay silently");
             Check(preview.Volume == 0, "Prepared video is audible");
             Check(((FrameworkElement)window.FindName("PreviewHost")).Visibility == Visibility.Visible, "Prepared video preview is hidden");
+            Check(((FrameworkElement)window.FindName("PreviewStartIndicator")).Visibility == Visibility.Collapsed, "Unseeked preview should not set a start override");
             Check(session.Live!.Id == live, "Preparing video changed live output");
         });
 

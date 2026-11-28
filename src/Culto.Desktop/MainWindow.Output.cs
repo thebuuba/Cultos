@@ -49,6 +49,7 @@ public partial class MainWindow
         _liveReading = _preparedReading;
         _preparedBibleStyleChanged = false;
         UsePreparedMediaView();
+        _pendingLiveStartTimeSeconds = CapturePreparedStartTimeSeconds(cue);
         _independentScenePreview = false;
         _preparedScene = null;
         _session.GoLive();
@@ -415,6 +416,7 @@ public partial class MainWindow
         }
         AdvanceVideoListIfEnded();
         UpdateOutputPlayer();
+        UpdatePreviewPlaybackUi();
         UpdatePreviewViewer();
         UpdateBackgroundAudioState();
         PollPowerPointPosition();

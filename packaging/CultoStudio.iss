@@ -49,6 +49,7 @@ Name: "{autodesktop}\CultoPro"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "
 
 [Run]
 Filename: "{app}\CultoStudio.exe"; Description: "Abrir CultoPro"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Flags: nowait postinstall skipifnotsilent
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;

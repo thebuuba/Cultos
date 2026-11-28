@@ -168,7 +168,83 @@ internal static partial class Program
                 }
                 finally { workspace.BackgroundImagePath=oldBackground;File.Delete(imagePath); }
             });
+
+            Test("Advancing a prepared video in preview projects directly from that position and Restart returns to zero", () =>
+            {
+                var videoPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "test.mkv");
+                var textCue = new Cue { Title = "Antes del video", Kind = CueKind.Text, Body = "Escena previa" };
+                Call(window, "PrepareCue", textCue, null);
+                Call(window, "ProjectPrepared");
+                Until(() => !output.IsTransitioning, "Text cue did not settle");
+
+                var preview = Field<ProjectionSurface>(window, "_preview");
+                var videoCue = new Cue { Title = "Video adelantado", Kind = CueKind.Video, FilePath = videoPath };
+                Call(window, "PrepareCue", videoCue, null);
+                Until(() => preview.Duration > 0 && preview.IsPlaying, "Preview video did not load duration");
+
+                var targetFraction = 0.55;
+                var expectedSeconds = preview.Duration * targetFraction;
+                Call(window, "SeekPreviewToFraction", targetFraction);
+                preview.SetPaused(true);
+                Call(window, "UpdatePreviewPlaybackUi");
+                var badge = (FrameworkElement)window.FindName("PreviewStartIndicator");
+                Check(badge.Visibility == Visibility.Visible, "Preview start badge did not appear after seeking");
+                Check(preview.Volume == 0, "Preview video became audible while seeking");
+
+                Call(window, "ProjectPrepared");
+                Until(() => !output.IsTransitioning && output.IsPlaying && output.Duration > 0, "Projected video did not start");
+                PumpFor(250);
+                Check(output.Position >= Math.Max(0.5, expectedSeconds - 1.5),
+                    $"Projected video started at {output.Position:0.00}s instead of near {expectedSeconds:0.00}s");
+                Check(badge.Visibility == Visibility.Collapsed, "Preview start badge stayed visible after going live");
+
+                output.Restart();
+                PumpFor(300);
+                Check(output.Position < Math.Max(1.5, expectedSeconds - 0.5),
+                    $"Restart did not return to 0:00 (position={output.Position:0.00}s)");
+                output.SetPaused(true);
+            });
         }
         finally { Call(window, "CloseOutput"); volume.Value = oldVolume; }
+    }
+
+    private static int RunPreviewStartHeadlessTests()
+    {
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+        var videoPath = Path.Combine(AppContext.BaseDirectory, "fixtures", "test.mkv");
+        Test("Cue StartTimeSeconds is transient, preserved by projection copy, and cleared on order duplicate", () =>
+        {
+            var cue = new Cue { Title = "Video", Kind = CueKind.Video, FilePath = videoPath, StartTimeSeconds = 75.5 };
+            var json = System.Text.Json.JsonSerializer.Serialize(cue);
+            Check(!json.Contains("StartTimeSeconds", StringComparison.Ordinal), "StartTimeSeconds leaked into workspace JSON");
+            Check(cue.Copy().StartTimeSeconds == 75.5, "Projection copy dropped StartTimeSeconds");
+            Check(cue.Copy(newId: true).StartTimeSeconds is null, "Order duplicate kept StartTimeSeconds");
+        });
+
+        Test("ProjectionSurface honors StartTimeSeconds via LibVLC start-time and Restart resets to zero", () =>
+        {
+            using var surface = new ProjectionSurface(preview: false, smoothTransitions: false) { Volume = 0 };
+            var baseline = new Cue { Title = "Duracion", Kind = CueKind.Video, FilePath = videoPath };
+            surface.ShowCue(baseline);
+            Until(() => surface.IsPlaying && surface.Duration > 0, "Fixture video did not load in headless ProjectionSurface");
+            var duration = surface.Duration;
+            var targetStart = Math.Min(Math.Max(1.0, duration * 0.55), Math.Max(1.0, duration - 1.0));
+
+            var seekedCue = new Cue { Title = "Adelantado", Kind = CueKind.Video, FilePath = videoPath, StartTimeSeconds = targetStart };
+            surface.ShowCue(seekedCue);
+            Until(() => surface.IsPlaying && surface.Position > 0.4, "Seeked video did not start playing");
+            PumpFor(250);
+            Check(surface.Position >= Math.Max(0.5, targetStart - 1.2),
+                $"Video with StartTimeSeconds={targetStart:0.00}s started at {surface.Position:0.00}s");
+
+            surface.Restart();
+            Until(() => surface.IsPlaying, "Restarted video did not resume");
+            PumpFor(250);
+            Check(surface.Position < Math.Max(1.5, targetStart - 0.3),
+                $"Restart did not clear :start-time (position={surface.Position:0.00}s)");
+        });
+
+        Console.WriteLine($"Preview start headless checks: {failures} failure(s)");
+        return failures == 0 ? 0 : 1;
     }
 }

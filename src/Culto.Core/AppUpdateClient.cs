@@ -34,8 +34,9 @@ public sealed class AppUpdateClient
 
     private void Validate(AppRelease release)
     {
-        var expected = new Uri($"https://github.com/{_repository}/releases/download/v{release.Version}/CultoStudio-{release.Version}-Windows-x64-Setup.exe");
-        if (release.InstallerUrl != expected || release.Size is <= 0 or > MaximumInstallerSize ||
+        var expectedPro = new Uri($"https://github.com/{_repository}/releases/download/v{release.Version}/CultoPro-{release.Version}-Windows-x64-Setup.exe");
+        var expectedLegacy = new Uri($"https://github.com/{_repository}/releases/download/v{release.Version}/CultoStudio-{release.Version}-Windows-x64-Setup.exe");
+        if ((release.InstallerUrl != expectedPro && release.InstallerUrl != expectedLegacy) || release.Size is <= 0 or > MaximumInstallerSize ||
             !Regex.IsMatch(release.Sha256, "^[0-9a-fA-F]{64}$"))
             throw new InvalidDataException("La información de la actualización no es válida.");
     }
@@ -81,7 +82,7 @@ public sealed class AppUpdateClient
         Validate(release);
         cancellationToken.ThrowIfCancellationRequested();
         Directory.CreateDirectory(directory);
-        var target = Path.Combine(directory, $"CultoStudio-{release.Version}-Setup.exe");
+        var target = Path.Combine(directory, $"CultoPro-{release.Version}-Setup.exe");
         if (File.Exists(target) && new FileInfo(target).Length == release.Size)
         {
             await using var existing = File.OpenRead(target);

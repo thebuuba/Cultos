@@ -76,7 +76,9 @@ public partial class MainWindow
         if (_output is null) return;
         var preserve = _preserveAudioForNextCue;
         _preserveAudioForNextCue = false;
-        var cue = EnrichBiblePageContext(WithYouTubeLayout(_session.Live));
+        var pendingStart = _pendingLiveStartTimeSeconds;
+        _pendingLiveStartTimeSeconds = null;
+        var cue = ApplyPendingStartTime(EnrichBiblePageContext(WithYouTubeLayout(_session.Live)), pendingStart);
         _output.BibleStyle = bibleStyle;
         _output.Transitions = transitions;
         _output.BackgroundImagePath = CurrentBackgroundPath;

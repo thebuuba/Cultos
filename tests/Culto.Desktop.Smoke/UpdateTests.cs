@@ -19,7 +19,7 @@ internal static partial class Program
     private static void RunUpdateTests(MainWindow window)
     {
         Test("Update checks expose a discrete offer without changing projection or opening a dialog", () => {
-            var json = JsonSerializer.Serialize(new { version = "99.0.0.0", installerUrl = $"https://github.com/{AppUpdateClient.Repository}/releases/download/v99.0.0.0/CultoStudio-99.0.0.0-Windows-x64-Setup.exe", sha256 = new string('A',64), size = 5 });
+            var json = JsonSerializer.Serialize(new { version = "99.0.0.0", installerUrl = $"https://github.com/{AppUpdateClient.Repository}/releases/download/v99.0.0.0/CultoPro-99.0.0.0-Windows-x64-Setup.exe", sha256 = new string('A',64), size = 5 });
             using var http = new HttpClient(new UpdateHandler(json));
             SetField(window, "_updateClient", new AppUpdateClient(http));
             var beforeOutput = Field<object?>(window, "_output");

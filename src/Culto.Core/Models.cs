@@ -35,6 +35,8 @@ public sealed class Cue
     public int ProgramTitlePage { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public BiblePageContext? BiblePage { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? StartTimeSeconds { get; set; }
     public WindowCaptureOptions? Capture { get; set; }
     public BrowserSourceOptions? Browser { get; set; }
     public SceneComposition? Scene { get; set; }
@@ -43,7 +45,7 @@ public sealed class Cue
     public Cue Copy(bool newId = false)
     {
         var copy = (Cue)MemberwiseClone();
-        if (newId) copy.Id = Guid.NewGuid();
+        if (newId) { copy.Id = Guid.NewGuid(); copy.StartTimeSeconds = null; }
         copy.Capture = Capture is { } capture ? capture with { } : null;
         copy.Browser = Browser is { } browser ? browser with { } : null;
         copy.Scene = Scene?.Copy();

@@ -555,6 +555,34 @@
                   <ContentControl x:Name="PreviewHost" MinHeight="80"/>
                   <local:CueThumbnail x:Name="PreparedMediaCover" Visibility="Collapsed" IsHitTestVisible="False"/>
                   <projection:OutputMonitor x:Name="PreviewLiveMonitor" Visibility="Collapsed" IsHitTestVisible="False"/>
+                  <Border x:Name="PreviewStartIndicator" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="8,3" CornerRadius="10" Background="#CC0F172A" BorderBrush="#9938BDF8" BorderThickness="1" IsHitTestVisible="False">
+                    <TextBlock x:Name="PreviewStartIndicatorText" Text="Inicio: 0:00" FontSize="11" FontWeight="SemiBold" Foreground="#BAE6FD"/>
+                  </Border>
+                  <Grid x:Name="PreviewMediaPlaybackPanel" VerticalAlignment="Bottom" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False">
+                    <Border Padding="10,32,10,7">
+                      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#88000000" Offset="0.45"/><GradientStop Color="#E0000000" Offset="1"/></LinearGradientBrush></Border.Background>
+                      <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="30"/></Grid.RowDefinitions>
+                        <Slider x:Name="PreviewPositionSlider" Minimum="0" Maximum="1" Value="0" Foreground="{StaticResource AccentBrush}" Background="#665F6265" IsMoveToPointEnabled="True" MouseMove="PreviewSeekMouseMove" MouseLeave="PreviewSeekMouseLeave" AutomationProperties.Name="Posición en vista previa">
+                          <Slider.ToolTip><ToolTip x:Name="PreviewSeekHint" Placement="Relative" VerticalOffset="-26" Background="#E8000000" Foreground="White" Padding="6,2" IsHitTestVisible="False"><TextBlock x:Name="PreviewSeekHintText" FontSize="10"/></ToolTip></Slider.ToolTip>
+                        </Slider>
+                        <Grid Grid.Row="1">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <StackPanel Orientation="Horizontal">
+                            <Button x:Name="PreviewPauseButton" Content="&#xE769;" Style="{StaticResource PlayerButton}" Width="26" Height="26" MinHeight="26" Foreground="White" FontSize="13" Click="PreviewPauseClick" ToolTip="Pausar vista previa" AutomationProperties.Name="Pausar vista previa"/>
+                            <Button x:Name="PreviewSkipBackButton" Click="PreviewSkipBackClick" Style="{StaticResource PlayerButton}" Width="26" Height="26" MinHeight="26" Foreground="#DEDEDF" ToolTip="Retroceder 10 segundos en vista previa" AutomationProperties.Name="Retroceder 10 segundos en vista previa"><Viewbox Width="15" Height="15"><Canvas Width="24" Height="24"><Path Data="M3 11 A9 9 0 1 0 5.7 5.7 L3 8 M3 3V8H8" Stroke="#DEDEDF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
+                            <Button x:Name="PreviewSkipForwardButton" Click="PreviewSkipForwardClick" Style="{StaticResource PlayerButton}" Width="26" Height="26" MinHeight="26" Foreground="#DEDEDF" ToolTip="Avanzar 10 segundos en vista previa" AutomationProperties.Name="Avanzar 10 segundos en vista previa"><Viewbox Width="15" Height="15"><Canvas Width="24" Height="24"><Path Data="M21 11 A9 9 0 1 1 18.3 5.7 L21 8 M21 3V8H16" Stroke="#DEDEDF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
+                          </StackPanel>
+                          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                            <TextBlock x:Name="PreviewTimeText" Text="0:00" Style="{StaticResource PlayerTime}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
+                            <TextBlock Text=" / " Style="{StaticResource PlayerTime}" FontSize="10" Foreground="#A0A0A3"/>
+                            <TextBlock x:Name="PreviewDurationText" Text="0:00" Style="{StaticResource PlayerTime}" FontSize="10" Foreground="#A0A0A3"/>
+                          </StackPanel>
+                          <Button Grid.Column="2" x:Name="PreviewResetStartButton" Content="0:00" Visibility="Collapsed" Click="PreviewResetStartClick" FontSize="10" FontWeight="SemiBold" Padding="7,2" MinHeight="22" Height="22" Background="#3338BDF8" Foreground="#E0F2FE" BorderBrush="#8838BDF8" ToolTip="Volver al inicio (0:00) para proyectar desde el principio" AutomationProperties.Name="Reiniciar punto de inicio en vista previa"/>
+                        </Grid>
+                      </Grid>
+                    </Border>
+                  </Grid>
                   <ContentControl x:Name="PreviewOverlayHost" VerticalAlignment="Bottom"/>
                 </Grid>
               </Border>

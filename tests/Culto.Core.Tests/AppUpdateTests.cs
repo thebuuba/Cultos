@@ -11,7 +11,7 @@ public class AppUpdateTests
     private const string Repository = "test-owner/culto-test";
     private static readonly byte[] Payload = Encoding.UTF8.GetBytes("test installer payload");
     private static string Manifest(string version = "0.44.0.0", string? url = null, string? hash = null, long? size = null) => JsonSerializer.Serialize(new {
-        version, installerUrl = url ?? $"https://github.com/{Repository}/releases/download/v{version}/CultoStudio-{version}-Windows-x64-Setup.exe",
+        version, installerUrl = url ?? $"https://github.com/{Repository}/releases/download/v{version}/CultoPro-{version}-Windows-x64-Setup.exe",
         sha256 = hash ?? Convert.ToHexString(SHA256.HashData(Payload)), size = size ?? Payload.Length, notes = "Cambios de prueba"
     });
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
@@ -79,7 +79,7 @@ public class AppUpdateTests
             } else {
                 var installer = await client.DownloadAsync(release, directory);
                 Assert.Equal(Payload, await File.ReadAllBytesAsync(installer));
-                Assert.EndsWith(".exe", installer);
+                Assert.EndsWith("CultoPro-0.44.0.0-Setup.exe", installer);
             }
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }

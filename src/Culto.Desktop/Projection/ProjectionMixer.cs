@@ -125,6 +125,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     }
     private static bool SameMedia(Cue? first, Cue? second) => first is not null && second is not null
         && first.Id == second.Id && first.Kind == second.Kind && first.FilePath == second.FilePath && first.Capture == second.Capture && first.Browser == second.Browser
+        && second.StartTimeSeconds is not > 0.25
         && (first.Kind != CueKind.Scene || System.Text.Json.JsonSerializer.Serialize(first.Scene) == System.Text.Json.JsonSerializer.Serialize(second.Scene));
     private static bool IsMedia(Cue? cue) => cue?.Kind is CueKind.Video or CueKind.Audio or CueKind.WindowCapture or CueKind.BrowserSource
         || cue?.Scene?.Layers.Any(layer => layer.Visible && IsMedia(layer.Source)) == true;

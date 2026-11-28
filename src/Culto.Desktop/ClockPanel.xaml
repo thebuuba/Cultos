@@ -9,11 +9,12 @@
  <Grid Margin="20">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <TextBlock Text="Reloj y temporizador" FontSize="22" FontWeight="SemiBold"/>
-   <Button x:Name="ClockNew" Grid.Column="1" Content="Nuevo" Click="NewClick" Padding="12,6" VerticalAlignment="Top" MinHeight="34" ToolTip="Crear otro reloj sin cambiar el que está en pantalla"/>
+   <Button x:Name="ClockTestTransition" Grid.Column="1" Content="Probar transición" Click="TestTransitionClick" Padding="11,6" Margin="0,0,8,0" VerticalAlignment="Top" MinHeight="34" ToolTip="Reproduce la animación de entrada del reloj en la vista previa"/>
+   <Button x:Name="ClockNew" Grid.Column="2" Content="Nuevo" Click="NewClick" Padding="12,6" VerticalAlignment="Top" MinHeight="34" ToolTip="Crear otro reloj sin cambiar el que está en pantalla"/>
   </Grid>
-  <Border Grid.Row="1" Background="#101722" CornerRadius="12" Height="150" Margin="0,16,0,4" ClipToBounds="True">
+  <Border Grid.Row="1" Background="#101722" CornerRadius="12" Height="162" Margin="0,14,0,4" ClipToBounds="True">
    <projection:ProjectionClockView x:Name="ClockPanelPreview"/>
   </Border>
   <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -22,10 +23,11 @@
     <ComboBox x:Name="ClockMode" SelectedIndex="0" SelectionChanged="ModeChanged" MinHeight="36" AutomationProperties.Name="Contenido del reloj">
      <ComboBoxItem Content="Hora actual"/><ComboBoxItem Content="Temporizador"/>
     </ComboBox>
-    <StackPanel x:Name="ClockFormatFields" Orientation="Horizontal" Margin="0,12,0,0">
-     <CheckBox x:Name="Clock24Hour" Content="Formato de 24 horas" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged" Margin="0,0,18,0"/>
-     <CheckBox x:Name="ClockShowSeconds" Content="Mostrar segundos" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged"/>
-    </StackPanel>
+    <WrapPanel x:Name="ClockFormatFields" Margin="0,12,0,0">
+     <CheckBox x:Name="Clock24Hour" Content="Formato de 24 horas" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged" Margin="0,0,16,6"/>
+     <CheckBox x:Name="ClockShowSeconds" Content="Mostrar segundos" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged" Margin="0,0,16,6"/>
+     <CheckBox x:Name="ClockShowDate" Content="Mostrar fecha" IsChecked="True" Checked="FormatChanged" Unchecked="FormatChanged" Margin="0,0,0,6"/>
+    </WrapPanel>
     <StackPanel x:Name="ClockDurationFields" Visibility="Collapsed">
      <TextBlock Text="Duración" Style="{StaticResource ClockLabel}"/>
      <Grid>
@@ -40,6 +42,33 @@
      </UniformGrid>
      <TextBlock x:Name="ClockStateText" Text="Detenido" Foreground="#B5B7BF" Margin="0,7,0,0" FontSize="12"/>
     </StackPanel>
+    <Grid Margin="0,4,0,0">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <StackPanel>
+      <TextBlock Text="Diseño Broadcast" Style="{StaticResource ClockLabel}"/>
+      <ComboBox x:Name="ClockDesignPicker" SelectedIndex="0" SelectionChanged="StyleChanged" MinHeight="36" AutomationProperties.Name="Diseño del reloj">
+       <ComboBoxItem Content="Bloque Dual TV"/>
+       <ComboBoxItem Content="Barra Lateral Estudio"/>
+       <ComboBoxItem Content="Cápsula En Vivo"/>
+      </ComboBox>
+     </StackPanel>
+     <StackPanel Grid.Column="2">
+      <TextBlock Text="Paleta de color" Style="{StaticResource ClockLabel}"/>
+      <ComboBox x:Name="ClockPalettePicker" SelectedIndex="0" SelectionChanged="StyleChanged" MinHeight="36" AutomationProperties.Name="Paleta del reloj">
+       <ComboBoxItem Content="Azul TV"/>
+       <ComboBoxItem Content="Estudio Oscuro"/>
+       <ComboBoxItem Content="Verde Agua"/>
+       <ComboBoxItem Content="Azul Real"/>
+      </ComboBox>
+     </StackPanel>
+    </Grid>
+    <TextBlock Text="Transición de entrada y salida" Style="{StaticResource ClockLabel}"/>
+    <ComboBox x:Name="ClockTransitionPicker" SelectedIndex="0" SelectionChanged="StyleChanged" MinHeight="36" AutomationProperties.Name="Transición del reloj">
+     <ComboBoxItem Content="Deslizamiento Broadcast"/>
+     <ComboBoxItem Content="Dígitos Escalonados"/>
+     <ComboBoxItem Content="Enfoque Fluido"/>
+     <ComboBoxItem Content="Sin transición"/>
+    </ComboBox>
     <TextBlock Text="Proyección" Style="{StaticResource ClockLabel}"/>
     <ComboBox x:Name="ClockProjectionMode" SelectedIndex="0" SelectionChanged="ProjectionChanged" MinHeight="36" AutomationProperties.Name="Modo de proyección del reloj">
      <ComboBoxItem Content="Pantalla completa"/><ComboBoxItem Content="Sobre la escena actual"/>

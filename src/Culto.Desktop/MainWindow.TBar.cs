@@ -90,7 +90,8 @@ public partial class MainWindow
         if (!CheckMedia(cue) || !EnsureOutput()) return false;
 
         _output!.Transitions = CurrentTransitions;
-        if (!_output.BeginManualTransition(WithYouTubeLayout(cue)!)) return false;
+        var startSec = CapturePreparedStartTimeSeconds(cue, clearAfterCapture: false);
+        if (!_output.BeginManualTransition(ApplyPendingStartTime(WithYouTubeLayout(cue), startSec)!)) return false;
         _tBarActive = true;
         _tBarPreparedCue = cue;
         SetStatus($"T-Bar manual: mezclando «{cue.Title}»…");
@@ -108,6 +109,7 @@ public partial class MainWindow
             _liveReading = _preparedReading;
             _preparedBibleStyleChanged = false;
             UsePreparedMediaView();
+            ResetPreviewStartOverride();
             _independentScenePreview = false;
             _preparedScene = null;
             _session.GoLive();

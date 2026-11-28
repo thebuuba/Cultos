@@ -68,6 +68,7 @@ public partial class MainWindow
             PreviewLiveMonitor.SetNativeSource(IntPtr.Zero);
         }
         UpdatePlaybackOverlay();
+        UpdatePreviewPlaybackUi();
         ApplyMonitorMediaView();
         UpdatePreviewViewer();
     }

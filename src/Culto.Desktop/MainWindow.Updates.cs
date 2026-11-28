@@ -60,15 +60,17 @@ public partial class MainWindow
 
     private void ShowAvailableUpdateClick(object sender, RoutedEventArgs e) => ShowAvailableUpdate();
 
+    private const string SilentUpdateArguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SP-";
+
     private void ShowAvailableUpdate()
     {
         if (_availableUpdate is null || _closing) return;
         var dialog = new AppUpdateDialog(_updateClient, _availableUpdate, Path.Combine(_store.DirectoryPath, "Updates")) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.InstallerPath is null) return;
         var message = _output is null
-            ? "Se guardará el culto, se cerrará CultoPro y se abrirá el instalador.\n\n¿Instalar ahora?"
-            : "Hay una salida de proyección abierta. Instalar detendrá la proyección, guardará el culto y cerrará CultoPro.\n\n¿Detener la proyección e instalar ahora?";
-        if (MessageBox.Show(this, message, "Instalar actualización", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            ? "Se guardará el culto, se cerrará CultoPro, se aplicará la actualización automáticamente y volverá a abrirse solo.\n\n¿Actualizar ahora?"
+            : "Hay una salida de proyección abierta. Actualizar detendrá la proyección, guardará el culto, actualizará CultoPro automáticamente y volverá a abrirlo.\n\n¿Detener la proyección y actualizar ahora?";
+        if (MessageBox.Show(this, message, "Actualizar CultoPro", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         _pendingUpdateInstaller = dialog.InstallerPath;
         Close();
     }
@@ -76,8 +78,15 @@ public partial class MainWindow
     private void OpenPendingUpdateInstaller()
     {
         if (_pendingUpdateInstaller is not { } installer) return;
-        try { using var process = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true }); }
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo(installer)
+            {
+                Arguments = SilentUpdateArguments,
+                UseShellExecute = true
+            });
+        }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
-        { MessageBox.Show($"No se pudo abrir el instalador. Puedes ejecutarlo desde:\n{installer}\n\n{error.Message}", "Actualización pendiente", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        { MessageBox.Show($"No se pudo aplicar la actualización automáticamente. Puedes ejecutar el instalador desde:\n{installer}\n\n{error.Message}", "Actualización pendiente", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 }

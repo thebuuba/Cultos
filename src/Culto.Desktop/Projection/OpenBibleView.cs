@@ -19,7 +19,8 @@ internal sealed record OpenBibleSnapshot(
     BibleVisualStyle Style,
     BiblePageContext Context,
     BitmapSource SpreadBitmap,
-    Rect TargetVerseRect);
+    Rect TargetVerseRect,
+    int PageBlockStart);
 
 internal enum OpenBibleMotionMode
 {
@@ -40,6 +41,10 @@ internal sealed class OpenBibleView : UserControl
     private const double StageHeight = 900;
     private const double SpineX = 806;
     private const int SameChapterMaxGlideDistance = 5;
+    private const int VersesPerPageBlock = 10;
+    private const double MinOverviewScale = 1.08;
+    private const double SearchDollyEndScale = 1.22;
+    private const double MacroScale = 2.68;
 
     // Measured clean paper margins on bible-open-base.jpg (1600x900 virtual stage).
     private static readonly Rect LeftPageRect = new(240, 88, 538, 708);
@@ -52,6 +57,7 @@ internal sealed class OpenBibleView : UserControl
 
     private readonly Viewbox _viewbox;
     private readonly Grid _stage;
+    private readonly Image _overscanBackdrop;
     private readonly Grid _cameraLayer;
     private readonly Image _spreadImage;
     private readonly BlurEffect _spreadBlur;
@@ -83,6 +89,7 @@ internal sealed class OpenBibleView : UserControl
     private BiblePageContext? _context;
     private BitmapSource? _newSpreadBitmap;
     private Rect _targetVerseRect = new(890, 340, 224, 96);
+    private int _pageBlockStart;
     private OpenBibleSnapshot? _previousSnapshot;
     private Rect _previousGlideRect = new(890, 340, 224, 96);
     private string? _spreadCacheKey;
@@ -102,10 +109,23 @@ internal sealed class OpenBibleView : UserControl
 
     public OpenBibleView()
     {
-        Background = Brushes.Black;
+        Background = new SolidColorBrush(Color.FromRgb(26, 17, 11));
         ClipToBounds = true;
 
-        _stage = new Grid { Width = StageWidth, Height = StageHeight, Background = new SolidColorBrush(Color.FromRgb(11, 9, 10)), ClipToBounds = true };
+        _stage = new Grid { Width = StageWidth, Height = StageHeight, Background = new SolidColorBrush(Color.FromRgb(26, 17, 11)), ClipToBounds = true };
+
+        _overscanBackdrop = new Image
+        {
+            Width = StageWidth,
+            Height = StageHeight,
+            Stretch = Stretch.UniformToFill,
+            Source = LoadBaseArtwork(),
+            Opacity = 0.72,
+            IsHitTestVisible = false,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new ScaleTransform(1.22, 1.22),
+            Effect = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance }
+        };
 
         _spreadBlur = new BlurEffect { Radius = 0, RenderingBias = RenderingBias.Performance };
         _spreadImage = new Image { Width = StageWidth, Height = StageHeight, Stretch = Stretch.Fill, Effect = _spreadBlur };
@@ -213,6 +233,7 @@ internal sealed class OpenBibleView : UserControl
         };
         _heroHost.Children.Add(_heroWords);
 
+        _stage.Children.Add(_overscanBackdrop);
         _stage.Children.Add(_cameraLayer);
         _stage.Children.Add(_themeScrim);
         _stage.Children.Add(_vignetteLayer);
@@ -241,7 +262,7 @@ internal sealed class OpenBibleView : UserControl
     public OpenBibleSnapshot? CaptureSnapshot()
     {
         if (_cue is null || _context is null || _newSpreadBitmap is null) return null;
-        return new OpenBibleSnapshot(_cue.Copy(), _style with { }, _context, _newSpreadBitmap, _targetVerseRect);
+        return new OpenBibleSnapshot(_cue.Copy(), _style with { }, _context, _newSpreadBitmap, _targetVerseRect, _pageBlockStart);
     }
 
     public void SetPassage(Cue cue, BibleVisualStyle style)
@@ -284,8 +305,10 @@ internal sealed class OpenBibleView : UserControl
         if (isNearSameChapter)
         {
             _motionMode = OpenBibleMotionMode.SameChapterGlide;
-            _previousGlideRect = EstimateVerseRect(_previousSnapshot!.Context, _context);
-            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 0.44, 720, 1400);
+            _previousGlideRect = _previousSnapshot!.PageBlockStart == _pageBlockStart
+                ? _previousSnapshot.TargetVerseRect
+                : EstimateVerseRect(_previousSnapshot.Context, _context);
+            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 0.42, 680, 1300);
         }
         else if (hasPrevious)
         {
@@ -394,15 +417,14 @@ internal sealed class OpenBibleView : UserControl
         UpdateHighlightVisual(_targetVerseRect, hlSweep, hlFade, hlSoften);
 
         // Continuous forward camera dolly throughout page search -> seamless macro zoom!
-        // Search push-in smoothly advances scale 0.90 -> 1.13 while pages turn, then accelerates into macro zoom (~2.8x).
+        // Always stays >= MinOverviewScale (1.08x) so wood-table photography fills 100% edge-to-edge with zero black margins.
         double searchDolly = EaseInOutSine(Range(p, 0.00, 0.58));
         double zoomT = EaseInOutQuart(Range(p, 0.52, 0.94));
-        double macroScale = ComputeMacroScale(_targetVerseRect);
-        double basePushScale = Lerp(0.90, 1.13, searchDolly);
-        double scale = Lerp(basePushScale, macroScale, zoomT);
+        double basePushScale = Lerp(MinOverviewScale, SearchDollyEndScale, searchDolly);
+        double scale = Lerp(basePushScale, MacroScale, zoomT);
 
-        double baseTilt = Lerp(0.65, -0.40, searchDolly);
-        double tilt = Lerp(baseTilt, -1.65, zoomT);
+        double baseTilt = Lerp(0.45, -0.35, searchDolly);
+        double tilt = Lerp(baseTilt, -1.45, zoomT);
 
         // Camera drifts slightly forward/toward the target page during search, then locks directly onto the verse.
         double targetCenterX = _targetVerseRect.X + _targetVerseRect.Width * 0.5;
@@ -433,8 +455,6 @@ internal sealed class OpenBibleView : UserControl
     private void RenderPullBackAndSearch(double p, OpenBibleSnapshot prev)
     {
         double scrimMax = ScrimMaxOpacity();
-        double prevMacroScale = ComputeMacroScale(prev.TargetVerseRect);
-        double nextMacroScale = ComputeMacroScale(_targetVerseRect);
         double prevCenterX = prev.TargetVerseRect.X + prev.TargetVerseRect.Width * 0.5;
         double prevCenterY = prev.TargetVerseRect.Y + prev.TargetVerseRect.Height * 0.5;
         double nextCenterX = _targetVerseRect.X + _targetVerseRect.Width * 0.5;
@@ -452,7 +472,7 @@ internal sealed class OpenBibleView : UserControl
         if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
             _spreadImage.Source = activeSpread;
 
-        // Camera continuity across 3 fluid segments (zero stops, zero jumps):
+        // Camera continuity across 3 fluid segments (zero stops, zero jumps, always >= MinOverviewScale):
         // 1) Pull-back from previous macro view to full open Bible (0.00 -> 0.28)
         // 2) Forward dolly push-in while searching/flipping pages (0.28 -> 0.66)
         // 3) Deep macro zoom onto the exact new target verse (0.62 -> 0.95)
@@ -467,20 +487,20 @@ internal sealed class OpenBibleView : UserControl
 
         if (p < 0.28)
         {
-            // Pulling smoothly out of the previous verse's macro view
-            scale = Lerp(prevMacroScale, 0.96, pullT);
-            tilt = Lerp(-1.65, 0.45, pullT);
+            // Pulling smoothly out of the previous verse's macro view without ever showing black borders
+            scale = Lerp(MacroScale, MinOverviewScale, pullT);
+            tilt = Lerp(-1.45, 0.35, pullT);
             focusX = Lerp(prevCenterX, StageWidth * 0.5, pullT);
             focusY = Lerp(prevCenterY, StageHeight * 0.5, pullT);
         }
         else
         {
             // Continuous forward push-in during page search, blending right into new macro zoom
-            double searchScale = Lerp(0.96, 1.13, dollyT);
-            scale = Lerp(searchScale, nextMacroScale, zoomT);
+            double searchScale = Lerp(MinOverviewScale, SearchDollyEndScale, dollyT);
+            scale = Lerp(searchScale, MacroScale, zoomT);
 
-            double searchTilt = Lerp(0.45, -0.40, dollyT);
-            tilt = Lerp(searchTilt, -1.65, zoomT);
+            double searchTilt = Lerp(0.35, -0.35, dollyT);
+            tilt = Lerp(searchTilt, -1.45, zoomT);
 
             double searchFocusX = Lerp(StageWidth * 0.5, nextCenterX, dollyT * 0.18);
             double searchFocusY = Lerp(StageHeight * 0.5, nextCenterY, dollyT * 0.18);
@@ -542,23 +562,18 @@ internal sealed class OpenBibleView : UserControl
             _spreadImage.Source = _newSpreadBitmap;
 
         _flipCanvas.Visibility = Visibility.Collapsed;
-        double moveT = EaseInOutCubic(Range(p, 0.0, 0.80));
+        // Pure smooth pan across the printed Bible column at a constant macro scale (no zoom out/in, no blur dip).
+        double moveT = EaseInOutCubic(Range(p, 0.0, 0.86));
         var activeRect = new Rect(
             Lerp(_previousGlideRect.X, _targetVerseRect.X, moveT),
             Lerp(_previousGlideRect.Y, _targetVerseRect.Y, moveT),
             Lerp(_previousGlideRect.Width, _targetVerseRect.Width, moveT),
             Lerp(_previousGlideRect.Height, _targetVerseRect.Height, moveT));
 
-        double macroScale = ComputeMacroScale(_targetVerseRect);
-        double dipScale = macroScale * (1.0 - 0.15 * Math.Sin(Math.PI * moveT));
-        ApplyCamera(dipScale, -1.65, activeRect.X + activeRect.Width * 0.5, activeRect.Y + activeRect.Height * 0.5);
+        ApplyCamera(MacroScale, -1.45, activeRect.X + activeRect.Width * 0.5, activeRect.Y + activeRect.Height * 0.5);
+        _spreadBlur.Radius = 5.4;
 
-        // Brief rack-focus pull as we glide between adjacent verses
-        double focusPull = Math.Sin(Math.PI * Range(p, 0.05, 0.78));
-        _spreadBlur.Radius = Lerp(5.4, 2.7, focusPull);
-
-        double hlSweep = EaseOutCubic(Range(p, 0.18, 0.68));
-        UpdateHighlightVisual(_targetVerseRect, hlSweep, 1.0, 0.55);
+        UpdateHighlightVisual(activeRect, 1.0, 1.0, 0.55);
 
         _themeScrim.Opacity = ScrimMaxOpacity();
         _vignetteLayer.Opacity = 1.0;
@@ -576,10 +591,8 @@ internal sealed class OpenBibleView : UserControl
             EnsureHeroText(showPrevious: false);
             double heroT = EaseOutCubic(Range(p, 0.30, 0.94));
             _heroHost.Opacity = heroT;
-            _heroTranslate.Y = Lerp(20, 0, heroT);
-            double hScale = Lerp(0.97, 1.0, heroT);
-            _heroScale.ScaleX = hScale;
-            _heroScale.ScaleY = hScale;
+            _heroTranslate.Y = Lerp(18, 0, heroT);
+            _heroScale.ScaleX = _heroScale.ScaleY = 1.0;
         }
     }
 
@@ -604,6 +617,22 @@ internal sealed class OpenBibleView : UserControl
 
     private void ApplyCamera(double scale, double angleDegrees, double focusX, double focusY)
     {
+        // Mathematically ensure the rotated photo ALWAYS covers the entire 1600x900 viewport with zero black edges.
+        double absRad = Math.Abs(angleDegrees) * Math.PI / 180.0;
+        double absCos = Math.Cos(absRad);
+        double absSin = Math.Sin(absRad);
+        double minSafeScale = Math.Max(
+            (StageWidth * absCos + StageHeight * absSin) / StageWidth,
+            (StageWidth * absSin + StageHeight * absCos) / StageHeight) + 0.02;
+        if (scale < minSafeScale) scale = minSafeScale;
+
+        double neededHalfW = (StageWidth * 0.5 * absCos + StageHeight * 0.5 * absSin) / scale;
+        double neededHalfH = (StageWidth * 0.5 * absSin + StageHeight * 0.5 * absCos) / scale;
+        double minX = neededHalfW, maxX = StageWidth - neededHalfW;
+        double minY = neededHalfH, maxY = StageHeight - neededHalfH;
+        focusX = minX <= maxX ? Math.Clamp(focusX, minX, maxX) : StageWidth * 0.5;
+        focusY = minY <= maxY ? Math.Clamp(focusY, minY, maxY) : StageHeight * 0.5;
+
         // Transform order: Scale around (0,0), then Rotate around (0,0), then Translate so (focusX, focusY) maps to stage center.
         _cameraScale.ScaleX = scale;
         _cameraScale.ScaleY = scale;
@@ -724,13 +753,6 @@ internal sealed class OpenBibleView : UserControl
         Canvas.SetTop(_highlightAccent, y + 3);
         _highlightAccent.Height = Math.Max(14, h - 6);
         _highlightAccent.Opacity = fadeIn * Lerp(0.95, 0.45, soften);
-    }
-
-    private static double ComputeMacroScale(Rect target)
-    {
-        // Zoom deeply enough so the real printed Bible column fills the background majestically (~2.55x - 2.95x)
-        double desired = Math.Min(StageWidth / Math.Max(target.Width * 2.5, 420), StageHeight / Math.Max(target.Height * 2.8, 280));
-        return Math.Clamp(desired, 2.45, 2.95);
     }
 
     private void ApplyThemeBrushes()
@@ -906,7 +928,7 @@ internal sealed class OpenBibleView : UserControl
             else if (_style.OpenBibleTheme == "Parchment")
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, 184, 128, 52)), null, new Rect(0, 0, StageWidth, StageHeight));
 
-            _targetVerseRect = DrawPrintedPages(dc, _context, _cue);
+            _targetVerseRect = DrawPrintedPages(dc, _context, _cue, out _pageBlockStart);
 
             var leftGutterShadow = new LinearGradientBrush(
                 Color.FromArgb(0, 32, 20, 10),
@@ -927,7 +949,7 @@ internal sealed class OpenBibleView : UserControl
         _newSpreadBitmap = rtb;
     }
 
-    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, Cue cue)
+    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, Cue cue, out int pageBlockStart)
     {
         var serif = new FontFamily("Georgia");
         var normalTypeface = new Typeface(serif, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
@@ -973,7 +995,9 @@ internal sealed class OpenBibleView : UserControl
         const double fontSize = 11.4;
         const double lineHeight = 15.8;
 
-        int rightStartIdx = Math.Max(0, targetIdx - 3);
+        // Anchor each page on stable chapter blocks so consecutive verses stay at the exact same printed coordinates.
+        int rightStartIdx = (targetIdx / VersesPerPageBlock) * VersesPerPageBlock;
+        pageBlockStart = rightStartIdx;
         int leftStartIdx = Math.Max(0, rightStartIdx - 14);
 
         if (rightStartIdx > 0)

@@ -34,7 +34,12 @@ public partial class ClockPanel : UserControl, IDisposable
         ClockMode.SelectedIndex = options.Mode == ProjectionClockMode.CurrentTime ? 0 : 1;
         ClockMinutes.Text = (options.DurationSeconds / 60).ToString(CultureInfo.InvariantCulture);
         ClockSeconds.Text = (options.DurationSeconds % 60).ToString(CultureInfo.InvariantCulture);
-        Clock24Hour.IsChecked = options.Use24Hour; ClockShowSeconds.IsChecked = options.ShowSeconds;
+        Clock24Hour.IsChecked = options.Use24Hour;
+        ClockShowSeconds.IsChecked = options.ShowSeconds;
+        ClockShowDate.IsChecked = options.ShowDate;
+        ClockDesignPicker.SelectedIndex = (int)options.Design;
+        ClockPalettePicker.SelectedIndex = (int)options.Palette;
+        ClockTransitionPicker.SelectedIndex = (int)options.Transition;
         ClockProjectionMode.SelectedIndex = options.Overlay ? 1 : 0;
         ClockPositionPicker.SelectedIndex = (int)options.Position;
         _validDuration = true; _loading = false; ClockPanelPreview.Configure(options, options.Overlay); RefreshState();
@@ -49,11 +54,27 @@ public partial class ClockPanel : UserControl, IDisposable
     }
 
     private void NewClick(object sender, RoutedEventArgs e) { SelectCue(NewCue(_cue.Clock!.Copy())); Changed(); }
+    private void TestTransitionClick(object sender, RoutedEventArgs e) => ClockPanelPreview.PlayEnterTransition();
+
     private void FormatChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _cue.Clock!.Use24Hour = Clock24Hour.IsChecked == true; _cue.Clock.ShowSeconds = ClockShowSeconds.IsChecked == true; Changed();
+        _cue.Clock!.Use24Hour = Clock24Hour.IsChecked == true;
+        _cue.Clock.ShowSeconds = ClockShowSeconds.IsChecked == true;
+        _cue.Clock.ShowDate = ClockShowDate.IsChecked == true;
+        Changed();
     }
+
+    private void StyleChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (ClockDesignPicker.SelectedIndex >= 0) _cue.Clock!.Design = (ClockDesign)ClockDesignPicker.SelectedIndex;
+        if (ClockPalettePicker.SelectedIndex >= 0) _cue.Clock!.Palette = (ClockPalette)ClockPalettePicker.SelectedIndex;
+        if (ClockTransitionPicker.SelectedIndex >= 0) _cue.Clock!.Transition = (ClockTransition)ClockTransitionPicker.SelectedIndex;
+        Changed();
+        if (IsLoaded) ClockPanelPreview.PlayEnterTransition();
+    }
+
     private void DurationChanged(object sender, TextChangedEventArgs e)
     {
         if (_loading) return;

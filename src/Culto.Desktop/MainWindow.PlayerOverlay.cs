@@ -73,13 +73,14 @@ public partial class MainWindow
         }
         var viewport = ReferenceEquals(_playbackOverlayHost, PreviewOverlayHost) ? PreviewViewport : OutputViewport;
         ShowPlaybackOverlay(held || viewport?.IsMouseOver == true);
+        UpdatePreviewPlaybackOverlay();
     }
 
     private void PlaybackViewportMouseEnter(object sender, MouseEventArgs e)
     {
         if (MediaPlaybackPanel is null || LiveOverlayHost is null) return;
         var preview = ReferenceEquals(sender, PreviewViewport);
-        if (preview && !PreviewCanHostPlayback) return;
+        if (preview && !PreviewCanHostPlayback) { UpdatePreviewPlaybackOverlay(); return; }
         if (!_outputScrubbing && !MediaPlaybackPanel.IsMouseCaptureWithin && !PlaybackKeyboardFocusHeld)
             PlacePlaybackOverlay(preview ? PreviewOverlayHost : LiveOverlayHost);
         UpdatePlaybackOverlay();

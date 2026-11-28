@@ -136,6 +136,7 @@ public partial class MainWindow : Window
         _preparedScene = null;
         _independentScenePreview = false;
         _preparedReading = reading;
+        ResetPreviewStartOverride();
         if (cue.Kind == CueKind.PowerPoint) _currentPowerPointFile = cue;
         EnrichBiblePageContext(cue);
         _session.Prepare(cue);

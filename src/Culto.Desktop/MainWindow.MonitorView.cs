@@ -96,9 +96,9 @@ public partial class MainWindow
         _previewViewer = viewer; _previewViewerMonitor = monitor;
         bool Following() => PreviewFollowsOutput && !_holdingBiblePreview;
         viewer.PauseRequested += () => { if (Following()) TogglePause(); else _preview.SetPaused(!_preview.IsPaused); UpdatePreviewViewer(); };
-        viewer.RestartRequested += () => { if (Following()) RestartMedia(); else _preview.Restart(); };
-        viewer.SkipRequested += seconds => { if (Following()) SkipOutput(seconds); else Skip(_preview, seconds); };
-        viewer.SeekRequested += position => { if (Following()) { if (CanControlFileMedia) _output?.SeekWithFade(position); } else _preview.Seek(position); };
+        viewer.RestartRequested += () => { if (Following()) RestartMedia(); else { _preview.Restart(); ResetPreviewStartOverride(); } };
+        viewer.SkipRequested += seconds => { if (Following()) SkipOutput(seconds); else SkipPreparedPreview(seconds); };
+        viewer.SeekRequested += position => { if (Following()) { if (CanControlFileMedia) _output?.SeekWithFade(position); } else SeekPreviewToFraction(position); };
         viewer.VolumeRequested += volume => { if (Following()) VolumeSlider.Value = volume; };
         viewer.MuteRequested += () => { if (Following()) ToggleMuteClick(this, new RoutedEventArgs()); };
         viewer.LoopRequested += repeat => { if (Following()) LoopCheck.IsChecked = repeat; else _preview.Loop = repeat; };

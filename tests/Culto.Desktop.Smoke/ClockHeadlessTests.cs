@@ -99,6 +99,46 @@ internal static partial class Program
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             Directory.CreateDirectory(".tools"); using var file = File.Create(".tools/clock-panel.png"); encoder.Save(file);
         });
+        Test("Broadcast clock designs render uniform digits in fullscreen and corner overlay", () =>
+        {
+            Directory.CreateDirectory(Path.Combine(".tools", "clock"));
+            void CaptureClock(ProjectionClockOptions options, string fileName)
+            {
+                using var surface = new ProjectionSurface(preview: false);
+                if (options.Overlay)
+                {
+                    surface.ShowCue(new Cue { Kind = CueKind.Text, Title = "Culto", Body = "Grandes y maravillosas son tus obras, Señor Dios Todopoderoso.", Reference = "Apocalipsis 15:3" });
+                    surface.SetClockOverlay(options);
+                }
+                else
+                {
+                    surface.ShowCue(new Cue { Kind = CueKind.Text, Title = "Hora actual", Clock = options });
+                }
+                surface.Measure(new Size(1280, 720));
+                surface.Arrange(new Rect(0, 0, 1280, 720));
+                surface.UpdateLayout();
+
+                var clockView = Descendants(surface).OfType<ProjectionClockView>().First();
+                var digitBlocks = Descendants(clockView).OfType<TextBlock>()
+                    .Where(t => t.Text.Length == 1 && (char.IsDigit(t.Text[0]) || t.Text[0] == ':')).ToArray();
+                Check(digitBlocks.Length >= 5, "Uniform digit slots did not render: " + fileName);
+                var expectedSize = digitBlocks[0].FontSize;
+                Check(digitBlocks.All(b => Math.Abs(b.FontSize - expectedSize) < 0.01),
+                    "Hours, minutes, and seconds must share the exact same font size: " + fileName);
+
+                var bmp = new RenderTargetBitmap(1280, 720, 96, 96, PixelFormats.Pbgra32);
+                bmp.Render(surface);
+                var enc = new PngBitmapEncoder();
+                enc.Frames.Add(BitmapFrame.Create(bmp));
+                using var fs = File.Create(Path.Combine(".tools", "clock", fileName));
+                enc.Save(fs);
+            }
+
+            CaptureClock(new ProjectionClockOptions { Design = ClockDesign.BroadcastDual, Palette = ClockPalette.BroadcastBlue, Use24Hour = false, ShowSeconds = true }, "clock-dual-full.png");
+            CaptureClock(new ProjectionClockOptions { Design = ClockDesign.BroadcastDual, Palette = ClockPalette.BroadcastBlue, Use24Hour = false, ShowSeconds = true, Overlay = true, Position = ClockPosition.TopRight }, "clock-dual-overlay.png");
+            CaptureClock(new ProjectionClockOptions { Design = ClockDesign.StudioStripe, Palette = ClockPalette.StudioDark, Use24Hour = false, ShowSeconds = true }, "clock-stripe-full.png");
+            CaptureClock(new ProjectionClockOptions { Design = ClockDesign.LiveCapsule, Palette = ClockPalette.Teal, Use24Hour = false, ShowSeconds = true, Overlay = true, Position = ClockPosition.TopRight }, "clock-capsule-overlay.png");
+        });
         Check(HwndSource.CurrentSources.Cast<PresentationSource>().Count() == windows, "Clock checks opened a native window");
         Console.WriteLine($"Clock headless checks: {failures} failure(s)");
         return failures == 0 ? 0 : 1;

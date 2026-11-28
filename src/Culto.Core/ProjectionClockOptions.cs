@@ -5,6 +5,9 @@ namespace Culto.Core;
 
 public enum ProjectionClockMode { CurrentTime, Countdown }
 public enum ClockPosition { TopLeft, TopRight, BottomLeft, BottomRight }
+public enum ClockDesign { BroadcastDual, StudioStripe, LiveCapsule }
+public enum ClockTransition { BroadcastSlide, StaggerDigits, SmoothFocus, None }
+public enum ClockPalette { BroadcastBlue, StudioDark, Teal, RoyalBlue }
 
 public sealed class ProjectionClockOptions
 {
@@ -29,6 +32,18 @@ public sealed class ProjectionClockOptions
     public bool Overlay { get; set; }
     public ClockPosition Position { get; set; } = ClockPosition.TopRight;
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ClockDesign Design { get; set; } = ClockDesign.BroadcastDual;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ClockTransition Transition { get; set; } = ClockTransition.BroadcastSlide;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ClockPalette Palette { get; set; } = ClockPalette.BroadcastBlue;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HideDate { get; set; }
+
+    [JsonIgnore]
+    public bool ShowDate { get => !HideDate; set => HideDate = !value; }
+
     [JsonIgnore]
     public CountdownTimer Timer => _timer ??= new CountdownTimer(DurationSeconds);
 
@@ -36,6 +51,9 @@ public sealed class ProjectionClockOptions
     {
         if (!Enum.IsDefined(Mode)) throw new ArgumentOutOfRangeException(nameof(Mode));
         if (!Enum.IsDefined(Position)) throw new ArgumentOutOfRangeException(nameof(Position));
+        if (!Enum.IsDefined(Design)) throw new ArgumentOutOfRangeException(nameof(Design));
+        if (!Enum.IsDefined(Transition)) throw new ArgumentOutOfRangeException(nameof(Transition));
+        if (!Enum.IsDefined(Palette)) throw new ArgumentOutOfRangeException(nameof(Palette));
         ArgumentOutOfRangeException.ThrowIfLessThan(DurationSeconds, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(DurationSeconds, 86400);
     }
@@ -56,7 +74,17 @@ public sealed class ProjectionClockOptions
         return Use24Hour ? text : text + (now.Hour < 12 ? " a. m." : " p. m.");
     }
 
-    public ProjectionClockOptions Copy() => new() {
-        Mode = Mode, DurationSeconds = DurationSeconds, ShowSeconds = ShowSeconds,
-        Use24Hour = Use24Hour, Overlay = Overlay, Position = Position };
+    public ProjectionClockOptions Copy() => new()
+    {
+        Mode = Mode,
+        DurationSeconds = DurationSeconds,
+        ShowSeconds = ShowSeconds,
+        Use24Hour = Use24Hour,
+        Overlay = Overlay,
+        Position = Position,
+        Design = Design,
+        Transition = Transition,
+        Palette = Palette,
+        HideDate = HideDate
+    };
 }

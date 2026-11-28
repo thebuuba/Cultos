@@ -35,6 +35,7 @@ public partial class MainWindow
             PlayerVolumePopup.IsOpen = false; PauseButton.Focus(); e.Handled = true;
         };
         InitializePlaybackOverlay();
+        InitializePreviewPlayerControls();
     }
 
     private void PlayerSeekMouseMove(object sender, MouseEventArgs e)

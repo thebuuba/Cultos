@@ -196,6 +196,40 @@ public sealed class ProjectionClockTests
         Assert.Same(session.Live!.Clock, session.Prepared!.Clock);
     }
 
+    [Fact]
+    public void BroadcastDesignTransitionPaletteAndDateSurvivePersistenceAndValidation()
+    {
+        var clock = new ProjectionClockOptions
+        {
+            Design = ClockDesign.StudioStripe,
+            Transition = ClockTransition.StaggerDigits,
+            Palette = ClockPalette.Teal,
+            ShowDate = false
+        };
+        clock.Validate();
+        var copy = clock.Copy();
+        Assert.Equal(ClockDesign.StudioStripe, copy.Design);
+        Assert.Equal(ClockTransition.StaggerDigits, copy.Transition);
+        Assert.Equal(ClockPalette.Teal, copy.Palette);
+        Assert.False(copy.ShowDate);
+
+        var json = JsonSerializer.Serialize(new Cue { Clock = clock });
+        var loaded = JsonSerializer.Deserialize<Cue>(json)!.Clock!;
+        Assert.Equal(ClockDesign.StudioStripe, loaded.Design);
+        Assert.Equal(ClockTransition.StaggerDigits, loaded.Transition);
+        Assert.Equal(ClockPalette.Teal, loaded.Palette);
+        Assert.False(loaded.ShowDate);
+
+        loaded.Design = (ClockDesign)99;
+        Assert.Throws<ArgumentOutOfRangeException>(() => loaded.Validate());
+        loaded.Design = ClockDesign.LiveCapsule;
+        loaded.Transition = (ClockTransition)99;
+        Assert.Throws<ArgumentOutOfRangeException>(() => loaded.Validate());
+        loaded.Transition = ClockTransition.SmoothFocus;
+        loaded.Palette = (ClockPalette)99;
+        Assert.Throws<ArgumentOutOfRangeException>(() => loaded.Validate());
+    }
+
     private static ProjectionClockOptions ConfiguredClock() => new() {
         Mode = ProjectionClockMode.Countdown, DurationSeconds = 75, ShowSeconds = false,
         Use24Hour = false, Overlay = true, Position = ClockPosition.BottomLeft };
