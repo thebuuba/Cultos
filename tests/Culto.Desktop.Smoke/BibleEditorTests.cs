@@ -488,6 +488,48 @@ internal static partial class Program
                 surface.SeekOpenBibleCurrentAnimation(0.42);
                 host.UpdateLayout(); PumpFor(30);
                 CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, "open-bible-pullback-flip.png"));
+                Check(surface.OpenBibleFlipCount >= 4, "Distant book jump (Juan -> Salmos) should use proportional multi-page flip count");
+
+                // 1) Adjacent chapter (Juan 3 -> Juan 4) uses SinglePageTurn with 1 graceful leaf
+                var juan4Doc = new BibleDocument
+                {
+                    Name = "Reina-Valera 1960",
+                    Verses =
+                    [
+                        new BibleVerse("Juan", 4, 1, "Cuando, pues, el Señor entendió que los fariseos habían oído decir: Jesús hace y bautiza más discípulos que Juan,"),
+                        new BibleVerse("Juan", 4, 2, "(aunque Jesús no bautizaba, sino sus discípulos),")
+                    ]
+                };
+                var juan41 = new BibleCatalog(juan4Doc).ToCue(juan4Doc.Verses[0]);
+                surface.ShowCue(juan316);
+                surface.TransitionTo(juan41);
+                Check(surface.OpenBibleMotionModeName == "SinglePageTurn" && surface.OpenBibleFlipCount == 1,
+                    "Adjacent chapter jump should use SinglePageTurn with 1 leaf");
+                Check(surface.OpenBiblePaceFactor < 0.99,
+                    "Rapid consecutive transition should adaptively speed up pace factor");
+                surface.SeekOpenBibleCurrentAnimation(0.40);
+                host.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, "open-bible-single-turn.png"));
+
+                // 2) Cross-column pan within the same physical page (Juan 3:16 col 1 -> Juan 3:21 col 2)
+                var juan321 = catalog.ToCue(doc.Verses[9]);
+                surface.ShowCue(juan316);
+                surface.TransitionTo(juan321);
+                Check(surface.OpenBibleMotionModeName == "SameChapterGlide",
+                    "Verse in the second column of the same open page should smoothly pan via SameChapterGlide");
+                surface.SeekOpenBibleCurrentAnimation(0.50);
+                host.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(host, System.IO.Path.Combine(captureDir, "open-bible-column-pan.png"));
+
+                // 3) Adaptive macro zoom: short verse zooms closer than long passage
+                var shortCue = new Cue { Kind = CueKind.Bible, Title = "Juan 11:35", Reference = "Juan 11:35", Body = "Jesús lloró.", Version = "RVR1960" };
+                var longCue = new Cue { Kind = CueKind.Bible, Title = "Juan 3:16-18", Reference = "Juan 3:16-18", Body = "Porque de tal manera amó Dios al mundo, que ha dado a su Hijo unigénito, para que todo aquel que en él cree, no se pierda, mas tenga vida eterna. Porque no envió Dios a su Hijo al mundo para condenar al mundo, sino para que el mundo sea salvo por él.", Version = "RVR1960" };
+                surface.ShowCue(shortCue);
+                var shortScale = surface.OpenBibleTargetMacroScale;
+                surface.ShowCue(longCue);
+                var longScale = surface.OpenBibleTargetMacroScale;
+                Check(shortScale > longScale + 0.15,
+                    $"Adaptive macro zoom did not tighten for short verse (short={shortScale:0.00}, long={longScale:0.00})");
             }
             finally { host.Close(); }
         });

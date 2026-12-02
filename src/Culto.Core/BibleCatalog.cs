@@ -206,6 +206,8 @@ public sealed class BibleCatalog
         };
     }
 
+    public static IReadOnlyList<string> CanonicalBooks => Books;
+
     public static int GetBookIndex(string? value) => TrySearchBook(value, out var number) ? number : -1;
 
     public BiblePageContext BuildPageContext(string book, int chapter, int verseStart, int verseEnd)

@@ -48,6 +48,18 @@ public sealed partial class ProjectionSurface
         ? _mixer.ActiveSurface.OpenBibleMotionModeName
         : _openBibleView?.Visibility == Visibility.Visible ? _openBibleView.CurrentMotionMode.ToString() : null;
 
+    public double OpenBibleTargetMacroScale => _mixer is not null
+        ? _mixer.ActiveSurface.OpenBibleTargetMacroScale
+        : _openBibleView?.TargetMacroScale ?? 0;
+
+    public double OpenBiblePaceFactor => _mixer is not null
+        ? _mixer.ActiveSurface.OpenBiblePaceFactor
+        : _openBibleView?.CurrentPaceFactor ?? 1.0;
+
+    public int OpenBibleFlipCount => _mixer is not null
+        ? _mixer.ActiveSurface.OpenBibleFlipCount
+        : _openBibleView?.CurrentFlipCount ?? 0;
+
     public void SeekOpenBibleAnimation(double progress, bool sameChapterGlide = false, int flipDirection = 1)
     {
         if (_mixer is not null) { _mixer.ActiveSurface.SeekOpenBibleAnimation(progress, sameChapterGlide, flipDirection); return; }

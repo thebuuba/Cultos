@@ -156,5 +156,9 @@ public class BibleVisualStyleTests
         Assert.NotNull(fromRef);
         Assert.Equal(16, fromRef!.VerseStart);
         Assert.Equal(17, fromRef.VerseEnd);
+        Assert.Equal(66, BibleCatalog.CanonicalBooks.Count);
+        Assert.Equal("Génesis", BibleCatalog.CanonicalBooks[0]);
+        Assert.Equal("Juan", BibleCatalog.CanonicalBooks[42]);
+        Assert.Equal("Apocalipsis", BibleCatalog.CanonicalBooks[65]);
     }
 }

@@ -20,31 +20,37 @@ internal sealed record OpenBibleSnapshot(
     BiblePageContext Context,
     BitmapSource SpreadBitmap,
     Rect TargetVerseRect,
-    int PageBlockStart);
+    int PageBlockStart,
+    IReadOnlyDictionary<int, Rect> VerseRects,
+    double AdaptiveMacroScale,
+    DateTimeOffset PresentedUtc,
+    double PaceFactor);
 
 internal enum OpenBibleMotionMode
 {
     OpenAndSearch,
     PullBackAndSearch,
+    SinglePageTurn,
     SameChapterGlide
 }
 
 /// <summary>
-/// Renders a photorealistic open Bible with real printed Spanish chapter text,
-/// continuous camera continuity (pull-back on distant jumps, forward dolly push-in
-/// while searching, directional curved page flips, golden target-verse highlight sweep,
-/// macro camera zoom with depth-of-field blur, and crisp foreground verse overlay).
+/// Renders a photorealistic open Bible with real printed Spanish chapter text and intelligent camera choreography:
+/// 1) Real intermediate canonical book headers on turning leaves + flip count/cadence proportional to Bible distance.
+/// 2) Full-page multi-column physical navigation (panning across columns without zoom, single-page turn across page blocks/adjacent chapters).
+/// 3) Preacher-pace adaptive timing (automatically speeds up on rapid consecutive citations).
+/// 4) Adaptive macro zoom depth based on verse length (tighter on brief verses, wider on long passages).
 /// </summary>
 internal sealed class OpenBibleView : UserControl
 {
     private const double StageWidth = 1600;
     private const double StageHeight = 900;
     private const double SpineX = 806;
-    private const int SameChapterMaxGlideDistance = 5;
-    private const int VersesPerPageBlock = 10;
+    private const int VersesPerPageBlock = 14;
     private const double MinOverviewScale = 1.08;
     private const double SearchDollyEndScale = 1.22;
-    private const double MacroScale = 2.68;
+    private const double SingleTurnOverviewScale = 1.44;
+    private const double DefaultMacroScale = 2.68;
 
     // Measured clean paper margins on bible-open-base.jpg (1600x900 virtual stage).
     private static readonly Rect LeftPageRect = new(240, 88, 538, 708);
@@ -90,8 +96,12 @@ internal sealed class OpenBibleView : UserControl
     private BitmapSource? _newSpreadBitmap;
     private Rect _targetVerseRect = new(890, 340, 224, 96);
     private int _pageBlockStart;
+    private Dictionary<int, Rect> _verseRects = [];
+    private double _targetMacroScale = DefaultMacroScale;
+    private double _previousMacroScale = DefaultMacroScale;
     private OpenBibleSnapshot? _previousSnapshot;
     private Rect _previousGlideRect = new(890, 340, 224, 96);
+    private BitmapSource? _activeGlideSpread;
     private string? _spreadCacheKey;
     private bool _showingPreviousHero;
 
@@ -100,12 +110,21 @@ internal sealed class OpenBibleView : UserControl
     private OpenBibleMotionMode _motionMode = OpenBibleMotionMode.OpenAndSearch;
     private int _flipDirection = 1;
     private int _flipCount = 3;
+    private string[] _flipLeafHeaders = ["SAGRADAS ESCRITURAS"];
+    private int[] _flipLeafPages = [500];
+    private readonly Dictionary<string, Brush> _flipLeafBrushCache = new(StringComparer.Ordinal);
+    private int _renderedFlipLeafIndex = -1;
     private double _durationMs = 2400;
+    private double _paceFactor = 1.0;
+    private DateTimeOffset _presentedUtc = DateTimeOffset.UtcNow;
     private double _progress = 1.0;
 
     public bool IsAnimating => _animating;
     public BiblePageContext? CurrentContext => _context;
     public OpenBibleMotionMode CurrentMotionMode => _motionMode;
+    public double TargetMacroScale => _targetMacroScale;
+    public double CurrentPaceFactor => _paceFactor;
+    public int CurrentFlipCount => _flipCount;
 
     public OpenBibleView()
     {
@@ -159,9 +178,9 @@ internal sealed class OpenBibleView : UserControl
         _flipEdgeGilt = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Right, Background = new SolidColorBrush(Color.FromRgb(210, 174, 96)) };
         _flipPrintOverlay = new Border
         {
-            Margin = new Thickness(32, 42, 34, 42),
-            Background = CreateFlipPagePrintBrush(),
-            Opacity = 0.42,
+            Margin = new Thickness(32, 36, 34, 40),
+            Background = CreateFlipPagePrintBrush("SAGRADAS ESCRITURAS", 500),
+            Opacity = 0.68,
             IsHitTestVisible = false
         };
         var flipContent = new Grid();
@@ -262,7 +281,11 @@ internal sealed class OpenBibleView : UserControl
     public OpenBibleSnapshot? CaptureSnapshot()
     {
         if (_cue is null || _context is null || _newSpreadBitmap is null) return null;
-        return new OpenBibleSnapshot(_cue.Copy(), _style with { }, _context, _newSpreadBitmap, _targetVerseRect, _pageBlockStart);
+        var spread = _activeGlideSpread ?? _newSpreadBitmap;
+        return new OpenBibleSnapshot(
+            _cue.Copy(), _style with { }, _context, spread, _targetVerseRect,
+            _pageBlockStart, new Dictionary<int, Rect>(_verseRects),
+            _targetMacroScale, _presentedUtc, _paceFactor);
     }
 
     public void SetPassage(Cue cue, BibleVisualStyle style)
@@ -271,10 +294,13 @@ internal sealed class OpenBibleView : UserControl
         _style = style.Normalize();
         _context = ResolveContext(_cue);
         _previousSnapshot = null;
+        _activeGlideSpread = null;
         _showingPreviousHero = false;
         ApplyThemeBrushes();
         ApplyHeroStyleAndText(_cue, _style);
         EnsureSpreadRendered();
+        _targetMacroScale = ComputeAdaptiveMacroScale(_cue, _targetVerseRect);
+        _previousMacroScale = _targetMacroScale;
         _spreadImage.Source = _newSpreadBitmap;
     }
 
@@ -282,7 +308,10 @@ internal sealed class OpenBibleView : UserControl
     {
         StopAnimation();
         _previousSnapshot = null;
+        _activeGlideSpread = null;
         _motionMode = OpenBibleMotionMode.OpenAndSearch;
+        _paceFactor = 1.0;
+        _presentedUtc = DateTimeOffset.UtcNow;
         _progress = 1.0;
         EnsureHeroText(showPrevious: false);
         _spreadImage.Source = _newSpreadBitmap;
@@ -294,34 +323,81 @@ internal sealed class OpenBibleView : UserControl
         StopAnimation();
         if (_cue is null || _context is null) { ShowSettled(); return; }
 
+        var now = DateTimeOffset.UtcNow;
         _previousSnapshot = forceFull ? null : previous;
-        bool hasPrevious = _previousSnapshot is not null;
+        _activeGlideSpread = null;
+        _renderedFlipLeafIndex = -1;
+        _paceFactor = ComputePaceFactor(_previousSnapshot, now);
+        _presentedUtc = now;
 
-        bool isNearSameChapter = hasPrevious
-            && _previousSnapshot!.Context.Chapter == _context.Chapter
-            && string.Equals(_previousSnapshot.Context.Book, _context.Book, StringComparison.OrdinalIgnoreCase)
-            && Math.Abs(_context.VerseStart - _previousSnapshot.Context.VerseStart) <= SameChapterMaxGlideDistance;
-
-        if (isNearSameChapter)
+        if (_previousSnapshot is null)
         {
-            _motionMode = OpenBibleMotionMode.SameChapterGlide;
-            _previousGlideRect = _previousSnapshot!.PageBlockStart == _pageBlockStart
-                ? _previousSnapshot.TargetVerseRect
-                : EstimateVerseRect(_previousSnapshot.Context, _context);
-            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 0.42, 680, 1300);
-        }
-        else if (hasPrevious)
-        {
-            _motionMode = OpenBibleMotionMode.PullBackAndSearch;
-            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 1.28, 2000, 4800);
-            ComputeFlipDirectionAndCount(_previousSnapshot!.Context, _context);
+            _motionMode = OpenBibleMotionMode.OpenAndSearch;
+            _previousMacroScale = _targetMacroScale;
+            _flipDirection = 1;
+            _flipCount = 3;
+            BuildOpenLeafHeaders(_context);
+            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * _paceFactor, 900, 4000);
         }
         else
         {
-            _motionMode = OpenBibleMotionMode.OpenAndSearch;
-            _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds, 1400, 4000);
-            _flipDirection = 1;
-            _flipCount = 3;
+            var prev = _previousSnapshot;
+            _previousMacroScale = prev.AdaptiveMacroScale;
+            bool sameBook = string.Equals(prev.Context.Book, _context.Book, StringComparison.OrdinalIgnoreCase);
+            bool sameChapter = sameBook && prev.Context.Chapter == _context.Chapter;
+
+            if (sameChapter)
+            {
+                if (prev.VerseRects.TryGetValue(_context.VerseStart, out var targetOnPrevSpread))
+                {
+                    // Improvement 3: target verse is physically printed on the exact same open Bible spread
+                    // (same column OR across to the adjacent column) -> pure smooth physical pan with zero zoom dip!
+                    _motionMode = OpenBibleMotionMode.SameChapterGlide;
+                    _previousGlideRect = prev.TargetVerseRect;
+                    if (prev.PageBlockStart != _pageBlockStart)
+                    {
+                        _activeGlideSpread = prev.SpreadBitmap;
+                        _targetVerseRect = targetOnPrevSpread;
+                        _verseRects = new Dictionary<int, Rect>(prev.VerseRects);
+                        _pageBlockStart = prev.PageBlockStart;
+                    }
+                    else
+                    {
+                        _activeGlideSpread = _newSpreadBitmap;
+                    }
+                    _targetMacroScale = ComputeAdaptiveMacroScale(_cue, _targetVerseRect);
+                    bool crossesColumn = Math.Abs((_targetVerseRect.X + _targetVerseRect.Width * 0.5) - (_previousGlideRect.X + _previousGlideRect.Width * 0.5)) > 120;
+                    double baseMs = crossesColumn ? _style.OpenBibleDurationMilliseconds * 0.52 : _style.OpenBibleDurationMilliseconds * 0.42;
+                    _durationMs = Math.Clamp(baseMs * _paceFactor, 520, 1450);
+                }
+                else
+                {
+                    // Crossed off the physical page to the next/previous block of the same chapter -> 1 graceful page turn!
+                    _motionMode = OpenBibleMotionMode.SinglePageTurn;
+                    _flipDirection = _context.VerseStart >= prev.Context.VerseStart ? 1 : -1;
+                    _flipCount = 1;
+                    BuildIntermediateLeafHeaders(prev.Context, _context, 1);
+                    _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 0.76 * _paceFactor, 900, 2400);
+                }
+            }
+            else if (sameBook && Math.Abs(_context.Chapter - prev.Context.Chapter) == 1)
+            {
+                // Improvement 1: adjacent chapter -> single natural page turn without full overview pullback!
+                _motionMode = OpenBibleMotionMode.SinglePageTurn;
+                _flipDirection = _context.Chapter > prev.Context.Chapter ? 1 : -1;
+                _flipCount = 1;
+                BuildIntermediateLeafHeaders(prev.Context, _context, 1);
+                _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * 0.78 * _paceFactor, 950, 2600);
+            }
+            else
+            {
+                // Distant chapter or book jump -> full continuous pullback + proportional multi-page search with real intermediate books!
+                _motionMode = OpenBibleMotionMode.PullBackAndSearch;
+                ComputeFlipDirectionAndCount(prev.Context, _context);
+                BuildIntermediateLeafHeaders(prev.Context, _context, _flipCount);
+                double distanceStretch = _flipCount >= 5 ? 1.38 : _flipCount == 4 ? 1.32 : 1.24;
+                _durationMs = Math.Clamp(_style.OpenBibleDurationMilliseconds * distanceStretch * _paceFactor, 1300, 4800);
+            }
         }
 
         _progress = 0;
@@ -337,14 +413,19 @@ internal sealed class OpenBibleView : UserControl
         if (previousSnapshot is not null)
         {
             _previousSnapshot = previousSnapshot;
+            _previousMacroScale = previousSnapshot.AdaptiveMacroScale;
             if (_context is not null)
-                _previousGlideRect = EstimateVerseRect(previousSnapshot.Context, _context);
+            {
+                _previousGlideRect = previousSnapshot.PageBlockStart == _pageBlockStart
+                    ? previousSnapshot.TargetVerseRect
+                    : EstimateVerseRect(previousSnapshot.Context, _context);
+            }
         }
         if (mode is { } m) _motionMode = m;
         if (flipDirection is { } dir)
         {
             _flipDirection = dir >= 0 ? 1 : -1;
-            _flipCount = 3;
+            if (_motionMode == OpenBibleMotionMode.SinglePageTurn) _flipCount = 1;
         }
         _progress = Math.Clamp(progress, 0, 1);
         RenderFrame(_progress);
@@ -358,6 +439,42 @@ internal sealed class OpenBibleView : UserControl
         CompositionTarget.Rendering -= OnRenderTick;
     }
 
+    private static double ComputeAdaptiveMacroScale(Cue cue, Rect verseRect)
+    {
+        int chars = (cue.Body ?? "").Trim().Length;
+        double byLength = chars <= 55
+            ? 2.92
+            : chars <= 120
+                ? Lerp(2.92, 2.74, (chars - 55) / 65.0)
+                : chars <= 210
+                    ? Lerp(2.74, 2.54, (chars - 120) / 90.0)
+                    : Lerp(2.54, 2.36, Math.Clamp((chars - 210) / 160.0, 0, 1));
+
+        double byHeight = verseRect.Height <= 50
+            ? 2.92
+            : verseRect.Height >= 150
+                ? 2.38
+                : Lerp(2.92, 2.38, (verseRect.Height - 50) / 100.0);
+
+        return Math.Clamp(Math.Min(byLength, byHeight + 0.08), 2.35, 2.95);
+    }
+
+    private static double ComputePaceFactor(OpenBibleSnapshot? previous, DateTimeOffset now)
+    {
+        if (previous is null) return 1.0;
+        double elapsed = Math.Max(0, (now - previous.PresentedUtc).TotalSeconds);
+        if (elapsed < 3.5)
+        {
+            double rapidTarget = Lerp(0.62, 0.80, elapsed / 3.5);
+            return Math.Clamp(Math.Min(previous.PaceFactor * 0.92, rapidTarget), 0.60, 1.0);
+        }
+        if (elapsed < 6.5)
+        {
+            return Lerp(previous.PaceFactor, 1.0, (elapsed - 3.5) / 3.0);
+        }
+        return 1.0;
+    }
+
     private void ComputeFlipDirectionAndCount(BiblePageContext prev, BiblePageContext next)
     {
         if (prev.BookIndex >= 0 && next.BookIndex >= 0)
@@ -365,13 +482,63 @@ internal sealed class OpenBibleView : UserControl
             int prevPos = prev.BookIndex * 2000 + prev.Chapter * 20 + Math.Min(prev.VerseStart, 19);
             int nextPos = next.BookIndex * 2000 + next.Chapter * 20 + Math.Min(next.VerseStart, 19);
             _flipDirection = nextPos >= prevPos ? 1 : -1;
-            int chapterDelta = Math.Abs(prev.BookIndex * 200 + prev.Chapter - (next.BookIndex * 200 + next.Chapter));
-            _flipCount = chapterDelta <= 2 ? 2 : chapterDelta <= 40 ? 3 : 4;
+
+            int bookDelta = Math.Abs(next.BookIndex - prev.BookIndex);
+            int approxChapters = bookDelta == 0
+                ? Math.Abs(next.Chapter - prev.Chapter)
+                : bookDelta * 14 + Math.Abs(next.Chapter - prev.Chapter);
+            _flipCount = approxChapters <= 6 ? 2
+                : approxChapters <= 22 ? 3
+                : approxChapters <= 55 ? 4
+                : approxChapters <= 160 ? 5
+                : 6;
         }
         else
         {
             _flipDirection = 1;
             _flipCount = 3;
+        }
+    }
+
+    private void BuildOpenLeafHeaders(BiblePageContext target)
+    {
+        var books = BibleCatalog.CanonicalBooks;
+        _flipLeafHeaders = new string[_flipCount];
+        _flipLeafPages = new int[_flipCount];
+        int targetBook = target.BookIndex >= 0 && target.BookIndex < books.Count ? target.BookIndex : 42;
+        int startBook = Math.Max(0, targetBook - _flipCount);
+        for (int i = 0; i < _flipCount; i++)
+        {
+            double t = _flipCount <= 1 ? 1.0 : (double)(i + 1) / _flipCount;
+            int idx = Math.Clamp((int)Math.Round(Lerp(startBook, targetBook, t)), 0, books.Count - 1);
+            _flipLeafHeaders[i] = books[idx].ToUpperInvariant();
+            _flipLeafPages[i] = Math.Max(1, idx * 18 + Math.Max(1, target.Chapter) * 2);
+        }
+    }
+
+    private void BuildIntermediateLeafHeaders(BiblePageContext prev, BiblePageContext next, int count)
+    {
+        var books = BibleCatalog.CanonicalBooks;
+        _flipLeafHeaders = new string[count];
+        _flipLeafPages = new int[count];
+        int fromIdx = prev.BookIndex >= 0 && prev.BookIndex < books.Count ? prev.BookIndex : -1;
+        int toIdx = next.BookIndex >= 0 && next.BookIndex < books.Count ? next.BookIndex : -1;
+
+        for (int i = 0; i < count; i++)
+        {
+            double t = count <= 1 ? 1.0 : (double)(i + 1) / (count + 0.35);
+            if (fromIdx >= 0 && toIdx >= 0)
+            {
+                int idx = Math.Clamp((int)Math.Round(Lerp(fromIdx, toIdx, t)), 0, books.Count - 1);
+                _flipLeafHeaders[i] = books[idx].ToUpperInvariant();
+                int approxChapter = (int)Math.Max(1, Math.Round(Lerp(prev.Chapter, next.Chapter, t)));
+                _flipLeafPages[i] = Math.Max(1, idx * 18 + approxChapter * 2);
+            }
+            else
+            {
+                _flipLeafHeaders[i] = next.Book.ToUpperInvariant();
+                _flipLeafPages[i] = Math.Max(1, 220 + next.Chapter * 2);
+            }
         }
     }
 
@@ -391,6 +558,9 @@ internal sealed class OpenBibleView : UserControl
             case OpenBibleMotionMode.PullBackAndSearch when _previousSnapshot is not null:
                 RenderPullBackAndSearch(p, _previousSnapshot);
                 break;
+            case OpenBibleMotionMode.SinglePageTurn when _previousSnapshot is not null:
+                RenderSinglePageTurn(p, _previousSnapshot);
+                break;
             case OpenBibleMotionMode.SameChapterGlide:
                 RenderSameChapterGlide(p);
                 break;
@@ -406,27 +576,22 @@ internal sealed class OpenBibleView : UserControl
         if (!ReferenceEquals(_spreadImage.Source, _newSpreadBitmap))
             _spreadImage.Source = _newSpreadBitmap;
 
-        // Phase 1: Book reveal + directional curved page flips (0.06 -> 0.50)
         double flipT = Range(p, 0.06, 0.50);
-        UpdatePageFlipVisual(flipT, flipT > 0.001 && flipT < 0.999);
+        UpdatePageFlipVisual(flipT, flipT > 0.001 && flipT < 0.999, singleTurn: false);
 
-        // Phase 2: Golden highlight sweep on the exact target verse (0.46 -> 0.66)
         double hlSweep = EaseOutCubic(Range(p, 0.46, 0.66));
         double hlFade = Range(p, 0.44, 0.52);
         double hlSoften = Range(p, 0.72, 0.96);
         UpdateHighlightVisual(_targetVerseRect, hlSweep, hlFade, hlSoften);
 
-        // Continuous forward camera dolly throughout page search -> seamless macro zoom!
-        // Always stays >= MinOverviewScale (1.08x) so wood-table photography fills 100% edge-to-edge with zero black margins.
         double searchDolly = EaseInOutSine(Range(p, 0.00, 0.58));
         double zoomT = EaseInOutQuart(Range(p, 0.52, 0.94));
         double basePushScale = Lerp(MinOverviewScale, SearchDollyEndScale, searchDolly);
-        double scale = Lerp(basePushScale, MacroScale, zoomT);
+        double scale = Lerp(basePushScale, _targetMacroScale, zoomT);
 
         double baseTilt = Lerp(0.45, -0.35, searchDolly);
         double tilt = Lerp(baseTilt, -1.45, zoomT);
 
-        // Camera drifts slightly forward/toward the target page during search, then locks directly onto the verse.
         double targetCenterX = _targetVerseRect.X + _targetVerseRect.Width * 0.5;
         double targetCenterY = _targetVerseRect.Y + _targetVerseRect.Height * 0.5;
         double searchFocusX = Lerp(StageWidth * 0.5, targetCenterX, searchDolly * 0.16);
@@ -435,7 +600,6 @@ internal sealed class OpenBibleView : UserControl
         double focusY = Lerp(searchFocusY, targetCenterY, zoomT);
         ApplyCamera(scale, tilt, focusX, focusY);
 
-        // Shallow macro depth-of-field blur + dark sanctuary scrim
         double blurT = EaseInOutCubic(Range(p, 0.60, 0.94));
         _spreadBlur.Radius = Lerp(0, 5.4, blurT);
 
@@ -443,13 +607,99 @@ internal sealed class OpenBibleView : UserControl
         _themeScrim.Opacity = Lerp(0.08, scrimMax, EaseInOutCubic(Range(p, 0.56, 0.93)));
         _vignetteLayer.Opacity = Lerp(0.62, 1.0, Math.Max(searchDolly * 0.35, zoomT));
 
-        // Crisp large foreground verse rises forward
         double heroT = EaseOutCubic(Range(p, 0.68, 1.00));
         _heroHost.Opacity = heroT;
         _heroTranslate.Y = Lerp(34, 0, heroT);
         double hScale = Lerp(0.94, 1.0, heroT);
         _heroScale.ScaleX = hScale;
         _heroScale.ScaleY = hScale;
+    }
+
+    private void RenderSinglePageTurn(double p, OpenBibleSnapshot prev)
+    {
+        double scrimMax = ScrimMaxOpacity();
+        double prevCenterX = prev.TargetVerseRect.X + prev.TargetVerseRect.Width * 0.5;
+        double prevCenterY = prev.TargetVerseRect.Y + prev.TargetVerseRect.Height * 0.5;
+        double nextCenterX = _targetVerseRect.X + _targetVerseRect.Width * 0.5;
+        double nextCenterY = _targetVerseRect.Y + _targetVerseRect.Height * 0.5;
+
+        // One smooth hand-like page turn (0.20 -> 0.62) while camera stays close (~1.44x -> 1.56x)
+        double flipT = Range(p, 0.20, 0.62);
+        bool flipping = flipT > 0.001 && flipT < 0.999;
+        UpdatePageFlipVisual(flipT, flipping, singleTurn: true);
+
+        bool useNewSpread = flipT >= 0.44;
+        var activeSpread = useNewSpread ? _newSpreadBitmap : prev.SpreadBitmap;
+        if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
+            _spreadImage.Source = activeSpread;
+
+        double liftT = EaseInOutCubic(Range(p, 0.00, 0.26));
+        double glideT = EaseInOutSine(Range(p, 0.24, 0.64));
+        double settleT = EaseInOutQuart(Range(p, 0.58, 0.94));
+
+        // Subtle mid-frame pivot around the right page so the single turning leaf stays prominent
+        double midPivotX = Lerp(StageWidth * 0.56, nextCenterX, 0.28);
+        double midPivotY = StageHeight * 0.50;
+
+        double scale, tilt, focusX, focusY;
+        if (p < 0.26)
+        {
+            scale = Lerp(_previousMacroScale, SingleTurnOverviewScale, liftT);
+            tilt = Lerp(-1.45, -0.45, liftT);
+            focusX = Lerp(prevCenterX, midPivotX, liftT);
+            focusY = Lerp(prevCenterY, midPivotY, liftT);
+        }
+        else
+        {
+            double turnScale = Lerp(SingleTurnOverviewScale, SingleTurnOverviewScale + 0.14, glideT);
+            scale = Lerp(turnScale, _targetMacroScale, settleT);
+            double turnTilt = Lerp(-0.45, -0.75, glideT);
+            tilt = Lerp(turnTilt, -1.45, settleT);
+            focusX = Lerp(Lerp(midPivotX, nextCenterX, glideT * 0.35), nextCenterX, settleT);
+            focusY = Lerp(Lerp(midPivotY, nextCenterY, glideT * 0.35), nextCenterY, settleT);
+        }
+        ApplyCamera(scale, tilt, focusX, focusY);
+
+        if (!useNewSpread)
+        {
+            double oldFade = 1.0 - EaseOutCubic(Range(p, 0.04, 0.20));
+            UpdateHighlightVisual(prev.TargetVerseRect, 1.0, oldFade, 0.65);
+        }
+        else
+        {
+            double hlSweep = EaseOutCubic(Range(p, 0.56, 0.74));
+            double hlFade = Range(p, 0.54, 0.62);
+            double hlSoften = Range(p, 0.76, 0.96);
+            UpdateHighlightVisual(_targetVerseRect, hlSweep, hlFade, hlSoften);
+        }
+
+        double outBlur = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
+        double inBlur = EaseInOutCubic(Range(p, 0.64, 0.94));
+        _spreadBlur.Radius = Lerp(0.6, 5.4, Math.Max(outBlur, inBlur));
+
+        double outScrim = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
+        double inScrim = EaseInOutCubic(Range(p, 0.62, 0.94));
+        _themeScrim.Opacity = Lerp(0.14, scrimMax, Math.Max(outScrim, inScrim));
+        _vignetteLayer.Opacity = Lerp(0.72, 1.0, Math.Max(outBlur, settleT));
+
+        if (p < 0.34)
+        {
+            EnsureHeroText(showPrevious: true);
+            double fadeOut = 1.0 - EaseOutCubic(Range(p, 0.00, 0.16));
+            _heroHost.Opacity = fadeOut;
+            _heroTranslate.Y = Lerp(0, 22, 1.0 - fadeOut);
+            double hs = Lerp(1.0, 0.96, 1.0 - fadeOut);
+            _heroScale.ScaleX = _heroScale.ScaleY = hs;
+        }
+        else
+        {
+            EnsureHeroText(showPrevious: false);
+            double heroIn = EaseOutCubic(Range(p, 0.70, 1.00));
+            _heroHost.Opacity = heroIn;
+            _heroTranslate.Y = Lerp(28, 0, heroIn);
+            double hs = Lerp(0.95, 1.0, heroIn);
+            _heroScale.ScaleX = _heroScale.ScaleY = hs;
+        }
     }
 
     private void RenderPullBackAndSearch(double p, OpenBibleSnapshot prev)
@@ -460,44 +710,32 @@ internal sealed class OpenBibleView : UserControl
         double nextCenterX = _targetVerseRect.X + _targetVerseRect.Width * 0.5;
         double nextCenterY = _targetVerseRect.Y + _targetVerseRect.Height * 0.5;
 
-        // Flip timing: starts right as the pull-back completes (0.26 -> 0.64)
         double flipT = Range(p, 0.26, 0.64);
         bool flipping = flipT > 0.001 && flipT < 0.999;
-        UpdatePageFlipVisual(flipT, flipping);
+        UpdatePageFlipVisual(flipT, flipping, singleTurn: false);
 
-        // Swap spread bitmap seamlessly right under the first turning page crossing the spine!
         double swapThreshold = 0.26 + (0.64 - 0.26) * (0.35 / Math.Max(1, _flipCount));
         bool useNewSpread = p >= swapThreshold;
         var activeSpread = useNewSpread ? _newSpreadBitmap : prev.SpreadBitmap;
         if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
             _spreadImage.Source = activeSpread;
 
-        // Camera continuity across 3 fluid segments (zero stops, zero jumps, always >= MinOverviewScale):
-        // 1) Pull-back from previous macro view to full open Bible (0.00 -> 0.28)
-        // 2) Forward dolly push-in while searching/flipping pages (0.28 -> 0.66)
-        // 3) Deep macro zoom onto the exact new target verse (0.62 -> 0.95)
         double pullT = EaseInOutCubic(Range(p, 0.00, 0.28));
         double dollyT = EaseInOutSine(Range(p, 0.28, 0.66));
         double zoomT = EaseInOutQuart(Range(p, 0.62, 0.95));
 
-        double scale;
-        double tilt;
-        double focusX;
-        double focusY;
-
+        double scale, tilt, focusX, focusY;
         if (p < 0.28)
         {
-            // Pulling smoothly out of the previous verse's macro view without ever showing black borders
-            scale = Lerp(MacroScale, MinOverviewScale, pullT);
+            scale = Lerp(_previousMacroScale, MinOverviewScale, pullT);
             tilt = Lerp(-1.45, 0.35, pullT);
             focusX = Lerp(prevCenterX, StageWidth * 0.5, pullT);
             focusY = Lerp(prevCenterY, StageHeight * 0.5, pullT);
         }
         else
         {
-            // Continuous forward push-in during page search, blending right into new macro zoom
             double searchScale = Lerp(MinOverviewScale, SearchDollyEndScale, dollyT);
-            scale = Lerp(searchScale, MacroScale, zoomT);
+            scale = Lerp(searchScale, _targetMacroScale, zoomT);
 
             double searchTilt = Lerp(0.35, -0.35, dollyT);
             tilt = Lerp(searchTilt, -1.45, zoomT);
@@ -509,7 +747,6 @@ internal sealed class OpenBibleView : UserControl
         }
         ApplyCamera(scale, tilt, focusX, focusY);
 
-        // Highlight: old highlight fades out during pull-back; new golden highlight sweeps in after flip lands
         if (!useNewSpread)
         {
             double oldFade = 1.0 - EaseOutCubic(Range(p, 0.04, 0.22));
@@ -523,7 +760,6 @@ internal sealed class OpenBibleView : UserControl
             UpdateHighlightVisual(_targetVerseRect, hlSweep, hlFade, hlSoften);
         }
 
-        // Depth-of-field blur & scrim: clear smoothly on pull-back, return on new macro zoom
         double outBlur = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
         double inBlur = EaseInOutCubic(Range(p, 0.68, 0.95));
         _spreadBlur.Radius = 5.4 * Math.Max(outBlur, inBlur);
@@ -533,7 +769,6 @@ internal sealed class OpenBibleView : UserControl
         _themeScrim.Opacity = Lerp(0.08, scrimMax, Math.Max(outScrim, inScrim));
         _vignetteLayer.Opacity = Lerp(0.64, 1.0, Math.Max(outBlur, zoomT));
 
-        // Hero text continuity: previous verse recedes cleanly during pull-back; new verse rises at the end
         if (p < 0.35)
         {
             EnsureHeroText(showPrevious: true);
@@ -558,11 +793,12 @@ internal sealed class OpenBibleView : UserControl
 
     private void RenderSameChapterGlide(double p)
     {
-        if (!ReferenceEquals(_spreadImage.Source, _newSpreadBitmap))
-            _spreadImage.Source = _newSpreadBitmap;
+        var spread = _activeGlideSpread ?? _newSpreadBitmap;
+        if (spread is not null && !ReferenceEquals(_spreadImage.Source, spread))
+            _spreadImage.Source = spread;
 
         _flipCanvas.Visibility = Visibility.Collapsed;
-        // Pure smooth pan across the printed Bible column at a constant macro scale (no zoom out/in, no blur dip).
+        // Pure smooth physical pan across the same page or across columns, linearly adapting macro scale with zero zoom dip.
         double moveT = EaseInOutCubic(Range(p, 0.0, 0.86));
         var activeRect = new Rect(
             Lerp(_previousGlideRect.X, _targetVerseRect.X, moveT),
@@ -570,7 +806,8 @@ internal sealed class OpenBibleView : UserControl
             Lerp(_previousGlideRect.Width, _targetVerseRect.Width, moveT),
             Lerp(_previousGlideRect.Height, _targetVerseRect.Height, moveT));
 
-        ApplyCamera(MacroScale, -1.45, activeRect.X + activeRect.Width * 0.5, activeRect.Y + activeRect.Height * 0.5);
+        double smoothScale = Lerp(_previousMacroScale, _targetMacroScale, moveT);
+        ApplyCamera(smoothScale, -1.45, activeRect.X + activeRect.Width * 0.5, activeRect.Y + activeRect.Height * 0.5);
         _spreadBlur.Radius = 5.4;
 
         UpdateHighlightVisual(activeRect, 1.0, 1.0, 0.55);
@@ -633,7 +870,6 @@ internal sealed class OpenBibleView : UserControl
         focusX = minX <= maxX ? Math.Clamp(focusX, minX, maxX) : StageWidth * 0.5;
         focusY = minY <= maxY ? Math.Clamp(focusY, minY, maxY) : StageHeight * 0.5;
 
-        // Transform order: Scale around (0,0), then Rotate around (0,0), then Translate so (focusX, focusY) maps to stage center.
         _cameraScale.ScaleX = scale;
         _cameraScale.ScaleY = scale;
         _cameraRotate.Angle = angleDegrees;
@@ -650,7 +886,7 @@ internal sealed class OpenBibleView : UserControl
         _cameraTranslate.Y = StageHeight * 0.5 - ry;
     }
 
-    private void UpdatePageFlipVisual(double flipT, bool visible)
+    private void UpdatePageFlipVisual(double flipT, bool visible, bool singleTurn)
     {
         if (!visible)
         {
@@ -659,23 +895,39 @@ internal sealed class OpenBibleView : UserControl
         }
 
         _flipCanvas.Visibility = Visibility.Visible;
-        // Decelerate page-flip cadence naturally so the final page lands gracefully.
-        double paced = EaseOutQuad(flipT) * _flipCount;
+        double paced = singleTurn
+            ? EaseInOutCubic(flipT)
+            : EaseOutCubic(flipT) * Math.Max(1, _flipCount);
+        int leafIdx = Math.Clamp((int)Math.Floor(paced), 0, Math.Max(0, _flipCount - 1));
         double local = paced - Math.Floor(paced);
         if (local <= 0.0001 && paced >= _flipCount - 0.001) local = 0.999;
 
-        // Forward (+1): right page lifts and turns over spine to the left.
-        // Backward (-1): left page lifts and turns over spine to the right.
+        // Swap the real canonical intermediate book header printed on the turning leaf
+        if (_renderedFlipLeafIndex != leafIdx && _flipLeafHeaders.Length > 0)
+        {
+            _renderedFlipLeafIndex = leafIdx;
+            int headerIdx = Math.Min(leafIdx, _flipLeafHeaders.Length - 1);
+            string bookHeader = _flipLeafHeaders[headerIdx];
+            int pageNum = _flipLeafPages.Length > headerIdx ? _flipLeafPages[headerIdx] : 500;
+            string cacheKey = $"{bookHeader}|{pageNum}";
+            if (!_flipLeafBrushCache.TryGetValue(cacheKey, out var leafBrush))
+            {
+                if (_flipLeafBrushCache.Count > 24) _flipLeafBrushCache.Clear();
+                leafBrush = CreateFlipPagePrintBrush(bookHeader, pageNum);
+                _flipLeafBrushCache[cacheKey] = leafBrush;
+            }
+            _flipPrintOverlay.Background = leafBrush;
+        }
+
         double theta = _flipDirection >= 0 ? local * Math.PI : (1.0 - local) * Math.PI;
-        double cos = Math.Cos(theta); // +1 on right, 0 at spine, -1 on left
-        double sin = Math.Sin(theta); // 0 flat, 1 upright crest
+        double cos = Math.Cos(theta);
+        double sin = Math.Sin(theta);
 
         Canvas.SetLeft(_flipSheet, SpineX);
         Canvas.SetTop(_flipSheet, RightPageRect.Top);
         _flipScale.ScaleX = Math.Abs(cos) < 0.015 ? (cos >= 0 ? 0.015 : -0.015) : cos;
         _flipScale.ScaleY = 1.0 + 0.032 * sin;
 
-        // Realistic cylindrical paper shading (warm cream paper + bright specular crest + spine shade)
         byte baseR = _style.OpenBibleTheme == "Ivory" ? (byte)248 : (byte)242;
         byte baseG = _style.OpenBibleTheme == "Ivory" ? (byte)243 : (byte)231;
         byte baseB = _style.OpenBibleTheme == "Ivory" ? (byte)230 : (byte)208;
@@ -701,7 +953,6 @@ internal sealed class OpenBibleView : UserControl
         };
         _flipEdgeGilt.Opacity = 0.85;
 
-        // Cast shadow across the destination page
         double shadowWidth = Math.Max(18, RightPageRect.Width * (0.18 + 0.42 * sin));
         _flipCastShadow.Width = shadowWidth;
         Canvas.SetTop(_flipCastShadow, RightPageRect.Top);
@@ -773,7 +1024,7 @@ internal sealed class OpenBibleView : UserControl
                 _highlightAccent.Background = new SolidColorBrush(Color.FromRgb(186, 128, 34));
                 _vignetteLayer.Background = CreateVignetteBrush(0.58, Color.FromRgb(16, 14, 12));
                 break;
-            default: // Cinema
+            default:
                 _themeScrim.Background = new SolidColorBrush(Color.FromRgb(10, 9, 13));
                 _highlightGlow.Background = new SolidColorBrush(Color.FromRgb(248, 200, 84));
                 _highlightFill.Background = new SolidColorBrush(Color.FromRgb(238, 186, 70));
@@ -783,31 +1034,45 @@ internal sealed class OpenBibleView : UserControl
         }
     }
 
-    private static Brush CreateFlipPagePrintBrush()
+    private static Brush CreateFlipPagePrintBrush(string bookHeader, int pageNumber)
     {
         var group = new DrawingGroup();
-        var headerBrush = new SolidColorBrush(Color.FromArgb(145, 92, 68, 46));
-        var lineBrush = new SolidColorBrush(Color.FromArgb(135, 58, 42, 28));
-        var accentBrush = new SolidColorBrush(Color.FromArgb(150, 134, 58, 36));
-        group.Children.Add(new GeometryDrawing(headerBrush, null, new RectangleGeometry(new Rect(150, 4, 168, 5))));
-        group.Children.Add(new GeometryDrawing(headerBrush, null, new RectangleGeometry(new Rect(0, 18, 468, 1.2))));
-        double[] lengths = [0.96, 0.91, 0.98, 0.84, 0.95, 0.88, 0.62, 0.94, 0.97, 0.86, 0.92, 0.78, 0.96, 0.90, 0.97, 0.72, 0.95, 0.89, 0.93, 0.82, 0.96, 0.68, 0.94, 0.91, 0.87, 0.95, 0.79, 0.92, 0.85, 0.74, 0.96, 0.89, 0.93, 0.64];
-        for (int col = 0; col < 2; col++)
+        using (var dc = group.Open())
         {
-            double x = col == 0 ? 0 : 246;
-            double colW = 222;
-            for (int row = 0; row < lengths.Length; row++)
+            var serif = new FontFamily("Georgia");
+            var italicTypeface = new Typeface(serif, FontStyles.Italic, FontWeights.Normal, FontStretches.Normal);
+            var headerBrush = new SolidColorBrush(Color.FromArgb(195, 92, 68, 46));
+            var rulePen = new Pen(new SolidColorBrush(Color.FromArgb(115, 118, 92, 66)), 1.0);
+            var colPen = new Pen(new SolidColorBrush(Color.FromArgb(55, 118, 92, 66)), 0.8);
+            var lineBrush = new SolidColorBrush(Color.FromArgb(110, 56, 40, 26));
+            var accentBrush = new SolidColorBrush(Color.FromArgb(165, 134, 54, 34));
+
+            var titleFt = MakeText(bookHeader, italicTypeface, 12.5, headerBrush);
+            var numFt = MakeText(pageNumber.ToString(CultureInfo.InvariantCulture), italicTypeface, 11.5, headerBrush);
+            dc.DrawText(titleFt, new Point((468 - titleFt.Width) * 0.5, 0));
+            dc.DrawText(numFt, new Point(468 - numFt.Width, 1));
+            dc.DrawLine(rulePen, new Point(0, 20), new Point(468, 20));
+            dc.DrawLine(colPen, new Point(234, 30), new Point(234, 622));
+
+            int seed = Math.Abs(bookHeader.GetHashCode()) % 11;
+            double[] lengths = [0.96, 0.91, 0.98, 0.84, 0.95, 0.88, 0.62, 0.94, 0.97, 0.86, 0.92, 0.78, 0.96, 0.90, 0.97, 0.72, 0.95, 0.89, 0.93, 0.82, 0.96, 0.68, 0.94, 0.91, 0.87, 0.95, 0.79, 0.92, 0.85, 0.74, 0.96, 0.89, 0.93, 0.64];
+            for (int col = 0; col < 2; col++)
             {
-                double y = 34 + row * 17;
-                double w = colW * lengths[(row + col * 7) % lengths.Length];
-                if (row % 5 == 0)
+                double x = col == 0 ? 0 : 246;
+                double colW = 222;
+                for (int row = 0; row < lengths.Length; row++)
                 {
-                    group.Children.Add(new GeometryDrawing(accentBrush, null, new RectangleGeometry(new Rect(x, y, 10, 4.2))));
-                    group.Children.Add(new GeometryDrawing(lineBrush, null, new RectangleGeometry(new Rect(x + 14, y, Math.Max(20, w - 14), 4.2))));
-                }
-                else
-                {
-                    group.Children.Add(new GeometryDrawing(lineBrush, null, new RectangleGeometry(new Rect(x, y, w, 4.2))));
+                    double y = 34 + row * 17;
+                    double w = colW * lengths[(row + col * 7 + seed) % lengths.Length];
+                    if ((row + seed) % 5 == 0)
+                    {
+                        dc.DrawRectangle(accentBrush, null, new Rect(x, y, 10, 4.0));
+                        dc.DrawRectangle(lineBrush, null, new Rect(x + 14, y, Math.Max(20, w - 14), 4.0));
+                    }
+                    else
+                    {
+                        dc.DrawRectangle(lineBrush, null, new Rect(x, y, w, 4.0));
+                    }
                 }
             }
         }
@@ -928,7 +1193,7 @@ internal sealed class OpenBibleView : UserControl
             else if (_style.OpenBibleTheme == "Parchment")
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, 184, 128, 52)), null, new Rect(0, 0, StageWidth, StageHeight));
 
-            _targetVerseRect = DrawPrintedPages(dc, _context, _cue, out _pageBlockStart);
+            _targetVerseRect = DrawPrintedPages(dc, _context, _cue, out _pageBlockStart, out _verseRects);
 
             var leftGutterShadow = new LinearGradientBrush(
                 Color.FromArgb(0, 32, 20, 10),
@@ -949,8 +1214,9 @@ internal sealed class OpenBibleView : UserControl
         _newSpreadBitmap = rtb;
     }
 
-    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, Cue cue, out int pageBlockStart)
+    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, Cue cue, out int pageBlockStart, out Dictionary<int, Rect> verseRects)
     {
+        verseRects = [];
         var serif = new FontFamily("Georgia");
         var normalTypeface = new Typeface(serif, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
         var boldTypeface = new Typeface(serif, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
@@ -995,17 +1261,17 @@ internal sealed class OpenBibleView : UserControl
         const double fontSize = 11.4;
         const double lineHeight = 15.8;
 
-        // Anchor each page on stable chapter blocks so consecutive verses stay at the exact same printed coordinates.
+        // Anchor each page on stable 14-verse blocks spanning both right columns so consecutive verses stay at exact printed coordinates.
         int rightStartIdx = (targetIdx / VersesPerPageBlock) * VersesPerPageBlock;
         pageBlockStart = rightStartIdx;
-        int leftStartIdx = Math.Max(0, rightStartIdx - 14);
+        int leftStartIdx = Math.Max(0, rightStartIdx - VersesPerPageBlock);
 
         if (rightStartIdx > 0)
-            DrawVerseStream(dc, columns, 0, 2, verses, leftStartIdx, rightStartIdx, ctx, normalTypeface, boldTypeface, inkNormal, inkTarget, inkNumber, fontSize, lineHeight, drawChapterHeader: leftStartIdx == 0 && ctx.Chapter > 0);
+            DrawVerseStream(dc, columns, 0, 2, verses, leftStartIdx, rightStartIdx, ctx, normalTypeface, boldTypeface, inkNormal, inkTarget, inkNumber, fontSize, lineHeight, drawChapterHeader: leftStartIdx == 0 && ctx.Chapter > 0, verseRects);
         else
             DrawBookOpeningPage(dc, columns[0], columns[1], ctx, normalTypeface, boldTypeface, italicTypeface, inkHeader, inkNormal, inkNumber, rulePen);
 
-        var targetRect = DrawVerseStream(dc, columns, 2, 4, verses, rightStartIdx, verses.Count, ctx, normalTypeface, boldTypeface, inkNormal, inkTarget, inkNumber, fontSize, lineHeight, drawChapterHeader: rightStartIdx == 0 && ctx.Chapter > 0);
+        var targetRect = DrawVerseStream(dc, columns, 2, 4, verses, rightStartIdx, verses.Count, ctx, normalTypeface, boldTypeface, inkNormal, inkTarget, inkNumber, fontSize, lineHeight, drawChapterHeader: rightStartIdx == 0 && ctx.Chapter > 0, verseRects);
 
         if (targetRect.IsEmpty || targetRect.Width < 10)
             targetRect = new Rect(columns[2].Left, columns[2].Top + 120, columns[2].Width, 86);
@@ -1045,7 +1311,7 @@ internal sealed class OpenBibleView : UserControl
     private static Rect DrawVerseStream(DrawingContext dc, Rect[] columns, int startCol, int endCol,
         List<BiblePageVerse> verses, int fromIdx, int toIdxExclusive, BiblePageContext ctx,
         Typeface normal, Typeface bold, Brush inkNormal, Brush inkTarget, Brush inkNumber,
-        double fontSize, double lineHeight, bool drawChapterHeader)
+        double fontSize, double lineHeight, bool drawChapterHeader, Dictionary<int, Rect> verseRects)
     {
         int col = startCol;
         double y = columns[col].Top;
@@ -1092,6 +1358,9 @@ internal sealed class OpenBibleView : UserControl
 
             var verseRect = new Rect(columns[col].Left, y, columns[col].Width, ft.Height);
             dc.DrawText(ft, new Point(verseRect.Left, verseRect.Top));
+
+            for (int vNum = verse.Verse; vNum <= verse.EndVerse; vNum++)
+                verseRects[vNum] = verseRect;
 
             if (isTarget)
                 targetUnion = targetUnion.IsEmpty ? verseRect : Rect.Union(targetUnion, verseRect);
@@ -1213,7 +1482,6 @@ internal sealed class OpenBibleView : UserControl
         end <= start ? (value >= end ? 1 : 0) : Math.Clamp((value - start) / (end - start), 0, 1);
 
     private static double Lerp(double a, double b, double t) => a + (b - a) * t;
-    private static double EaseOutQuad(double t) => 1 - (1 - t) * (1 - t);
     private static double EaseOutCubic(double t) => 1 - Math.Pow(1 - t, 3);
     private static double EaseInOutSine(double t) => -(Math.Cos(Math.PI * t) - 1) * 0.5;
     private static double EaseInOutCubic(double t) => t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
