@@ -85,6 +85,38 @@ internal static partial class Program
             Check(saved.TransitionRouting.BibleEntry == TransitionBinding.ForPreset(biblePreset.Id), "BibleEntry rule not persisted");
             Check(saved.TransitionRouting.Blackout == TransitionBinding.ForKind("Cut"), "Blackout rule not persisted");
             Check(saved.BibleStyle.Transition == "TextLines", "Bible verse transition not synced to BibleStyle");
+
+            // Verify hyphenated scene tile IDs (e.g. logos-variados with a custom preset) open TransitionDialog cleanly without WPF Name errors
+            var variedIdx = workspace.SceneTiles.FindIndex(s => s.Id == "logos-variados");
+            Check(variedIdx >= 0, "Missing logos-variados tile in workspace");
+            var prevTile = workspace.SceneTiles[variedIdx];
+            workspace.SceneTiles[variedIdx] = prevTile with { TransitionPresetId = videoPreset.Id };
+            try
+            {
+                var verifiedSanitized = false;
+                Exception? dlgError = null;
+                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    var dialog = Application.Current.Windows.OfType<TransitionDialog>().Single();
+                    try
+                    {
+                        var more = Control<Expander>(dialog, "MoreRoutingCategories");
+                        more.IsExpanded = true;
+                        dialog.UpdateLayout();
+                        var combo = Control<ComboBox>(dialog, "RouteSceneTile_logos_variados");
+                        verifiedSanitized = combo is not null;
+                    }
+                    catch (Exception ex) { dlgError = ex; }
+                    finally { if (dialog.IsVisible) dialog.DialogResult = false; }
+                }));
+                Call(window, "OpenTransitionMapClick", window, new RoutedEventArgs());
+                if (dlgError is not null) throw dlgError;
+                Check(verifiedSanitized, "Sanitized RouteSceneTile_logos_variados combo was not created");
+            }
+            finally
+            {
+                workspace.SceneTiles[variedIdx] = prevTile;
+            }
         });
 
         Test("Category rules, Order overrides, and Bible entry vs verse-to-verse execute cleanly on output", () =>
@@ -143,13 +175,12 @@ internal static partial class Program
             Call(window, "ShowBlackBackdrop");
             Check(output.Transitions.Kind == "Cut" && output.DisplayedBlackout, "Blackout rule Cut did not apply");
 
-            // Disable routing via Por escena toggle -> falls back to global Dissolve!
-            var toggle = (ToggleButton)window.FindName("RoutingModeToggle");
-            toggle.IsChecked = false;
-            Call(window, "RoutingModeToggleClick", toggle, new RoutedEventArgs());
-            Check(!workspace.TransitionRouting.Enabled, "Routing toggle did not disable routing");
+            // Disable routing -> falls back to global Dissolve and hides extra central hint!
+            Call(window, "SetTransitionRoutingEnabled", false);
+            Check(!workspace.TransitionRouting.Enabled, "SetTransitionRoutingEnabled did not disable routing");
             Call(window, "PrepareCue", customOrderItem, null);
-            Check(nextSource.Text.Contains("global"), "Global mode readout not updated: " + nextSource.Text);
+            var nextButton = (Button)window.FindName("NextTransitionButton");
+            Check(nextButton.Visibility == Visibility.Collapsed, "Global mode should keep central transition column uncluttered");
             Call(window, "ProjectPrepared");
             Check(output.Transitions.Kind == "Dissolve", "Global mode did not override Order Slide back to Dissolve");
             Until(() => !output.IsTransitioning, "Global Dissolve did not finish");

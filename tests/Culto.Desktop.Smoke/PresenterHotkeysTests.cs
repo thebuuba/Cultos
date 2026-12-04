@@ -84,6 +84,19 @@ internal static partial class Program
                 presenter.StopProbe();
                 Check(!presenter.IsProbing, "Probe did not stop");
             });
+
+            Test("Active console arrow keys pass through to Bible list instead of advancing live output", () =>
+            {
+                window.Activate();
+                PumpFor(50);
+                var bibleList = (System.Windows.Controls.ListBox)window.FindName("BibleResults");
+                bibleList.Focus();
+                PumpFor(30);
+                Check((bool)Call(window, "ShouldPassThroughPresenterKey", PresenterKeyMapping.VkDown)!,
+                    "Down arrow was hijacked instead of passing through to Bible list");
+                Check((bool)Call(window, "ShouldPassThroughPresenterKey", PresenterKeyMapping.VkUp)!,
+                    "Up arrow was hijacked instead of passing through to Bible list");
+            });
         }
         finally
         {

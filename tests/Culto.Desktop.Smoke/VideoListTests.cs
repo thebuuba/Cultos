@@ -165,6 +165,57 @@ internal static partial class Program
             Call(window,"AdvanceVideoListIfEnded");
             Until(()=>session.IsBlackout && output.DisplayedBlackout && !output.IsTransitioning,"Standalone video kept its last frame");
         });
+        Test("Closing archives the active video queue into saved lists, empties it, avoids duplicates, and supports load/delete", () =>
+        {
+            var savedCollections = workspace.VideoCollections.ToList();
+            var savedActiveId = workspace.ActiveVideoListId;
+            try
+            {
+                var working = SavedSet.Capture("Lista de reproducci\u00f3n", [Video("Close A"), Video("Close B")]);
+                workspace.VideoCollections = [working];
+                workspace.ActiveVideoListId = working.Id;
+                Call(window, "RefreshVideoLists", working);
+                Call(window, "SaveWorkspace");
+
+                Call(window, "ArchiveAndClearActiveVideoListOnClose");
+                Call(window, "SaveWorkspace");
+
+                Check(working.Items.Count == 0 && items.Items.Count == 0, "Working queue was not cleared on close");
+                Check(workspace.ActiveVideoListId == working.Id, "ActiveVideoListId did not stay on the empty working queue");
+                var archived = workspace.VideoCollections.SingleOrDefault(s => s.Id != working.Id);
+                Check(archived is not null && archived.Name.StartsWith("Lista de videos \u00b7 ", StringComparison.Ordinal),
+                    "Archived saved list was not created with timestamped name");
+                Check(archived!.Items.Select(c => c.Title).SequenceEqual(new[] { "Close A", "Close B" }),
+                    "Archived saved list did not preserve the videos in order");
+
+                var reloaded = new WorkspaceStore().Load();
+                Check(reloaded.ActiveVideoListId == working.Id
+                    && reloaded.VideoCollections.Single(s => s.Id == working.Id).Items.Count == 0
+                    && reloaded.VideoCollections.Single(s => s.Id == archived.Id).Items.Count == 2,
+                    "Archived list and empty queue were not persisted to workspace.json");
+
+                Check((bool)Call(window, "LoadSavedVideoListIntoQueue", archived.Id)!, "Loading archived list into active queue failed");
+                Check(working.Items.Count == 2 && items.Items.Count == 2, "Loaded archived list did not populate the active queue");
+                Check(working.Items[0].Id != archived.Items[0].Id && archived.Items.Count == 2,
+                    "Loading archived list mutated or shared cue instances with the saved list");
+
+                Call(window, "ArchiveAndClearActiveVideoListOnClose");
+                Call(window, "SaveWorkspace");
+                Check(working.Items.Count == 0, "Reloaded queue was not cleared on second close");
+                Check(workspace.VideoCollections.Count == 2, "Second close created a duplicate saved list for the same video sequence");
+
+                Check((bool)Call(window, "DeleteSavedVideoList", archived.Id, false)!, "Deleting saved list returned false");
+                Check(workspace.VideoCollections.All(s => s.Id != archived.Id), "Saved list was not removed from workspace");
+                Check(new WorkspaceStore().Load().VideoCollections.All(s => s.Id != archived.Id), "Deleted saved list remained in workspace.json");
+            }
+            finally
+            {
+                workspace.VideoCollections = savedCollections;
+                workspace.ActiveVideoListId = savedActiveId;
+                Call(window, "RefreshVideoLists", set);
+                Call(window, "SaveWorkspace");
+            }
+        });
         Call(window,"CloseOutput");
         Call(window,"ActivateWorkspacePanel","playlists");window.UpdateLayout();
         CaptureDesignWindow(window,Path.Combine(Environment.CurrentDirectory,".tools","video-list.png"));

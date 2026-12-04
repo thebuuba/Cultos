@@ -14,7 +14,7 @@ public partial class MainWindow
         var live = _output is not null && !_session.IsBlackout && !_session.IsTextHidden ? _session.Live : null;
         foreach (var (button, active) in new[]
         {
-            (ChurchBackgroundButton, _output is not null && _session.IsTextHidden && !_session.IsBlackout),
+            (ChurchBackgroundButton, _output is not null && _session.IsTextHidden && !_session.IsBlackout && !_liveLogoVaried),
             (BlackoutButton, _output is not null && _session.IsBlackout),
             (SceneImageButton, live?.Kind == CueKind.Image),
             (SceneVideoButton, live?.Kind == CueKind.Video),

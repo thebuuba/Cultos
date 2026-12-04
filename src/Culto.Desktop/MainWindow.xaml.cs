@@ -241,16 +241,19 @@ public partial class MainWindow : Window
         if (_closing) return;
         e.Cancel = true;
 
+        var videoListCloseSnapshot = ArchiveAndClearActiveVideoListOnClose();
         if (!SaveWorkspace())
         {
             if (_pendingUpdateInstaller is not null)
             {
+                RestoreVideoListCloseSnapshot(videoListCloseSnapshot);
                 _pendingUpdateInstaller = null;
                 SetStatus("No se puede instalar la actualización porque no se pudo guardar el culto.", true);
                 return;
             }
             if (new UnsavedChangesDialog { Owner = this }.ShowDialog() != true)
             {
+                RestoreVideoListCloseSnapshot(videoListCloseSnapshot);
                 SetStatus("La consola sigue abierta. Usa Guardar para exportar el orden o corrige el almacenamiento antes de cerrar.", true);
                 return;
             }

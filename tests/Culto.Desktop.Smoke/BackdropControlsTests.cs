@@ -481,6 +481,96 @@ internal static partial class Program
                 Until(() => session.Live?.Title == "Después de Stop-Motion" && !output.IsTransitioning, "Next cue did not replace Stop-Motion logo");
                 Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Stop-Motion logo stayed active after next cue");
             });
+
+            Test("Logo JA PaperCraft lives in independent Logos variados scene, centers sin texto, and unpacks in reverse on exit", () =>
+            {
+                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                Directory.CreateDirectory(captureDir);
+
+                // 1. Adventist Logo dialog must NOT list JaPaperCraft; Varied dialog lists JaPaperCraft with JaShowText=false
+                var advEditor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }, LogoCatalogMode.Adventist) { Owner = window };
+                Check(Descendants(advEditor).OfType<Button>().All(b => b.Name != "LogoStyle_JaPaperCraft"),
+                    "Adventist Logo dialog should not include JA varied style");
+
+                var editor = new LogoSettingsDialog([], null, LogoPlaybackOptions.CreateDefaultVaried(), LogoCatalogMode.Varied) { Owner = window };
+                Exception? dlgError = null;
+                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        Check(editor.Title == "Logos variados", "Varied dialog title mismatch");
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_JaPaperCraft")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Call(editor, "StopAnimatedPreview");
+                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
+                        preview.SeekForCapture(editor.Options, 1.0, 2.5);
+                        editor.UpdateLayout(); PumpFor(40);
+                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-japaper.png"));
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    catch (Exception ex) { dlgError = ex; }
+                    finally { if (editor.IsVisible) editor.DialogResult = false; }
+                }));
+                var saved = editor.ShowDialog();
+                if (dlgError is not null) throw dlgError;
+                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsJaPaperCraft
+                    && editor.Options.JaMotionIntensity == 20 && !editor.Options.JaShowText,
+                    "Logos variados JaPaperCraft did not save centered no-text defaults cleanly");
+
+                // 2. Project Logos variados independently from Adventist Logo scene
+                var oldVaried = workspace.VariedLogoPlayback;
+                workspace.VariedLogoPlayback = editor.Options with { EntranceMilliseconds = 1600, UseAnimatedExit = true, ExitMilliseconds = 1150 };
+                try
+                {
+                    Check(workspace.SceneTiles.Any(s => s.Action == "logos-variados" && s.Label == "Logos variados"),
+                        "Default scene tiles missing independent Logos variados tile");
+
+                    Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
+                    var outputWindow = Field<Window?>(window, "_outputWindow");
+                    Check(outputWindow is not null, "Logos variados test failed to open ProjectionWindow");
+                    outputWindow!.WindowState = WindowState.Normal;
+                    outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
+
+                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "1 Timoteo 4:12", Body = "Ninguno tenga en poco tu juventud..." }, null);
+                    Call(window, "ProjectPrepared");
+                    var output = Field<ProjectionSurface>(window, "_output");
+                    Until(() => !output.IsTransitioning, "Live cue before Logos variados did not settle");
+
+                    Check((bool)Call(window, "ShowVariedLogo")!, "Logos variados animated logo failed to start");
+                    Until(() => !output.IsTransitioning, "Logos variados entrance did not complete");
+                    var liveView = output.ActiveAnimatedLogoView;
+                    Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating,
+                        "Logos variados logo was not actively animating right after entrance");
+
+                    liveView!.SeekForCapture(workspace.VariedLogoPlayback, 0.36, 0.72);
+                    outputWindow.UpdateLayout(); PumpFor(40);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-japaper-entry.png"));
+
+                    liveView.SeekForCapture(workspace.VariedLogoPlayback, 1.0, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(40);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-japaper-settled.png"));
+
+                    // 3. Dedicated reverse unpack exit ("Desarmado en Reversa") runs sin fondo and cleans up
+                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Logos variados", Body = "Cierre limpio" }, null);
+                    Call(window, "ProjectPrepared");
+                    Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1150,
+                        "Logos variados did not launch its dedicated reverse exit animation");
+                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.44, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(30);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-japaper-unpack.png"));
+                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.72, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(30);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-japaper-halves.png"));
+                    liveView.StartExit(workspace.VariedLogoPlayback, externalProgressSync: true);
+                    Until(() => session.Live?.Title == "Después de Logos variados" && !output.IsTransitioning, "Next cue did not replace Logos variados");
+                    Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Logos variados stayed active after next cue");
+                }
+                finally
+                {
+                    workspace.VariedLogoPlayback = oldVaried;
+                }
+            });
         }
         finally
         {

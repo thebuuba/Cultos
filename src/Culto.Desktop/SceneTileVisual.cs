@@ -67,6 +67,13 @@ public static class SceneTileVisual
                     Shape("M35 46 C26 40 38 32 43 26 C49 20 51 16 51 12 C57 27 42 32 38 40 C36 44 38 47 40 49 Z", "#F6AC00");
                     Shape("M29 43 C17 36 26 27 30 23 C34 18 35 15 35 11 C43 23 27 29 26 36 C25 39 27 41 29 43 Z", "#FFC226");
                     Shape("M32 50 L32 62", null, "#FFFFFF", 2); break;
+                case "logos-variados":
+                    drawing.DrawEllipse(Brush("#FAF6EC"), null, new Point(32, 32), 27, 19);
+                    Shape("M32,15 A24,16 0 0 0 32,49 Z", "#3CB4E5");
+                    Shape("M32,15 A24,16 0 0 1 32,49 Z", "#FFCD00");
+                    Shape("M32,15 L32,49 M24,23 L40,23", null, "#1D1D1B", 3.2);
+                    drawing.DrawEllipse(null, new Pen(Brush("#1D1D1B"), 2.2), new Point(32, 32), 24, 16);
+                    break;
                 case "video":
                     Box(6, 12, 52, 40, "#F59E0B", 10);
                     Shape("M26 22 L44 32 L26 42 Z", "#171B22"); break;

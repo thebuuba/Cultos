@@ -184,4 +184,32 @@ public class LogoSlideshowTests
         Assert.Equal(0, disabledPause.StopMotionPauseAfterSeconds);
         Assert.Equal("RoyalPaper", disabledPause.StopMotionTheme);
     }
+
+    [Fact]
+    public void JaPaperCraftAnimatedLogoOptionsNormalizeCorrectly()
+    {
+        var raw = new LogoPlaybackOptions
+        {
+            Mode = "Animated",
+            AnimatedStyle = "JaPaperCraft",
+            JaMotionIntensity = 150
+        }.Normalize();
+
+        Assert.True(raw.IsAnimated);
+        Assert.True(raw.IsJaPaperCraft);
+        Assert.False(raw.IsStopMotion);
+        Assert.Equal("JaPaperCraft", raw.AnimatedStyle);
+        Assert.Equal(100, raw.JaMotionIntensity);
+
+        var clampedLow = (raw with { JaMotionIntensity = -10 }).Normalize();
+        Assert.Equal(0, clampedLow.JaMotionIntensity);
+        Assert.Equal(20, new LogoPlaybackOptions().Normalize().JaMotionIntensity);
+        Assert.False(new LogoPlaybackOptions().Normalize().JaShowText);
+
+        var variedDefault = LogoPlaybackOptions.CreateDefaultVaried().Normalize();
+        Assert.True(variedDefault.IsAnimated);
+        Assert.True(variedDefault.IsJaPaperCraft);
+        Assert.False(variedDefault.JaShowText);
+        Assert.Equal(20, variedDefault.JaMotionIntensity);
+    }
 }

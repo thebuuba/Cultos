@@ -82,7 +82,7 @@ public partial class MainWindow
                     var intent = _pendingCuePlayback.Complete(request) ?? new CuePlaybackIntent(true, false);
                     _isPaused = _session.IsBlackout || _session.IsTextHidden || intent.IsPaused;
                     if (intent.Restart) presentation.Restart();
-                    presentation.SetPaused(_isPaused);
+                    if (_isPaused || !starting) presentation.SetPaused(_isPaused);
                     _powerPointCue = _session.Live!.Copy();
                     _powerPointWaitingForTransition = false;
                     PowerPointPauseButton.Content = _isPaused ? "Continuar" : "Pausar";
@@ -159,7 +159,7 @@ public partial class MainWindow
         LiveMonitor.SetNativeSource(IntPtr.Zero);
         _powerPointModerator?.Monitor.SetMirrorSource(null);
         _powerPointModerator?.Monitor.SetNativeSource(IntPtr.Zero);
-        _powerPoint.Place(hidden ? null : _outputDisplay);
+        _powerPoint.Place(hidden ? null : _outputDisplay, keepOnScreen: !hidden);
         _powerPointOnAir = !hidden;
         if (hidden)
         {

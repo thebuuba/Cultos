@@ -9,8 +9,9 @@ public partial class MainWindow
     private bool _holdingBiblePreview;
     private bool _independentScenePreview;
     private bool _previewAnimatedLogo;
+    private bool _previewLogoVaried;
     private bool IsPreviewingConfiguredAnimatedLogo => _previewAnimatedLogo && IsPreparedLogoScene
-        && _workspace.LogoPlayback.Normalize().IsAnimated;
+        && ConfiguredLogoOptions(_previewLogoVaried).IsAnimated;
     private bool PreviewFollowsOutput => !_independentScenePreview && _session.PreviewFollowsLive
         && !(_preparedBibleStyleChanged && _session.Prepared?.Kind == CueKind.Bible);
     private void RenderPreparedPreview()
@@ -21,7 +22,7 @@ public partial class MainWindow
         PreparedMediaCover.Cue = cue;
         if (IsPreviewingConfiguredAnimatedLogo)
         {
-            _preview.LogoOptions = _workspace.LogoPlayback.Normalize();
+            _preview.LogoOptions = ConfiguredLogoOptions(_previewLogoVaried);
             _preview.ShowCue(null, blackout: false, hideText: true);
         }
         else
@@ -64,7 +65,7 @@ public partial class MainWindow
         PreparedMediaCover.Visibility = mediaCover ? Visibility.Visible : Visibility.Collapsed;
         PreviewLiveMonitor.Visibility = following && !_holdingBiblePreview ? Visibility.Visible : Visibility.Collapsed;
         FollowLiveButton.Visibility = !following && _output is not null ? Visibility.Visible : Visibility.Collapsed;
-        PreparedTitleText.Text = following ? (_output is not null && _session.IsTextHidden && !_session.IsBlackout ? "Logo"
+        PreparedTitleText.Text = following ? (_output is not null && _session.IsTextHidden && !_session.IsBlackout ? (_liveLogoVaried ? "Logos variados" : "Logo")
             : (_output is not null ? _session.Live?.Title : null) ?? "Sin salida")
             : _session.Prepared?.Title ?? "Sin contenido";
         PreviewLiveMonitor.SetLocalSource(following && !_holdingBiblePreview ? _output : null);

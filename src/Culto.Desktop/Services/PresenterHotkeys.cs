@@ -24,6 +24,7 @@ public sealed class PresenterHotkeys : IDisposable
     private readonly Action<int> _advance;
     private readonly Action? _blackout;
     private readonly Func<bool>? _shouldPassThrough;
+    private readonly Func<uint, bool>? _shouldPassThroughKey;
     private readonly Func<bool>? _allowBlackoutKeys;
     private readonly LowLevelKeyboardProc _hookProc;
     private readonly HashSet<uint> _pressedKeys = [];
@@ -40,7 +41,8 @@ public sealed class PresenterHotkeys : IDisposable
         Action<int> advance,
         Action? blackout = null,
         Func<bool>? shouldPassThrough = null,
-        Func<bool>? allowBlackoutKeys = null)
+        Func<bool>? allowBlackoutKeys = null,
+        Func<uint, bool>? shouldPassThroughKey = null)
     {
         _source = HwndSource.FromHwnd(handle) ?? throw new ArgumentException("La ventana del presentador no está disponible.", nameof(handle));
         _dispatcher = _source.Dispatcher;
@@ -48,6 +50,7 @@ public sealed class PresenterHotkeys : IDisposable
         _blackout = blackout;
         _shouldPassThrough = shouldPassThrough;
         _allowBlackoutKeys = allowBlackoutKeys;
+        _shouldPassThroughKey = shouldPassThroughKey;
         _hookProc = HookCallback;
         _source.AddHook(HandleMessage);
     }
@@ -113,7 +116,7 @@ public sealed class PresenterHotkeys : IDisposable
             return true;
         }
         if (!IsEnabled || hasModifier) return false;
-        if (_shouldPassThrough?.Invoke() == true) return false;
+        if (_shouldPassThrough?.Invoke() == true || _shouldPassThroughKey?.Invoke(virtualKey) == true) return false;
         var allowBlackout = _blackout is not null && _allowBlackoutKeys?.Invoke() == true;
         var action = PresenterKeyMapping.Resolve(virtualKey, Mode, allowBlackout);
         if (action == PresenterAction.None) return false;

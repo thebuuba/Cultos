@@ -110,7 +110,8 @@ public partial class MainWindow
         finally { _refreshingMedia = false; }
         MediaFolderPathText.Text = CurrentFolderPath;
         ChooseMediaFolderButton.ToolTip = _activeFolderFilter == 8 ? CurrentFolderPath : "Elegir carpeta";
-        ChooseMediaFolderButton.Foreground = (Brush)FindResource(_activeFolderFilter == 8 ? "AccentTextBrush" : "MutedBrush");
+        ChooseMediaFolderButton.Foreground = (Brush)FindResource(_activeFolderFilter == 8 ? "AccentTextBrush" : "TextBrush");
+        ChooseMediaFolderButton.BorderBrush = (Brush)FindResource(_activeFolderFilter == 8 ? "AccentBrush" : "PanelBorderBrush");
         MediaCountText.Text = _folderLoading ? $"{_mediaView.Count:N0} archivos · Buscando…" : $"{_mediaView.Count:N0} archivos";
         MediaCountText.ToolTip = _folderError;
         MediaEmptyText.Text = _folderLoading ? "Cargando archivos…" : _folderError
@@ -119,6 +120,11 @@ public partial class MainWindow
         AddMediaToPlanButton.IsEnabled = MediaList.SelectedItem is Cue;
     }
 
+    private void ClearMediaSearchClick(object sender, RoutedEventArgs e)
+    {
+        MediaSearch.Clear();
+        MediaSearch.Focus();
+    }
     private void MediaSearchChanged(object sender, TextChangedEventArgs e)
     {
         CancelSearchReset(MediaSearch);
@@ -187,9 +193,9 @@ public partial class MainWindow
         MediaList.ItemsPanel = (ItemsPanelTemplate)FindResource(thumbnails ? "MediaTilesPanel" : "MediaRowsPanel");
         MediaList.ItemTemplate = (DataTemplate)FindResource(thumbnails ? "MediaTileTemplate" : "MediaRowTemplate");
         MediaList.ItemContainerStyle = (Style)FindResource(thumbnails ? "MediaTileItem" : "CompactCueRow");
-        MediaTilesViewButton.Background = (Brush)FindResource(thumbnails ? "SelectedBrush" : "CanvasBrush");
+        MediaTilesViewButton.Background = thumbnails ? (Brush)FindResource("SelectedBrush") : Brushes.Transparent;
         MediaTilesViewButton.Foreground = (Brush)FindResource(thumbnails ? "AccentTextBrush" : "MutedBrush");
-        MediaListViewButton.Background = (Brush)FindResource(thumbnails ? "CanvasBrush" : "SelectedBrush");
+        MediaListViewButton.Background = thumbnails ? Brushes.Transparent : (Brush)FindResource("SelectedBrush");
         MediaListViewButton.Foreground = (Brush)FindResource(thumbnails ? "MutedBrush" : "AccentTextBrush");
         if (save) SaveWorkspace();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
@@ -207,12 +213,14 @@ public partial class MainWindow
     private void MediaPanelSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (MediaList is null) return;
-        var narrow = e.NewSize.Width < 300;
-        Grid.SetColumnSpan(MediaSearch, narrow ? 4 : 1);
-        Grid.SetColumnSpan(MediaSearchHint, narrow ? 4 : 1);
-        foreach (var button in new[] { MediaListViewButton, MediaTilesViewButton, MediaRefreshButton })
-            Grid.SetRow(button, narrow ? 1 : 0);
-        var compact = e.NewSize.Height < 290;
+        var narrow = e.NewSize.Width < 360;
+        Grid.SetColumnSpan(MediaSearchBox, narrow ? 2 : 1);
+        Grid.SetRow(MediaToolbarActions, narrow ? 1 : 0);
+        Grid.SetColumn(MediaToolbarActions, narrow ? 0 : 1);
+        Grid.SetColumnSpan(MediaToolbarActions, narrow ? 2 : 1);
+        MediaToolbarActions.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(6, 0, 0, 0);
+        MediaToolbarActions.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        var compact = e.NewSize.Height < 290 || e.NewSize.Width < 430;
         MediaFolderPathText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 }

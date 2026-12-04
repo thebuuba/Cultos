@@ -15,7 +15,7 @@ public sealed record SceneTile
     [System.Text.Json.Serialization.JsonIgnore]
     public string AccessibleName => !string.IsNullOrWhiteSpace(Label) ? Label : Action switch
     {
-        "logo" => "Logo", "blackout" => "Fondo negro", "image" => "Imagen", "video" => "Video",
+        "logo" => "Logo", "logos-variados" => "Logos variados", "blackout" => "Fondo negro", "image" => "Imagen", "video" => "Video",
         "audio" => "Audio", "youtube" => "YouTube", "browser" => "Navegador", "powerpoint" => "PowerPoint",
         _ => string.IsNullOrWhiteSpace(Cue?.Title) ? "Escena" : Cue.Title
     };
@@ -23,6 +23,7 @@ public sealed record SceneTile
     public static List<SceneTile> Defaults() =>
     [
         new() { Id = "logo", Label = "Logo", Action = "logo", Color = "#1A332B" },
+        new() { Id = "logos-variados", Label = "Logos variados", Action = "logos-variados", Color = "#163664" },
         new() { Id = "blackout", Label = "Fondo negro", Action = "blackout", Color = "#0E1117" },
         new() { Id = "image", Label = "Imagen", Action = "image", Color = "#1C2F46" },
         new() { Id = "video", Label = "Video", Action = "video", Color = "#36281A" },

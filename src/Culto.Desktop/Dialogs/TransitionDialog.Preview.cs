@@ -52,7 +52,7 @@ public sealed partial class TransitionDialog
             ClipToBounds = true,
             Child = _previewStage
         };
-        parent.Children.Add(new AspectRatioBox { Child = _previewHost, Margin = new Thickness(0, 12, 0, 0) });
+        parent.Children.Add(new AspectRatioBox { Child = _previewHost, MaxHeight = 235, Margin = new Thickness(0, 8, 0, 0) });
 
         // Interactive 0% - 100% scrubber bar directly below the live preview canvas.
         var scrubHeader = new DockPanel { Margin = new Thickness(0, 12, 0, 4) };

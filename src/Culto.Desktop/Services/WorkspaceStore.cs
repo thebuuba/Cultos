@@ -47,6 +47,9 @@ public sealed class WorkspaceData
     public string? BackgroundImagePath { get; set; }
     public List<string> BackgroundImages { get; set; } = [];
     public LogoPlaybackOptions LogoPlayback { get; set; } = new();
+    public string? VariedLogoImagePath { get; set; }
+    public List<string> VariedLogoImages { get; set; } = [];
+    public LogoPlaybackOptions VariedLogoPlayback { get; set; } = LogoPlaybackOptions.CreateDefaultVaried();
     public BibleVisualStyle BibleStyle { get; set; } = new();
     public TransitionOptions Transitions { get; set; } = new();
     public List<TransitionPreset> TransitionPresets { get; set; } = [];
@@ -90,7 +93,7 @@ public sealed class WorkspaceStore
             foreach (var item in data.Plan.Items.Where(c => c is not null))
                 item.TransitionOverride = TransitionBinding.Normalize(item.TransitionOverride, validPresetIds);
             data.SceneTiles = (data.SceneTiles ?? SceneTile.Defaults()).Where(scene => scene is not null
-                && !string.IsNullOrWhiteSpace(scene.Id) && scene.Action is "logo" or "blackout" or "image" or "video" or "audio" or "youtube" or "browser" or "cue" or "scene" or "powerpoint" or "program")
+                && !string.IsNullOrWhiteSpace(scene.Id) && scene.Action is "logo" or "logos-variados" or "blackout" or "image" or "video" or "audio" or "youtube" or "browser" or "cue" or "scene" or "powerpoint" or "program")
                 .DistinctBy(scene => scene.Id).ToList();
             if (data.SceneTilesVersion < 1)
             {
@@ -103,6 +106,20 @@ public sealed class WorkspaceStore
                 data.SceneTiles = data.SceneTiles.Select(SceneTile.UpgradeLegacyDefaultColor).ToList();
                 data.SceneTilesVersion = 2;
             }
+            if (data.SceneTilesVersion < 3)
+            {
+                if (!data.SceneTiles.Any(scene => scene.Action == "logos-variados" && scene.Cue is null))
+                {
+                    var variedDefault = SceneTile.Defaults().First(scene => scene.Action == "logos-variados");
+                    var logoIdx = data.SceneTiles.FindIndex(scene => scene.Action == "logo");
+                    data.SceneTiles.Insert(logoIdx >= 0 ? logoIdx + 1 : 0, variedDefault);
+                }
+                data.SceneTilesVersion = 3;
+            }
+            data.VariedLogoImages ??= [];
+            data.VariedLogoPlayback = (data.VariedLogoPlayback ?? LogoPlaybackOptions.CreateDefaultVaried()).Normalize();
+            if (data.LogoPlayback is { IsJaPaperCraft: true })
+                data.LogoPlayback = (data.LogoPlayback with { AnimatedStyle = "RadiantSlam" }).Normalize();
             data.Notes = (data.Notes ?? []).Where(note => note is not null).ToList();
             foreach (var note in data.Notes)
             {

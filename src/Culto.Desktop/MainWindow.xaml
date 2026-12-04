@@ -43,6 +43,156 @@
     <local:BibleVersionLabelConverter x:Key="BibleVersionLabelConverter"/>
     <SolidColorBrush x:Key="BibleSelectionBrush" Color="#395B88"/>
     <Thickness x:Key="SourcePanelPadding">14,16,14,14</Thickness>
+    <Style x:Key="CompactHeaderButton" TargetType="Button">
+      <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+      <Setter Property="UseLayoutRounding" Value="True"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource MutedBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Frame" Property="Opacity" Value="0.85"/>
+              </Trigger>
+              <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Frame" Property="Opacity" Value="0.5"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CompactClearButton" TargetType="Button">
+      <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="MinWidth" Value="24"/>
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="6">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Frame" Property="Opacity" Value="0.8"/>
+              </Trigger>
+              <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{StaticResource FocusSurfaceBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SegmentedIconToggle" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="MinWidth" Value="28"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Frame" Property="Background" Value="{StaticResource HoverBrush}"/>
+              </Trigger>
+              <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="SegmentedChipItem" TargetType="ListBoxItem">
+      <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
+      <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+      <Setter Property="UseLayoutRounding" Value="True"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="Margin" Value="1,0"/>
+      <Setter Property="MinHeight" Value="26"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Chip" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chip" Property="Background" Value="{StaticResource HoverBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Chip" Property="Background" Value="{StaticResource ActionBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <MultiTrigger>
+                <MultiTrigger.Conditions>
+                  <Condition Property="IsKeyboardFocusWithin" Value="True"/>
+                  <Condition Property="IsSelected" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="Chip" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+              </MultiTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <ControlTemplate x:Key="WorkspaceAnchorablePaneTemplate" TargetType="{x:Type adc:LayoutAnchorablePaneControl}">
       <Grid ClipToBounds="True" SnapsToDevicePixels="True" KeyboardNavigation.TabNavigation="Local">
         <Grid.RowDefinitions>
@@ -632,32 +782,7 @@
           <Button x:Name="ProjectButton" Style="{StaticResource PrimaryButton}" Template="{StaticResource TransitionButtonTemplate}" Click="ProjectClick" Height="48" Padding="10,0" ToolTip="Proyectar contenido preparado · F5" AutomationProperties.Name="Proyectar contenido preparado" AutomationProperties.AcceleratorKey="F5">
             <TextBlock Text="Proyectar" FontSize="14" VerticalAlignment="Center"/>
           </Button>
-          <Grid Margin="0,14,0,6">
-            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Center"/>
-            <ToggleButton Grid.Column="1" x:Name="RoutingModeToggle" Content="Por escena" IsChecked="True" Click="RoutingModeToggleClick"
-                          Padding="7,2" FontSize="10" Margin="0" Cursor="Hand"
-                          ToolTip="Automático por escena activo (clic para usar una sola transición global)"
-                          AutomationProperties.Name="Activar transiciones automáticas por escena">
-              <ToggleButton.Template>
-                <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Pill" CornerRadius="9" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
-                    <TextBlock x:Name="PillText" Text="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{StaticResource MutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsChecked" Value="True">
-                      <Setter TargetName="Pill" Property="Background" Value="#142F4D"/>
-                      <Setter TargetName="Pill" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                      <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource AccentTextBrush}"/>
-                    </Trigger>
-                    <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Pill" Property="Opacity" Value="0.88"/>
-                    </Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </ToggleButton.Template>
-            </ToggleButton>
-          </Grid>
+          <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,12,0,5"/>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
             <ComboBox x:Name="SceneTransitionPicker" SelectionChanged="SceneTransitionsChanged" AutomationProperties.Name="Transición entre escenas" FontSize="12" Height="32" MinHeight="32" Padding="8,4,22,4">
@@ -676,18 +801,18 @@
               <ComboBoxItem Tag="Split">Telón</ComboBoxItem>
               <ComboBoxItem Tag="Move">Move</ComboBoxItem>
             </ComboBox>
-            <Button Grid.Column="2" Template="{StaticResource TransitionButtonTemplate}" Click="TransitionSettingsClick" Height="32" MinHeight="32" Padding="0" ToolTip="Ajustes de transición" AutomationProperties.Name="Ajustes de transición">
+            <Button Grid.Column="2" Template="{StaticResource TransitionButtonTemplate}" Click="TransitionSettingsClick" Height="32" MinHeight="32" Padding="0" ToolTip="Configurar transiciones" AutomationProperties.Name="Ajustes de transición">
               <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
             </Button>
           </Grid>
-          <Button x:Name="NextTransitionButton" Click="OpenTransitionMapClick" Margin="0,7,0,0" Padding="8,5" MinHeight="0"
-                  Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"
-                  HorizontalContentAlignment="Stretch" Cursor="Hand" Template="{StaticResource TransitionButtonTemplate}"
-                  ToolTip="Próxima transición al proyectar. Haz clic para organizar el Mapa por escena."
+          <Button x:Name="NextTransitionButton" Click="OpenTransitionMapClick" Visibility="Collapsed" Margin="0,5,0,0" Padding="4,2" MinHeight="0"
+                  Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
+                  HorizontalContentAlignment="Left" Cursor="Hand" Template="{StaticResource TransitionButtonTemplate}"
+                  ToolTip="Esta pantalla usa una regla por escena. Haz clic para cambiarla."
                   AutomationProperties.Name="Abrir mapa de transiciones por escena">
-            <StackPanel>
-              <TextBlock x:Name="NextTransitionSummary" Text="Fundido · 0.30 s" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="NextTransitionSource" Text="Mapa por escena" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="NextTransitionSource" Text="" FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" FontWeight="SemiBold" Margin="0,0,4,0"/>
+              <TextBlock x:Name="NextTransitionSummary" Text="" FontSize="10.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
           </Button>
           <Grid Margin="0,12,0,3">
@@ -946,39 +1071,85 @@
 <ad:LayoutAnchorable Title="Medios" ContentId="media" IsSelected="True" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
   <Border x:Name="MediaPanel" Background="{StaticResource PanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}" SizeChanged="MediaPanelSizeChanged">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <DockPanel LastChildFill="True">
-        <Button x:Name="ChooseMediaFolderButton" DockPanel.Dock="Right" Content="&#xED25;" FontFamily="Segoe MDL2 Assets" Click="ChooseMediaFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios"/>
-        <ListBox x:Name="MediaFolders" SelectedValuePath="Tag" SelectionChanged="MediaFolderChanged" ItemContainerStyle="{StaticResource FilterChip}" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Carpetas de medios">
-          <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
-          <ListBoxItem Content="Videos" Tag="2"/><ListBoxItem Content="Imágenes" Tag="3"/><ListBoxItem Content="Descargas" Tag="6"/>
-          <ListBoxItem Content="Música" Tag="9"/><ListBoxItem Content="Documentos" Tag="10"/>
-          <ListBoxItem x:Name="CustomMediaFolder" Content="Mi carpeta" Tag="8" Visibility="Collapsed"/>
-        </ListBox>
-      </DockPanel>
-      <Grid x:Name="MediaSearchGrid" Grid.Row="1" Margin="0,3,0,6">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid x:Name="MediaSearchGrid" Grid.Row="0" Margin="0,0,0,7">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <TextBox x:Name="MediaSearch" TextChanged="MediaSearchChanged" PreviewKeyDown="MediaSearchKeyDown" MinHeight="32" Padding="10,5" FontSize="13" AutomationProperties.Name="Buscar en medios" ToolTip="Buscar archivos"/>
-        <TextBlock x:Name="MediaSearchHint" Text="Buscar archivos" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="11,0,5,0" VerticalAlignment="Center" IsHitTestVisible="False">
-          <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=MediaSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-        </TextBlock>
-        <Button Grid.Column="1" x:Name="MediaListViewButton" Click="MediaViewClick" Tag="List" Style="{StaticResource PlayerButton}" Margin="5,0,0,0" ToolTip="Lista" AutomationProperties.Name="Vista de lista">
-          <Path Data="M 1,2 L 3,2 M 6,2 L 15,2 M 1,8 L 3,8 M 6,8 L 15,8 M 1,14 L 3,14 M 6,14 L 15,14" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
-        </Button>
-        <Button Grid.Column="2" x:Name="MediaTilesViewButton" Click="MediaViewClick" Tag="Thumbnails" Style="{StaticResource PlayerButton}" ToolTip="Miniaturas" AutomationProperties.Name="Vista de miniaturas">
-          <Path Data="M 1,1 L 6,1 L 6,6 L 1,6 Z M 10,1 L 15,1 L 15,6 L 10,6 Z M 1,10 L 6,10 L 6,15 L 1,15 Z M 10,10 L 15,10 L 15,15 L 10,15 Z" Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.2"/>
-        </Button>
-        <Button x:Name="MediaRefreshButton" Grid.Column="3" Content="&#xE72C;" Click="RefreshFolderClick" Style="{StaticResource PlayerButton}" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar medios"/>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Border x:Name="MediaSearchBox" CornerRadius="8" Background="{StaticResource RaisedBrush}" BorderThickness="1.2" Height="34" MinHeight="34">
+          <Border.Style>
+            <Style TargetType="Border">
+              <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+              <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                  <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </Border.Style>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" IsHitTestVisible="False"/>
+            <TextBox Grid.Column="1" x:Name="MediaSearch" TextChanged="MediaSearchChanged" PreviewKeyDown="MediaSearchKeyDown"
+                     Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Padding="0,2" MinHeight="30" FontSize="13"
+                     AutomationProperties.Name="Buscar en medios" ToolTip="Buscar archivos"/>
+            <TextBlock Grid.Column="1" x:Name="MediaSearchHint" Text="Buscar archivos…" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="2,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
+              <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=MediaSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
+            <Button Grid.Column="2" Content="×" Click="ClearMediaSearchClick" Margin="2,0,4,0" ToolTip="Limpiar búsqueda (Esc)" AutomationProperties.Name="Limpiar búsqueda de medios">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource CompactClearButton}">
+                  <Setter Property="Visibility" Value="Visible"/>
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Text, ElementName=MediaSearch}" Value="">
+                      <Setter Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </Grid>
+        </Border>
+        <StackPanel x:Name="MediaToolbarActions" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+          <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" Height="34" Padding="2">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="MediaListViewButton" Click="MediaViewClick" Tag="List" Style="{StaticResource SegmentedIconToggle}" ToolTip="Lista" AutomationProperties.Name="Vista de lista">
+                <Path Data="M 1,2 L 3,2 M 6,2 L 15,2 M 1,8 L 3,8 M 6,8 L 15,8 M 1,14 L 3,14 M 6,14 L 15,14" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"/>
+              </Button>
+              <Button x:Name="MediaTilesViewButton" Click="MediaViewClick" Tag="Thumbnails" Style="{StaticResource SegmentedIconToggle}" Margin="2,0,0,0" ToolTip="Miniaturas" AutomationProperties.Name="Vista de miniaturas">
+                <Path Data="M 1,1 L 6,1 L 6,6 L 1,6 Z M 10,1 L 15,1 L 15,6 L 10,6 Z M 1,10 L 6,10 L 6,15 L 1,15 Z M 10,10 L 15,10 L 15,15 L 10,15 Z" Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.3"/>
+              </Button>
+            </StackPanel>
+          </Border>
+          <Button x:Name="MediaRefreshButton" Click="RefreshFolderClick" Style="{StaticResource CompactHeaderButton}" Width="34" Padding="0" Margin="5,0,0,0" Foreground="{StaticResource MutedBrush}" FontFamily="Segoe MDL2 Assets" FontSize="13" Content="&#xE72C;" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar medios"/>
+          <Button x:Name="ChooseMediaFolderButton" Click="ChooseMediaFolderClick" Style="{StaticResource CompactHeaderButton}" Margin="5,0,0,0" ToolTip="Elegir carpeta" AutomationProperties.Name="Elegir carpeta de medios">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="&#xED25;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" VerticalAlignment="Center" Margin="0,1,5,0"/>
+              <TextBlock Text="Carpeta" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
       </Grid>
-      <TextBlock Grid.Row="2" x:Name="MediaFolderPathText" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="2,0,0,7" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-      <Grid Grid.Row="3">
+      <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,0,0,8">
+        <TextBlock DockPanel.Dock="Right" x:Name="MediaFolderPathText" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxWidth="220" Margin="10,0,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+        <Border HorizontalAlignment="Left" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+          <ListBox x:Name="MediaFolders" SelectedValuePath="Tag" SelectionChanged="MediaFolderChanged" ItemContainerStyle="{StaticResource SegmentedChipItem}"
+                   Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                   AutomationProperties.Name="Carpetas de medios">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBoxItem Content="Videos" Tag="2"/><ListBoxItem Content="Imágenes" Tag="3"/><ListBoxItem Content="Descargas" Tag="6"/>
+            <ListBoxItem Content="Música" Tag="9"/><ListBoxItem Content="Documentos" Tag="10"/>
+            <ListBoxItem x:Name="CustomMediaFolder" Content="Mi carpeta" Tag="8" Visibility="Collapsed"/>
+          </ListBox>
+        </Border>
+      </DockPanel>
+      <Grid Grid.Row="2">
         <ListBox x:Name="MediaList" SelectionChanged="MediaSelectionChanged" MouseDoubleClick="MediaDoubleClick" PreviewKeyDown="MediaListKeyDown"
                  ItemsPanel="{StaticResource MediaTilesPanel}" ItemTemplate="{StaticResource MediaTileTemplate}" ItemContainerStyle="{StaticResource MediaTileItem}"
                  ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Archivos de medios"/>
         <TextBlock x:Name="MediaEmptyText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Margin="12" IsHitTestVisible="False"/>
       </Grid>
-      <Grid Grid.Row="4" Margin="0,7,0,0">
+      <Grid Grid.Row="3" Margin="0,7,0,0">
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock x:Name="MediaCountText" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
         <Button Grid.Column="1" x:Name="MediaSortButton" Content="A–Z" Click="MediaSortClick" Padding="9,5" MinHeight="32" ToolTip="Cambiar orden por nombre" AutomationProperties.Name="Ordenar medios por nombre"/>
@@ -994,31 +1165,59 @@
 <ad:LayoutAnchorable Title="Himnario" ContentId="sources" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
 <Border x:Name="SourcesPanel" Background="{StaticResource HymnPanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
             <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Border Grid.Row="0" CornerRadius="8" Background="{StaticResource RaisedBrush}" BorderThickness="1.2" Height="34" MinHeight="34" Margin="0,0,0,7">
+                <Border.Style>
+                  <Style TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+                    <Style.Triggers>
+                      <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                      </Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
                 <Grid>
-                  <TextBox x:Name="LibrarySearch" TextChanged="LibrarySearchChanged" KeyDown="LibrarySearchKeyDown" AutomationProperties.Name="Buscar en biblioteca" MinHeight="36" FontSize="13" ToolTip="Número o título"/>
-                  <TextBlock Text="Número o título" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" IsHitTestVisible="False"/>
+                  <TextBox Grid.Column="1" x:Name="LibrarySearch" TextChanged="LibrarySearchChanged" KeyDown="LibrarySearchKeyDown"
+                           Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Padding="0,2" MinHeight="30" FontSize="13"
+                           AutomationProperties.Name="Buscar en biblioteca" ToolTip="Número o título"/>
+                  <TextBlock Grid.Column="1" Text="Número o título…" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="2,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=LibrarySearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
                   </TextBlock>
+                  <Button Grid.Column="2" x:Name="ClearSearchButton" Content="×" Click="ClearLibrarySearchClick" Margin="2,0,4,0" ToolTip="Limpiar búsqueda" AutomationProperties.Name="Limpiar búsqueda">
+                    <Button.Style>
+                      <Style TargetType="Button" BasedOn="{StaticResource CompactClearButton}">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Text, ElementName=LibrarySearch}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Button.Style>
+                  </Button>
                 </Grid>
-                <Button x:Name="ClearSearchButton" Grid.Column="1" Content="×" Click="ClearLibrarySearchClick" VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="7,4" MinHeight="32" AutomationProperties.Name="Limpiar búsqueda"/>
-              </Grid>
-              <ListBox x:Name="LibraryFilter" Grid.Row="1" SelectedIndex="0" SelectionChanged="LibraryFilterChanged" ItemContainerStyle="{StaticResource FilterChip}" Margin="0,10,0,2" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Categoría de la biblioteca">
-                <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                <ListBoxItem Content="Todo" Tag="All"/><ListBoxItem Content="Himnos" Tag="Hymns"/><ListBoxItem Content="Audio" Tag="Audio"/>
-              </ListBox>
-              <Grid Grid.Row="2" Margin="2,4,0,8">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock x:Name="LibraryCountText" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                <Button x:Name="RefreshFolderButton" Grid.Column="1" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" Padding="8" MinWidth="30" MinHeight="30" Visibility="Collapsed" Click="RefreshFolderClick" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar carpeta"/>
-              </Grid>
-              <Grid Grid.Row="3">
+              </Border>
+              <DockPanel Grid.Row="1" LastChildFill="True" Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" x:Name="RefreshFolderButton" Content="&#xE72C;" FontFamily="Segoe MDL2 Assets" Padding="6" MinWidth="28" MinHeight="28" Visibility="Collapsed" Click="RefreshFolderClick" ToolTip="Actualizar carpeta" AutomationProperties.Name="Actualizar carpeta"/>
+                <TextBlock DockPanel.Dock="Right" x:Name="LibraryCountText" FontSize="11.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="10,0,0,0"/>
+                <Border HorizontalAlignment="Left" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="2">
+                  <ListBox x:Name="LibraryFilter" SelectedIndex="0" SelectionChanged="LibraryFilterChanged" ItemContainerStyle="{StaticResource SegmentedChipItem}"
+                           Background="Transparent" BorderThickness="0" Padding="0"
+                           ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                           AutomationProperties.Name="Categoría de la biblioteca">
+                    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                    <ListBoxItem Content="Todo" Tag="All"/><ListBoxItem Content="Himnos" Tag="Hymns"/><ListBoxItem Content="Audio" Tag="Audio"/>
+                  </ListBox>
+                </Border>
+              </DockPanel>
+              <Grid Grid.Row="2">
                 <ListBox x:Name="LibraryList" ItemContainerStyle="{StaticResource CompactCueRow}" ItemTemplate="{StaticResource LibraryItemTemplate}" SelectionChanged="LibrarySelectionChanged" MouseDoubleClick="LibraryDoubleClick" AutomationProperties.Name="Biblioteca de contenidos"/>
                 <TextBlock x:Name="LibraryEmpty" Text="Biblioteca vacía" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="18,30" TextAlignment="Center" IsHitTestVisible="False"/>
               </Grid>
-              <Grid Grid.Row="4" Margin="0,10,0,0">
+              <Grid Grid.Row="3" Margin="0,10,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="+ Al orden" Click="AddLibraryToPlanClick" Background="{StaticResource SelectedBrush}" BorderBrush="{StaticResource SelectedBrush}" MinHeight="36" FontSize="12" Padding="8,5"/>
                 <Button Grid.Column="1" Content="⋯" ToolTip="Lista de videos" Click="VideoCollectionsClick" Margin="6,0,0,0" Padding="10,6" MinHeight="40"/>
@@ -1058,7 +1257,7 @@
         <DockPanel><Button DockPanel.Dock="Right" Content="↻" Click="RefreshPowerPointPreviewsClick" MinHeight="24" Width="26" Padding="0" Background="Transparent" BorderBrush="Transparent" ToolTip="Actualizar miniaturas"/><TextBlock Text="DIAPOSITIVAS" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
         <TextBlock x:Name="PowerPointSlideHint" Text="Selecciona una presentación" Style="{StaticResource MutedText}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"/>
       </StackPanel>
-      <ListBox x:Name="PowerPointSlides" Grid.Row="4" SelectionChanged="PowerPointSlideSelected" AutomationProperties.Name="Diapositivas de la presentación" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox x:Name="PowerPointSlides" Grid.Row="4" SelectionChanged="PowerPointSlideSelected" PreviewKeyDown="PowerPointSlidesKeyDown" AutomationProperties.Name="Diapositivas de la presentación" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
         <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="Width" Value="125"/><Setter Property="Padding" Value="4"/><Setter Property="Margin" Value="0,0,5,5"/><Setter Property="BorderThickness" Value="0"/></Style></ListBox.ItemContainerStyle>
         <ListBox.ItemTemplate><DataTemplate><StackPanel>
@@ -1137,70 +1336,239 @@
 </ad:LayoutAnchorable>
 <ad:LayoutAnchorable Title="Biblia" ContentId="bible" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
 <Border x:Name="BiblePanel" Background="{StaticResource PanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
+            <Border.Resources>
+              <Style x:Key="BibleHeaderButton" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
+                <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+                <Setter Property="UseLayoutRounding" Value="True"/>
+                <Setter Property="SnapsToDevicePixels" Value="True"/>
+                <Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Height" Value="34"/>
+                <Setter Property="MinHeight" Value="34"/>
+                <Setter Property="Padding" Value="10,0"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontWeight" Value="Medium"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Frame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                          <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource MutedBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                          <Setter TargetName="Frame" Property="Opacity" Value="0.85"/>
+                        </Trigger>
+                        <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                          <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                          <Setter TargetName="Frame" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style x:Key="BibleStepButton" TargetType="Button">
+                <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Width" Value="24"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="MinWidth" Value="24"/>
+                <Setter Property="MinHeight" Value="28"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                      <Border x:Name="Frame" Background="{TemplateBinding Background}" CornerRadius="6" Margin="0,2">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Frame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                          <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                          <Setter TargetName="Frame" Property="Opacity" Value="0.8"/>
+                        </Trigger>
+                        <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                          <Setter TargetName="Frame" Property="Background" Value="{StaticResource FocusSurfaceBrush}"/>
+                          <Setter Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                          <Setter TargetName="Frame" Property="Opacity" Value="0.32"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+              <Style x:Key="BibleNavCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="MinHeight" Value="28"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Padding" Value="7,0,20,0"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                      <Grid x:Name="ComboRoot" SnapsToDevicePixels="True">
+                        <Border x:Name="ComboFrame" Background="{TemplateBinding Background}" CornerRadius="6" Margin="0,2"/>
+                        <ToggleButton Focusable="False" ClickMode="Press"
+                                      IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                          <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                              <Border Background="Transparent">
+                                <Path Data="M 0 0 L 3.5 3.5 L 7 0" Stroke="{StaticResource MutedBrush}"
+                                      StrokeThickness="1.35" HorizontalAlignment="Right"
+                                      VerticalAlignment="Center" Margin="0,0,7,0"/>
+                              </Border>
+                            </ControlTemplate>
+                          </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter x:Name="SelectionContent" Margin="{TemplateBinding Padding}"
+                                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          IsHitTestVisible="False"
+                                          TextElement.Foreground="{TemplateBinding Foreground}"
+                                          Content="{TemplateBinding SelectionBoxItem}"
+                                          ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
+                        <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden"
+                                 Margin="7,0,20,0" VerticalContentAlignment="Center"
+                                 Background="Transparent" BorderThickness="0"
+                                 Foreground="{TemplateBinding Foreground}" CaretBrush="{StaticResource AccentBrush}"
+                                 SelectionBrush="{StaticResource AccentBrush}" SelectionOpacity="1"
+                                 SelectionTextBrush="{StaticResource OnAccentBrush}"
+                                 IsReadOnly="{TemplateBinding IsReadOnly}" Style="{x:Null}">
+                          <TextBox.Template>
+                            <ControlTemplate TargetType="TextBox">
+                              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"/>
+                            </ControlTemplate>
+                          </TextBox.Template>
+                        </TextBox>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" Focusable="False"
+                               AllowsTransparency="True" PopupAnimation="None"
+                               IsOpen="{TemplateBinding IsDropDownOpen}">
+                          <Border Background="{StaticResource PanelBrush}"
+                                  BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                                  CornerRadius="8" Padding="4" Margin="0,5,0,0"
+                                  MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                  MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                            <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                            </ScrollViewer>
+                          </Border>
+                        </Popup>
+                      </Grid>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="ComboFrame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                          <Setter TargetName="ComboFrame" Property="Background" Value="{StaticResource HoverBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                          <Setter TargetName="ComboFrame" Property="Background" Value="{StaticResource FocusSurfaceBrush}"/>
+                          <Setter Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEditable" Value="True">
+                          <Setter TargetName="SelectionContent" Property="Visibility" Value="Hidden"/>
+                          <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                          <Setter TargetName="ComboRoot" Property="Opacity" Value="0.45"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </Border.Resources>
             <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <Grid Margin="0,0,0,12">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                  <TextBlock x:Name="BibleNameText" Text="Biblia" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                  <ToggleButton x:Name="OpenBibleModeToggle" Click="OpenBibleModeToggleClick" Margin="0,0,6,0" Height="26" Padding="9,0" Cursor="Hand"
-                                ToolTip="Activa o desactiva el modo Biblia abierta fotorrealista con búsqueda de páginas y zoom macro al versículo"
-                                AutomationProperties.Name="Modo Biblia abierta">
-                    <ToggleButton.Template>
-                      <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Pill" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="13" Padding="{TemplateBinding Padding}">
-                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse x:Name="Dot" Width="6" Height="6" Fill="{StaticResource MutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="Label" Text="Biblia abierta" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-                          </StackPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                          <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Pill" Property="Background" Value="{StaticResource HoverBrush}"/>
-                            <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextBrush}"/>
-                          </Trigger>
-                          <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Pill" Property="Background" Value="#3B2B14"/>
-                            <Setter TargetName="Pill" Property="BorderBrush" Value="#E0A948"/>
-                            <Setter TargetName="Dot" Property="Fill" Value="#F5C85B"/>
-                            <Setter TargetName="Label" Property="Foreground" Value="#FCE5B2"/>
-                          </Trigger>
-                        </ControlTemplate.Triggers>
-                      </ControlTemplate>
-                    </ToggleButton.Template>
-                  </ToggleButton>
-                  <Button Content="+" Style="{StaticResource CompactIconButton}" ToolTip="Agregar versiones de la Biblia" Click="ImportBibleClick" AutomationProperties.Name="Agregar versiones de la Biblia"/>
-                  <Button Content="⋯" Style="{StaticResource CompactIconButton}" ToolTip="Estilo de la Biblia" Click="BibleStyleClick" AutomationProperties.Name="Editar estilo de la Biblia"/>
-                </StackPanel>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid Grid.Row="0" Margin="0,0,0,7">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Border CornerRadius="8" Background="{StaticResource RaisedBrush}" BorderThickness="1.2" Height="34" MinHeight="34">
+                  <Border.Style>
+                    <Style TargetType="Border">
+                      <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+                      <Style.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                          <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                        </Trigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Border.Style>
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,6,0" IsHitTestVisible="False"/>
+                    <TextBox Grid.Column="1" x:Name="BibleQuery" TextChanged="BibleQueryChanged" PreviewKeyDown="BibleQueryKeyDown"
+                             Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center" Padding="0,2"
+                             AutomationProperties.Name="Cita o palabras de la Biblia" FontSize="13" MinHeight="30"
+                             ToolTip="Génesis 1:1-5 · Jn 3 16 · una frase. Usa ← y → para pasar entre libro, capítulo y versículo."/>
+                    <TextBlock Grid.Column="1" Text="Buscar cita o texto (ej. Juan 3:16)" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="2,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
+                      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BibleQuery}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                    <Button Grid.Column="2" Content="×" Click="ClearBibleQueryClick" Margin="2,0,4,0" Width="24" Height="24" MinWidth="24" MinHeight="24" ToolTip="Limpiar búsqueda (Esc)" AutomationProperties.Name="Limpiar búsqueda de la Biblia">
+                      <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource BibleStepButton}">
+                          <Setter Property="Width" Value="24"/>
+                          <Setter Property="Height" Value="24"/>
+                          <Setter Property="MinWidth" Value="24"/>
+                          <Setter Property="MinHeight" Value="24"/>
+                          <Setter Property="Visibility" Value="Visible"/>
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Text, ElementName=BibleQuery}" Value="">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Button.Style>
+                    </Button>
+                    <Button Grid.Column="3" Content="Buscar" Visibility="Collapsed" Click="SearchBibleClick" Margin="4,0,0,0" Padding="10,5"/>
+                  </Grid>
+                </Border>
+                <Button Grid.Column="1" Content="Estilo" Style="{StaticResource BibleHeaderButton}" ToolTip="Estilo de la Biblia" Click="BibleStyleClick" Margin="6,0,0,0" AutomationProperties.Name="Editar estilo de la Biblia"/>
+                <Button Grid.Column="2" Content="+ Biblia" Style="{StaticResource BibleHeaderButton}" ToolTip="Agregar versiones de la Biblia" Click="ImportBibleClick" Margin="5,0,0,0" AutomationProperties.Name="Agregar versiones de la Biblia"/>
               </Grid>
-              <Grid Grid.Row="2" Margin="0,0,0,10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="62"/><ColumnDefinition Width="62"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <ComboBox x:Name="BibleBookPicker" Margin="0,0,5,0" Padding="10,5,28,5" MinHeight="32" FontSize="12" SelectionChanged="BibleBookChanged" PreviewKeyDown="BibleBookKeyDown" LostKeyboardFocus="BibleBookLostFocus" MaxDropDownHeight="360" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" ToolTip="Libro o cita completa, como Lucas 5:14. Pulsa → para escribir capítulo y versículo, y Enter para buscar." AutomationProperties.Name="Libro de la Biblia"/>
-                <ComboBox Grid.Column="1" x:Name="BibleChapterPicker" Margin="0,0,5,0" Padding="8,5,26,5" MinHeight="32" FontSize="12" SelectionChanged="BibleChapterChanged" MaxDropDownHeight="300" ToolTip="Capítulo" AutomationProperties.Name="Capítulo de la Biblia"/>
-                <ComboBox Grid.Column="2" x:Name="BibleVersePicker" Margin="0,0,5,0" Padding="8,5,26,5" MinHeight="32" FontSize="12" SelectionChanged="BibleVerseChanged" MaxDropDownHeight="300" ToolTip="Versículo" AutomationProperties.Name="Versículo de la Biblia"/>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                  <Button x:Name="PreviousBibleChapterButton" Content="‹" Style="{StaticResource CompactIconButton}" Click="PreviousBibleChapterClick" IsEnabled="False" ToolTip="Capítulo anterior" AutomationProperties.Name="Capítulo anterior"/>
-                  <Button x:Name="NextBibleChapterButton" Content="›" Style="{StaticResource CompactIconButton}" Click="NextBibleChapterClick" IsEnabled="False" Margin="4,0,0,0" ToolTip="Capítulo siguiente" AutomationProperties.Name="Capítulo siguiente"/>
-                </StackPanel>
+              <Grid Grid.Row="1" Margin="0,0,0,8">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8" Height="32" Padding="2,0">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ComboBox x:Name="BibleBookPicker" Style="{StaticResource BibleNavCombo}" Width="124" Padding="8,0,19,0" SelectionChanged="BibleBookChanged" PreviewKeyDown="BibleBookKeyDown" LostKeyboardFocus="BibleBookLostFocus" MaxDropDownHeight="360" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" ToolTip="Libro o cita completa, como Lucas 5:14. Pulsa → para escribir capítulo y versículo, y Enter para buscar." AutomationProperties.Name="Libro de la Biblia"/>
+                    <Border Width="1" Height="16" Background="{StaticResource PanelBorderBrush}" Margin="2,0,2,0" VerticalAlignment="Center"/>
+                    <Button x:Name="PreviousBibleChapterButton" Content="‹" Style="{StaticResource BibleStepButton}" Click="PreviousBibleChapterClick" IsEnabled="False" ToolTip="Capítulo anterior" AutomationProperties.Name="Capítulo anterior"/>
+                    <ComboBox x:Name="BibleChapterPicker" Style="{StaticResource BibleNavCombo}" MinWidth="42" Padding="5,0,18,0" SelectionChanged="BibleChapterChanged" MaxDropDownHeight="300" ToolTip="Capítulo" AutomationProperties.Name="Capítulo de la Biblia"/>
+                    <Button x:Name="NextBibleChapterButton" Content="›" Style="{StaticResource BibleStepButton}" Click="NextBibleChapterClick" IsEnabled="False" ToolTip="Capítulo siguiente" AutomationProperties.Name="Capítulo siguiente"/>
+                    <TextBlock Text=":" Foreground="{StaticResource MutedBrush}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="2,0,2,1" IsHitTestVisible="False"/>
+                    <ComboBox x:Name="BibleVersePicker" Style="{StaticResource BibleNavCombo}" MinWidth="42" Padding="5,0,18,0" SelectionChanged="BibleVerseChanged" MaxDropDownHeight="300" ToolTip="Versículo" AutomationProperties.Name="Versículo de la Biblia"/>
+                  </StackPanel>
+                </Border>
+                <DockPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                  <TextBlock x:Name="BibleNameText" Text="Biblia" Visibility="Collapsed" Foreground="{StaticResource TextBrush}"/>
+                  <TextBlock DockPanel.Dock="Right" x:Name="BibleSelectionText" Foreground="{StaticResource AccentTextBrush}" FontSize="11.5" FontWeight="SemiBold" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                  <TextBlock x:Name="BibleResultText" HorizontalAlignment="Right" Style="{StaticResource MutedText}" FontSize="11.5" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                </DockPanel>
               </Grid>
-              <StackPanel Grid.Row="1" Margin="0,0,0,10">
-
-                <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <TextBox x:Name="BibleQuery" TextChanged="BibleQueryChanged" PreviewKeyDown="BibleQueryKeyDown" AutomationProperties.Name="Cita o palabras de la Biblia" FontSize="13" MinHeight="40" ToolTip="Génesis 1:1-5 · Jn 3 16 · una frase. Usa ← y → para pasar entre libro, capítulo y versículo."/>
-                  <TextBlock Text="Ej. Juan 3:16" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
-                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=BibleQuery}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-                  </TextBlock>
-                  <Button Grid.Column="1" Content="×" Style="{StaticResource CompactIconButton}" Click="ClearBibleQueryClick" Margin="4,0,0,0" ToolTip="Limpiar búsqueda (Esc)" AutomationProperties.Name="Limpiar búsqueda de la Biblia"/>
-                  <Button Grid.Column="2" Content="Buscar" Visibility="Collapsed" Click="SearchBibleClick" Margin="4,0,0,0" Padding="10,5"/>
-                </Grid>
-              </StackPanel>
-              <StackPanel Grid.Row="3" Margin="0,0,0,8">
-                <TextBlock x:Name="BibleResultText" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
-                <TextBlock x:Name="BibleSelectionText" Foreground="{StaticResource AccentTextBrush}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-              </StackPanel>
-              <ListBox Grid.Row="4" x:Name="BibleResults" SelectionMode="Extended" SelectionChanged="BibleSelectionChanged" MouseDoubleClick="BibleResultsDoubleClick" PreviewKeyDown="BibleResultsKeyDown" AutomationProperties.Name="Resultados de Biblia">
+              <ListBox Grid.Row="2" x:Name="BibleResults" SelectionMode="Extended" SelectionChanged="BibleSelectionChanged" MouseDoubleClick="BibleResultsDoubleClick" PreviewKeyDown="BibleResultsKeyDown" AutomationProperties.Name="Resultados de Biblia">
                 <ListBox.ItemContainerStyle>
                   <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                     <Setter Property="Template">
@@ -1242,57 +1610,86 @@
                   </StackPanel>
                 </Grid></DataTemplate></ListBox.ItemTemplate>
               </ListBox>
-              <ListBox Grid.Row="5" x:Name="BibleVersionPicker" SelectionChanged="BibleVersionChanged"
-                       Margin="0,10,0,0" Padding="0" Background="Transparent" BorderThickness="0"
-                       SelectionMode="Single" IsEnabled="False" IsTextSearchEnabled="True" TextSearch.TextPath="Name"
-                       ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                       AutomationProperties.Name="Versión de la Biblia">
-                <ListBox.Template>
-                  <ControlTemplate TargetType="ListBox">
-                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                      <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False"
-                                    CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
-                                    HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                                    VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
-                        <ItemsPresenter/>
-                      </ScrollViewer>
-                    </Border>
-                  </ControlTemplate>
-                </ListBox.Template>
-                <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                  <Style TargetType="ListBoxItem" BasedOn="{StaticResource FilterChip}">
-                    <Setter Property="ToolTip" Value="{Binding Name}"/>
-                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-                    <Setter Property="Margin" Value="0,0,2,0"/>
-                    <Setter Property="Padding" Value="7,7"/>
-                    <Setter Property="FontWeight" Value="SemiBold"/>
-                    <Setter Property="Template">
-                      <Setter.Value>
-                        <ControlTemplate TargetType="ListBoxItem">
-                          <Border x:Name="VersionChip" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
-                                  CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter/>
-                          </Border>
-                          <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                              <Setter TargetName="VersionChip" Property="Background" Value="{StaticResource HoverBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                              <Setter TargetName="VersionChip" Property="Background" Value="{StaticResource BibleSelectionBrush}"/>
-                              <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                              <Setter TargetName="VersionChip" Property="BorderBrush" Value="{StaticResource MutedBrush}"/>
-                            </Trigger>
-                          </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                      </Setter.Value>
-                    </Setter>
-                  </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name, Converter={StaticResource BibleVersionLabelConverter}}"/></DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
+              <Grid Grid.Row="3" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <ListBox x:Name="BibleVersionPicker" SelectionChanged="BibleVersionChanged"
+                         Padding="0" Background="Transparent" BorderThickness="0"
+                         SelectionMode="Single" IsEnabled="False" IsTextSearchEnabled="True" TextSearch.TextPath="Name"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="Versión de la Biblia">
+                  <ListBox.Template>
+                    <ControlTemplate TargetType="ListBox">
+                      <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False"
+                                      CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                                      HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                      VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+                          <ItemsPresenter/>
+                        </ScrollViewer>
+                      </Border>
+                    </ControlTemplate>
+                  </ListBox.Template>
+                  <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                  <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource FilterChip}">
+                      <Setter Property="ToolTip" Value="{Binding Name}"/>
+                      <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                      <Setter Property="Margin" Value="0,0,2,0"/>
+                      <Setter Property="Padding" Value="7,7"/>
+                      <Setter Property="FontWeight" Value="SemiBold"/>
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="VersionChip" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                    CornerRadius="4" Padding="{TemplateBinding Padding}">
+                              <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="VersionChip" Property="Background" Value="{StaticResource HoverBrush}"/>
+                              </Trigger>
+                              <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="VersionChip" Property="Background" Value="{StaticResource BibleSelectionBrush}"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                              </Trigger>
+                              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="VersionChip" Property="BorderBrush" Value="{StaticResource MutedBrush}"/>
+                              </Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                  </ListBox.ItemContainerStyle>
+                  <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name, Converter={StaticResource BibleVersionLabelConverter}}"/></DataTemplate></ListBox.ItemTemplate>
+                </ListBox>
+                <ToggleButton Grid.Column="1" x:Name="OpenBibleModeToggle" Click="OpenBibleModeToggleClick" Margin="8,0,0,0" Height="28" Padding="10,0" Cursor="Hand" VerticalAlignment="Center"
+                              ToolTip="Activa o desactiva el modo Biblia abierta fotorrealista (también disponible en Estilo de la Biblia)"
+                              AutomationProperties.Name="Modo Biblia abierta">
+                  <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                      <Border x:Name="Pill" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                          <Ellipse x:Name="Dot" Width="6" Height="6" Fill="{StaticResource MutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                          <TextBlock x:Name="Label" Text="Biblia abierta" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Pill" Property="Background" Value="{StaticResource HoverBrush}"/>
+                          <Setter TargetName="Label" Property="Foreground" Value="{StaticResource TextBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                          <Setter TargetName="Pill" Property="Background" Value="#3B2B14"/>
+                          <Setter TargetName="Pill" Property="BorderBrush" Value="#E0A948"/>
+                          <Setter TargetName="Dot" Property="Fill" Value="#F5C85B"/>
+                          <Setter TargetName="Label" Property="Foreground" Value="#FCE5B2"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </ToggleButton.Template>
+                </ToggleButton>
+              </Grid>
             </Grid>
           </Border>
 </ad:LayoutAnchorable>
@@ -1380,7 +1777,7 @@
 <ad:LayoutAnchorable Title="YouTube" ContentId="youtube" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
 <Border x:Name="YouTubePanel" Background="{StaticResource YouTubePanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
             <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de CultoPro." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
               <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1416,11 +1813,6 @@
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                 <Button x:Name="ProjectYouTubeButton" Content="Proyectar" Click="ProjectYouTubeClick" Style="{StaticResource PrimaryButton}" IsEnabled="False" MinHeight="36" FontSize="12" Padding="6,5" Margin="0,0,3,0" AutomationProperties.Name="Proyectar ventana de YouTube"/>
                 <Button x:Name="AddYouTubeButton" Grid.Column="1" Content="+ Al orden" Click="AddYouTubeToPlanClick" IsEnabled="False" MinHeight="36" FontSize="12" Padding="6,5" Margin="3,0,0,0" AutomationProperties.Name="Añadir captura de YouTube al orden"/>
-              </Grid>
-              <Grid Grid.Row="5" Margin="0,6,0,0">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Button x:Name="EditYouTubeButton" Content="Recorte" ToolTip="Editar captura" Click="EditYouTubeClick" IsEnabled="False" MinHeight="32" Padding="5,5" Margin="0,0,3,0" FontSize="12" AutomationProperties.Name="Editar el recorte y la posición de la captura"/>
-                <Button Grid.Column="1" Content="Restaurar audio" Click="ReleaseCaptureAudioClick" MinHeight="32" Padding="5,5" Margin="3,0,0,0" FontSize="12" ToolTip="Restaurar niveles de audio que quedaron bajo control del programa. Chrome ahora conserva su sonido de forma independiente." AutomationProperties.Name="Restaurar audio de aplicaciones"/>
               </Grid>
             </Grid>
           </Border>

@@ -123,6 +123,11 @@ public sealed partial class AnimatedLogoView : FrameworkElement
     {
         options = (options ?? new()).Normalize();
         double e = Math.Clamp(exitProgress, 0.0, 1.0);
+        if (options.IsJaPaperCraft)
+        {
+            double jaScale = Lerp(1.04, 1.0, EaseOutCubic(SmoothStepRange(0.10, 0.85, e)));
+            return (1.0, jaScale);
+        }
         if (options.IsStopMotion)
         {
             int totalFrames = Math.Max(8, (int)Math.Round((options.ExitMilliseconds / 1000.0) * options.StopMotionFps));
@@ -139,6 +144,12 @@ public sealed partial class AnimatedLogoView : FrameworkElement
     {
         options = (options ?? new()).Normalize();
         progress = Math.Clamp(progress, 0.0, 1.0);
+        if (options.IsJaPaperCraft)
+        {
+            double p = progress >= 0.999 ? 1.0 : Math.Floor(progress * 28.0) / 28.0;
+            double bgReveal = SmoothStepRange(0.50, 0.62, p);
+            return (1.0 - bgReveal, 1.0);
+        }
         if (options.IsStopMotion)
         {
             // Quantize to stop-motion entrance cadence so outgoing snaps cleanly right at ¡PAM! (0.56 -> 0.62)
@@ -166,7 +177,7 @@ public sealed partial class AnimatedLogoView : FrameworkElement
         _smAutoPaused = false;
         _bgGeneration++;
         _lastBgRenderTime = -10;
-        if (!_options.IsStopMotion)
+        if (!_options.IsStopMotion && !_options.IsJaPaperCraft)
         {
             if (_manualCaptureMode)
             {
@@ -205,7 +216,7 @@ public sealed partial class AnimatedLogoView : FrameworkElement
         if (!externalProgressSync) _timer.Start();
         else _timer.Stop();
         // Pre-warm initial celestial slam frame off the UI thread while logo rises sin fondo!
-        if (!_options.IsStopMotion)
+        if (!_options.IsStopMotion && !_options.IsJaPaperCraft)
         {
             double impact = _options.ImpactStrength / 100.0;
             RequestBackdropFrameAsync(0.0, 1.0 + 0.34 * impact, 1.0, 0, 0, _options.AnimatedTheme, force: true);
@@ -233,7 +244,7 @@ public sealed partial class AnimatedLogoView : FrameworkElement
         _liveTimeSeconds = 0.0;
         _running = true;
         _timer.Start();
-        if (!_options.IsStopMotion)
+        if (!_options.IsStopMotion && !_options.IsJaPaperCraft)
             RequestBackdropFrameAsync(_liveTimeSeconds, ComputeBgZoom(1.0, _liveTimeSeconds), 1.0, 0, 0, _options.AnimatedTheme, force: true);
         InvalidateVisual();
     }
@@ -293,7 +304,7 @@ public sealed partial class AnimatedLogoView : FrameworkElement
             && _liveTimeSeconds >= _options.StopMotionPauseAfterSeconds + StopMotionPumDurationSeconds;
         _lastBgRenderTime = -10;
 
-        if (!_options.IsStopMotion)
+        if (!_options.IsStopMotion && !_options.IsJaPaperCraft)
         {
             double bgReveal = SmoothStepRange(0.588, 0.652, _entranceProgress);
             if (bgReveal > 0.003)
@@ -374,7 +385,7 @@ public sealed partial class AnimatedLogoView : FrameworkElement
         _liveTimeSeconds = _exitStartLiveSeconds + _exitProgress * durSec;
         _lastBgRenderTime = -10;
 
-        if (!_options.IsStopMotion)
+        if (!_options.IsStopMotion && !_options.IsJaPaperCraft)
         {
             double bgAlpha = 1.0 - EaseInOutCubic(SmoothStepRange(0.16, 0.50, _exitProgress));
             if (bgAlpha > 0.003)
@@ -452,7 +463,16 @@ public sealed partial class AnimatedLogoView : FrameworkElement
     {
         double w = ActualWidth;
         double h = ActualHeight;
-        if (w < 1 || h < 1 || _symbol is null) return;
+        if (w < 1 || h < 1) return;
+
+        if (_options.IsJaPaperCraft)
+        {
+            if (_exiting) RenderJaPaperCraftExit(dc, w, h);
+            else RenderJaPaperCraft(dc, w, h);
+            return;
+        }
+
+        if (_symbol is null) return;
 
         if (_options.IsStopMotion)
         {

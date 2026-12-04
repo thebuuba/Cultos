@@ -23,7 +23,9 @@ public partial class MainWindow
             } : scene.Action;
             var available = cue?.ProgramTitle is { } program ? ProgramTitleAvailable(program) : scene.Action switch
             {
-                "logo" => _workspace.LogoPlayback.Normalize().IsAnimated || AvailableLogoPaths().Any(), "blackout" => true,
+                "logo" => _workspace.LogoPlayback.Normalize().IsAnimated || AvailableLogoPaths().Any(),
+                "logos-variados" => _workspace.VariedLogoPlayback.Normalize().IsAnimated || AvailableLogoPaths(varied: true).Any(),
+                "blackout" => true,
                 _ => cue?.Kind switch
                 {
                     CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.PowerPoint => File.Exists(cue.FilePath),
@@ -64,7 +66,7 @@ public partial class MainWindow
         var scene = BuildRemoteScenes().FirstOrDefault(item => item.Id == id);
         if (scene is null) return new(false, "Esta escena ya no está disponible.");
         if (!scene.Available) return new(false, scene.Detail ?? "Elige el contenido de esta escena en la PC.");
-        if (preserve && scene.Kind is not ("logo" or "blackout" or "image" or "video" or "audio" or "text" or "bible")) return new(false, "Esta escena se controla normalmente.");
+        if (preserve && scene.Kind is not ("logo" or "logos-variados" or "blackout" or "image" or "video" or "audio" or "text" or "bible")) return new(false, "Esta escena se controla normalmente.");
         var configured = _workspace.SceneTiles.First(item => item.Id == id);
         if (configured.Cue is { } fixedCue)
         {
@@ -83,6 +85,8 @@ public partial class MainWindow
                 return new(_output is not null, _session.IsBlackout ? "Fondo negro." : "Contenido restaurado.");
             case "logo":
                 return new(preserve ? ShowLogoPreservingAudio() : ShowLogo(), "Logo en pantalla.");
+            case "logos-variados":
+                return new(preserve ? ShowVariedLogoPreservingAudio() : ShowVariedLogo(), "Logos variados en pantalla.");
             case "youtube":
                 if (_session.Prepared is { YouTubeUrl: not null } link)
                 {

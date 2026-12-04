@@ -13,8 +13,15 @@ using Microsoft.Win32;
 
 namespace Culto.Desktop.Dialogs;
 
+public enum LogoCatalogMode
+{
+    Adventist,
+    Varied
+}
+
 public sealed class LogoSettingsDialog : Window
 {
+    private readonly LogoCatalogMode _catalogMode;
     private readonly List<string> _images;
     private readonly ListBox _gallery = new() { Name = "LogoImages", HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly TextBlock _empty = new() { Text = "Sin imágenes", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
@@ -44,7 +51,10 @@ public sealed class LogoSettingsDialog : Window
     private readonly List<(int Seconds, Button Button)> _smPauseButtons = [];
     private readonly StackPanel _radiantSlamPanel = new();
     private readonly StackPanel _stopMotionPanel = new();
+    private readonly StackPanel _jaPaperCraftPanel = new();
+    private readonly StackPanel _customSymbolSection = new();
     private readonly CheckBox _showTextCheck;
+    private readonly CheckBox _jaShowTextCheck;
     private readonly TextBox _churchNameBox;
     private readonly StackPanel _churchNamePanel;
     private readonly Slider _entranceSlider;
@@ -56,6 +66,8 @@ public sealed class LogoSettingsDialog : Window
     private readonly TextBlock _glowReadout;
     private readonly Slider _impactSlider;
     private readonly TextBlock _impactReadout;
+    private readonly Slider _jaMotionSlider;
+    private readonly TextBlock _jaMotionReadout;
     private readonly TextBlock _customSymbolLabel;
     private readonly Button _clearCustomSymbolButton;
 
@@ -67,15 +79,21 @@ public sealed class LogoSettingsDialog : Window
     public string? SelectedPath { get; private set; }
     public LogoPlaybackOptions Options => _options with { };
 
-    public LogoSettingsDialog(IReadOnlyList<string> images, string? selectedPath, LogoPlaybackOptions options)
+    public LogoSettingsDialog(IReadOnlyList<string> images, string? selectedPath, LogoPlaybackOptions options,
+        LogoCatalogMode catalogMode = LogoCatalogMode.Adventist)
     {
         _initializing = true;
+        _catalogMode = catalogMode;
         _images = images.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         SelectedPath = _images.FirstOrDefault(path => string.Equals(path, selectedPath, StringComparison.OrdinalIgnoreCase)) ?? _images.FirstOrDefault();
         _options = (options ?? new()).Normalize();
+        if (_catalogMode == LogoCatalogMode.Varied && !_options.IsJaPaperCraft)
+            _options = (_options with { AnimatedStyle = "JaPaperCraft" }).Normalize();
+        else if (_catalogMode == LogoCatalogMode.Adventist && _options.IsJaPaperCraft)
+            _options = (_options with { AnimatedStyle = "RadiantSlam" }).Normalize();
 
         Style = (Style)Application.Current.FindResource(typeof(Window));
-        Title = "Logo";
+        Title = _catalogMode == LogoCatalogMode.Varied ? "Logos variados" : "Logo";
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         MaxWidth = Math.Max(1, SystemParameters.WorkArea.Width - 32);
         MaxHeight = Math.Max(1, SystemParameters.WorkArea.Height - 32);
@@ -188,14 +206,15 @@ public sealed class LogoSettingsDialog : Window
         previewBar.Children.Add(previewHint);
         animStack.Children.Add(previewBar);
 
-        // Animated style selector: RadiantSlam vs StopMotionSpin
-        animStack.Children.Add(SectionTitle("Estilo de logo animado"));
+        // Animated style selector filtered by scene catalog (Adventist vs Varied/JA)
+        animStack.Children.Add(SectionTitle(_catalogMode == LogoCatalogMode.Varied
+            ? "Logos variados y animaciones"
+            : "Estilo de logo animado"));
         var styleRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-        foreach (var (id, caption) in new[]
-        {
-            ("RadiantSlam", "Luz Radiante & Clavado"),
-            ("StopMotionSpin", "3 Giros & Collage Stop-Motion")
-        })
+        var availableStyles = _catalogMode == LogoCatalogMode.Varied
+            ? new[] { ("JaPaperCraft", "Logo JA · Papel Recortado") }
+            : new[] { ("RadiantSlam", "Luz Radiante & Clavado"), ("StopMotionSpin", "3 Giros & Collage Stop-Motion") };
+        foreach (var (id, caption) in availableStyles)
         {
             var styleId = id;
             var btn = ActionButton(caption, "LogoStyle_" + styleId, () => SetAnimatedStyle(styleId));
@@ -259,6 +278,23 @@ public sealed class LogoSettingsDialog : Window
         _stopMotionPanel.Children.Add(smPauseRow);
         animStack.Children.Add(_stopMotionPanel);
 
+        // ---- STYLE 3 CONTROLS: LOGO JA PAPEL RECORTADO ----
+        _jaPaperCraftPanel.Children.Add(SectionTitle("Logo JA · Papel Recortado (centrado, entrada pa-pa y salida en reversa)", 2));
+        (_jaMotionSlider, _jaMotionReadout) = AddSlider(_jaPaperCraftPanel, "Movimiento / Shake suave", "LogoJaMotionIntensity", 0, 100, _options.JaMotionIntensity, 5,
+            v => $"{(int)Math.Round(v)}%",
+            v => UpdateAnimatedOption(o => o with { JaMotionIntensity = (int)Math.Round(v) }, refreshLiveOnly: true));
+        _jaShowTextCheck = new CheckBox
+        {
+            Name = "LogoJaShowText",
+            Content = "Mostrar texto «Jóvenes Adventistas» debajo (opcional)",
+            IsChecked = _options.JaShowText,
+            Margin = new Thickness(0, 4, 0, 8)
+        };
+        _jaShowTextCheck.Checked += (_, _) => UpdateAnimatedOption(o => o with { JaShowText = true });
+        _jaShowTextCheck.Unchecked += (_, _) => UpdateAnimatedOption(o => o with { JaShowText = false });
+        _jaPaperCraftPanel.Children.Add(_jaShowTextCheck);
+        animStack.Children.Add(_jaPaperCraftPanel);
+
         // Official church wordmark + local church name ("Batey Ginebra" in Advent Sans, pure white)
         _showTextCheck = new CheckBox
         {
@@ -309,8 +345,8 @@ public sealed class LogoSettingsDialog : Window
             v => $"{(int)Math.Round(v)}%",
             v => UpdateAnimatedOption(o => o with { ImpactStrength = (int)Math.Round(v) }, refreshLiveOnly: true));
 
-        // Optional custom PNG symbol
-        animStack.Children.Add(SectionTitle("Símbolo PNG personalizado (opcional)", 10));
+        // Optional custom PNG symbol (for Adventist symbol styles)
+        _customSymbolSection.Children.Add(SectionTitle("Símbolo PNG personalizado (opcional)", 10));
         var symRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         var chooseSym = ActionButton("Elegir PNG…", "ChooseAnimatedLogoSymbol", ChooseCustomSymbol);
         chooseSym.Margin = new Thickness(8, 0, 0, 0);
@@ -334,7 +370,8 @@ public sealed class LogoSettingsDialog : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         };
         symRow.Children.Add(_customSymbolLabel);
-        animStack.Children.Add(symRow);
+        _customSymbolSection.Children.Add(symRow);
+        animStack.Children.Add(_customSymbolSection);
 
         _animatedGroup.Content = animStack;
 
@@ -417,7 +454,7 @@ public sealed class LogoSettingsDialog : Window
         AutomationProperties.SetItemStatus(_modeAnimatedButton, animated ? "Seleccionado" : "");
 
         UpdateThemeButtons();
-        _churchNamePanel.Visibility = _options.ShowChurchText ? Visibility.Visible : Visibility.Collapsed;
+        _churchNamePanel.Visibility = ShouldShowChurchNameBox() ? Visibility.Visible : Visibility.Collapsed;
 
         if (animated)
         {
@@ -478,8 +515,13 @@ public sealed class LogoSettingsDialog : Window
         var primaryStyle = (Style)FindResource("PrimaryButton");
         var defaultStyle = (Style)FindResource(typeof(Button));
         bool stopMotion = _options.IsStopMotion;
-        _radiantSlamPanel.Visibility = stopMotion ? Visibility.Collapsed : Visibility.Visible;
+        bool jaPaper = _options.IsJaPaperCraft;
+        _radiantSlamPanel.Visibility = (!stopMotion && !jaPaper) ? Visibility.Visible : Visibility.Collapsed;
         _stopMotionPanel.Visibility = stopMotion ? Visibility.Visible : Visibility.Collapsed;
+        _jaPaperCraftPanel.Visibility = jaPaper ? Visibility.Visible : Visibility.Collapsed;
+        _customSymbolSection.Visibility = jaPaper ? Visibility.Collapsed : Visibility.Visible;
+        _showTextCheck.Visibility = jaPaper ? Visibility.Collapsed : Visibility.Visible;
+        _churchNamePanel.Visibility = ShouldShowChurchNameBox() ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var (id, btn) in _styleButtons)
         {
@@ -519,11 +561,13 @@ public sealed class LogoSettingsDialog : Window
         }
     }
 
+    private bool ShouldShowChurchNameBox() => _options.IsJaPaperCraft ? _options.JaShowText : _options.ShowChurchText;
+
     private void UpdateAnimatedOption(Func<LogoPlaybackOptions, LogoPlaybackOptions> update, bool refreshLiveOnly = false)
     {
         if (_initializing) return;
         _options = update(_options).Normalize();
-        _churchNamePanel.Visibility = _options.ShowChurchText ? Visibility.Visible : Visibility.Collapsed;
+        _churchNamePanel.Visibility = ShouldShowChurchNameBox() ? Visibility.Visible : Visibility.Collapsed;
         _animatedPreview.Configure(_options);
         if (!refreshLiveOnly && !_animatedPreview.IsAnimating && _options.IsAnimated)
             _animatedPreview.ShowSettled(_options);

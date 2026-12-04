@@ -92,9 +92,10 @@ public sealed partial class PowerPointPresentation : IDisposable
             try
             {
                 // ppShowTypeSpeaker (screenClass) preserves native GPU slide transitions (Fade, Push, Morph, 3D)
-                // both top-level on HDMI and embedded locally, while disabling Office's Presenter View.
+                // both top-level on HDMI and locally, while disabling Office's Presenter View.
                 settings.ShowType = 1;
                 settings.ShowWithAnimation = -1;
+                try { settings.ShowWithNarration = -1; } catch (COMException) { }
                 try { settings.ShowPresenterView = 0; } catch (COMException) { }
                 try { settings.ShowMediaControls = 0; } catch (COMException) { }
                 _show = settings.Run();
@@ -111,21 +112,50 @@ public sealed partial class PowerPointPresentation : IDisposable
             SetWindowLong(Handle, -16, style & ~0x00FF0000); // No frame, caption, sizing border or scrollbars.
             var extended = GetWindowLong(Handle, -20);
             SetWindowLong(Handle, -20, (extended | 0x08000080) & ~0x00040000); // NOACTIVATE, TOOLWINDOW.
-            Place(display);
+            Place(display, keepOnScreen: true);
+            EnsureRunning();
         }
-        finally { RestoreForeground(previousFocus); }
+        finally { RestoreForeground(previousFocus, replayAsync: true); }
     }
 
-    public void Place(DisplayInfo? display)
+    public void Place(DisplayInfo? display, bool keepOnScreen = false)
     {
         if (!IsRunning) return;
         var screens = System.Windows.Forms.SystemInformation.VirtualScreen;
         var primary = System.Windows.Forms.Screen.PrimaryScreen?.Bounds;
-        var left = display?.Left ?? screens.Left - 4000;
-        var top = display?.Top ?? screens.Top;
         var width = display?.Width ?? Math.Max(1920, primary?.Width ?? 1920);
         var height = display?.Height ?? Math.Max(1080, primary?.Height ?? 1080);
-        if (!SetWindowPos(Handle, new IntPtr(display is null ? -2 : -1), left, top, width, height, 0x0010 | 0x0020 | 0x0040))
+        int left, top;
+        IntPtr zOrder;
+        if (display is not null)
+        {
+            left = display.Left;
+            top = display.Top;
+            zOrder = new IntPtr(-1); // HWND_TOPMOST on HDMI
+        }
+        else if (keepOnScreen)
+        {
+            // Keep 2px anchored to the primary monitor edge at HWND_BOTTOM so DXGI/DWM
+            // retains the monitor's VSync for smooth 60 FPS GPU transitions (Morph, Push,
+            // Fade, 3D) and animations without ever showing over desktop windows.
+            var anchorLeft = primary?.Left ?? screens.Left;
+            var anchorTop = primary?.Top ?? screens.Top;
+            left = anchorLeft - width + 2;
+            top = anchorTop;
+            zOrder = new IntPtr(1); // HWND_BOTTOM
+        }
+        else
+        {
+            left = screens.Left - 4000;
+            top = screens.Top;
+            zOrder = new IntPtr(-2); // HWND_NOTOPMOST offscreen while parked/hidden
+        }
+        var extended = GetWindowLong(Handle, -20);
+        var desiredExtended = display is null && keepOnScreen
+            ? ((extended | 0x080000A0) & ~0x00040000) // NOACTIVATE, TOOLWINDOW, TRANSPARENT (click-through)
+            : ((extended | 0x08000080) & ~0x00040020);
+        if (desiredExtended != extended) SetWindowLong(Handle, -20, desiredExtended);
+        if (!SetWindowPos(Handle, zOrder, left, top, width, height, 0x0010 | 0x0020 | 0x0040))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
         Projection.NativePresentationWindow.FitContent(Handle);
     }
@@ -158,7 +188,7 @@ public sealed partial class PowerPointPresentation : IDisposable
             }
             return true;
         }
-        finally { Release(view); RestoreForeground(previousFocus); }
+        finally { Release(view); RestoreForeground(previousFocus, replayAsync: false); }
     }
 
     public void EnsureRunning()
@@ -274,12 +304,19 @@ public sealed partial class PowerPointPresentation : IDisposable
             try { click = (int)view.GetClickIndex(); count = (int)view.GetClickCount(); }
             catch (COMException) { }
             // Advancing sequentially via Next preserves Morph and chained slide transitions.
-            if (index == current + 1 && click >= count) view.Next();
+            if (index == current + 1)
+            {
+                if (click < count)
+                {
+                    try { view.GotoClick(count); } catch (COMException) { }
+                }
+                view.Next();
+            }
             else view.GotoSlide(index, -1);
             _lastSlideIndex = index;
             if (_isPaused) SetPaused(true);
         }
-        finally { Release(view); RestoreForeground(previousFocus); }
+        finally { Release(view); RestoreForeground(previousFocus, replayAsync: false); }
     }
     public void ExportPreview(string path) => _presentation?.Slides[1].Export(path, "PNG", 1280, 720);
 
@@ -323,7 +360,7 @@ public sealed partial class PowerPointPresentation : IDisposable
         return GetLastInputInfo(ref input) ? new ForegroundSnapshot(GetForegroundWindow(), input.Tick) : default;
     }
 
-    private void RestoreForeground(ForegroundSnapshot snapshot)
+    private void RestoreForeground(ForegroundSnapshot snapshot, bool replayAsync = true)
     {
         var showHandle = Handle;
         if (showHandle == IntPtr.Zero || snapshot.Window == IntPtr.Zero) return;
@@ -340,9 +377,11 @@ public sealed partial class PowerPointPresentation : IDisposable
             SetForegroundWindow(snapshot.Window);
         }
         RestoreIfOwned();
-        // Embedded media can activate asynchronously after the COM call returns.
-        // One guarded dispatcher replay handles that without a polling focus lock.
-        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RestoreIfOwned));
+        // Embedded media/start can activate asynchronously after the COM call returns;
+        // skip the delayed replay during normal slide advances so in-flight GPU transitions
+        // are not interrupted by redundant activation checks.
+        if (replayAsync)
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RestoreIfOwned));
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct LastInputInfo { public uint Size, Tick; }

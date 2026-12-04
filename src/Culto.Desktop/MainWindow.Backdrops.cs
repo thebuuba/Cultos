@@ -85,7 +85,7 @@ public partial class MainWindow
         _isPaused = _output.HasBackgroundMedia ? _output.IsPaused
             : _session.Live?.Kind != CueKind.WindowCapture || _session.IsBlackout || _session.IsTextHidden;
         UpdateSessionLabels();
-        SetStatus(presentationError ?? (_session.IsBlackout ? "Fondo negro" : _session.IsTextHidden ? "Logo"
+        SetStatus(presentationError ?? (_session.IsBlackout ? "Fondo negro" : _session.IsTextHidden ? (_liveLogoVaried ? "Logos variados" : "Logo")
             : _isPaused ? "Contenido restaurado; reproducción pausada." : "Contenido restaurado."), presentationError is not null);
     }
 }

@@ -73,24 +73,36 @@ internal static partial class Program
             foreach (var child in new[] { (Border)preview, (Border)output })
                 Check(child.CornerRadius == new CornerRadius(0), "Monitor kept a separate rounded card");
         });
-        Test("Bible utility buttons stay circular and aligned within their panel", () =>
+        Test("Bible header uses a compact two-row layout aligned within its panel", () =>
         {
             Call(window, "ActivateWorkspacePanel", "bible"); window.UpdateLayout();
             var panel = (FrameworkElement)window.FindName("BiblePanel");
-            foreach (var name in new[] { "Editar estilo de la Biblia", "Limpiar búsqueda de la Biblia", "Capítulo anterior", "Capítulo siguiente" })
+            var panelRect = new Rect(panel.RenderSize);
+            foreach (var name in new[] { "Editar estilo de la Biblia", "Agregar versiones de la Biblia" })
             {
                 var button = Descendants(panel).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == name);
-                Check(Math.Abs(button.ActualWidth - 32) < .25 && Math.Abs(button.ActualHeight - 32) < .25, name + " is stretched");
-                CheckWithin(button, panel, new Rect(panel.RenderSize), name);
+                Check(Math.Abs(button.ActualHeight - 34) < .5 && button.ActualWidth >= 48, name + " has unexpected header button dimensions");
+                CheckWithin(button, panel, panelRect, name);
+            }
+            foreach (var name in new[] { "Capítulo anterior", "Capítulo siguiente" })
+            {
+                var button = Descendants(panel).OfType<Button>().Single(b => System.Windows.Automation.AutomationProperties.GetName(b) == name);
+                Check(Math.Abs(button.ActualWidth - 24) < .5 && Math.Abs(button.ActualHeight - 28) < .5, name + " has unexpected step dimensions");
+                CheckWithin(button, panel, panelRect, name);
             }
             var chapter = (FrameworkElement)window.FindName("BibleChapterPicker");
+            var previous = (FrameworkElement)window.FindName("PreviousBibleChapterButton");
             var next = (FrameworkElement)window.FindName("NextBibleChapterButton");
             var book = (FrameworkElement)window.FindName("BibleBookPicker");
             var verse = (FrameworkElement)window.FindName("BibleVersePicker");
             Check(Math.Abs(BoundsWithin(book, panel).Top - BoundsWithin(chapter, panel).Top) < 1
                 && Math.Abs(BoundsWithin(chapter, panel).Top - BoundsWithin(verse, panel).Top) < 1
+                && Math.Abs(BoundsWithin(chapter, panel).Top - BoundsWithin(previous, panel).Top) < 1
                 && Math.Abs(BoundsWithin(verse, panel).Top - BoundsWithin(next, panel).Top) < 1,
                 "Bible navigation must fit on one compact row");
+            Check(BoundsWithin(previous, panel).Right <= BoundsWithin(chapter, panel).Left + 1
+                && BoundsWithin(chapter, panel).Right <= BoundsWithin(next, panel).Left + 1,
+                "Chapter steppers must flank the chapter selector");
             CaptureDesignWindow(window, Path.Combine(folder, "bible-card.png"));
         });
         Test("YouTube source cards retain 16 by 9 thumbnails with long titles", () =>

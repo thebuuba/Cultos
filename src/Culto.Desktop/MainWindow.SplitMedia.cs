@@ -72,11 +72,15 @@ public partial class MainWindow
         return IsCueOnAir(cue);
     }
 
-    private bool ShowLogoPreservingAudio()
+    private bool ShowLogoPreservingAudio() => ShowLogoPreservingAudioCore(varied: false);
+
+    private bool ShowVariedLogoPreservingAudio() => ShowLogoPreservingAudioCore(varied: true);
+
+    private bool ShowLogoPreservingAudioCore(bool varied)
     {
         var previous = _preserveAudioForBackdrop;
         _preserveAudioForBackdrop = true;
-        if (StartLogoPresentation(InitialLogoPath())) return true;
+        if (StartLogoPresentation(InitialLogoPath(varied), varied)) return true;
         _preserveAudioForBackdrop = previous; return false;
     }
 

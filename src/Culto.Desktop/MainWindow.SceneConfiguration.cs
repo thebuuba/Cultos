@@ -27,7 +27,8 @@ public partial class MainWindow
         if (_output is null) return false;
         if (scene.Cue is { Clock.Overlay: true } clock) return IsCueOnAir(clock);
         if (scene.Action == "blackout") return _session.IsBlackout;
-        if (scene.Action == "logo") return _session.IsTextHidden && !_session.IsBlackout;
+        if (scene.Action == "logo") return _session.IsTextHidden && !_session.IsBlackout && !_liveLogoVaried;
+        if (scene.Action == "logos-variados") return _session.IsTextHidden && !_session.IsBlackout && _liveLogoVaried;
         if (_session.IsBlackout || _session.IsTextHidden) return false;
         var cue = ConfiguredSceneCue(scene);
         return cue is not null && (cue.Kind == CueKind.WindowCapture
@@ -38,7 +39,7 @@ public partial class MainWindow
 
     private void PreviewConfiguredScene(SceneTile scene)
     {
-        if (scene.Action == "logo")
+        if (scene.Action is "logo" or "logos-variados")
         {
             PreviewConfiguredLogo(scene, activatePanel: true, reportMissing: true);
             return;
@@ -165,9 +166,10 @@ public partial class MainWindow
         Add("Ver en vista previa", () => PreviewConfiguredScene(scene));
         if (scene.Cue is null && scene.Action == "youtube") SceneYouTubeMenuOpened(menu, new RoutedEventArgs());
         if (scene.Cue is null && scene.Action == "browser") SceneBrowserMenuOpened(menu, new RoutedEventArgs());
-        if (scene.Action == "logo") Add("Configurar logo…", () => LogoSettingsClick(this, new RoutedEventArgs()));
+        if (scene.Action == "logo") Add("Configurar logo…", () => OpenLogoSettings(varied: false));
+        if (scene.Action == "logos-variados") Add("Configurar logos variados…", () => OpenLogoSettings(varied: true));
         var kind = scene.Cue?.Kind;
-        if (scene.Action is "logo" or "blackout" or "image" or "video" or "audio" || kind is CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.Text or CueKind.Bible)
+        if (scene.Action is "logo" or "logos-variados" or "blackout" or "image" or "video" or "audio" || kind is CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.Text or CueKind.Bible)
             Add(kind is CueKind.Video or CueKind.Audio || scene.Action is "video" or "audio" ? "Solo audio · conservar imagen" : "Mostrar conservando audio",
                 () => { var result = ExecuteRemoteSceneMode(scene.Id, true); SetStatus(result.Message, !result.Success); });
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
@@ -218,11 +220,14 @@ public partial class MainWindow
         var scene = _workspace.SceneTiles.FirstOrDefault(item => item.Id == prepared.Id);
         if (scene is null)
         {
-            if (!string.Equals(prepared.Id, "logo", StringComparison.Ordinal)) return false;
+            if (prepared.Id is not ("logo" or "logos-variados")) return false;
+            var varied = string.Equals(prepared.Id, "logos-variados", StringComparison.Ordinal);
             _preparedScene = null;
             _independentScenePreview = false;
             _previewAnimatedLogo = false;
-            projected = preserve ? ShowLogoPreservingAudio() : ShowLogo();
+            projected = varied
+                ? (preserve ? ShowVariedLogoPreservingAudio() : ShowVariedLogo())
+                : (preserve ? ShowLogoPreservingAudio() : ShowLogo());
             if (projected) FollowLivePreview();
             else RenderPreparedPreview();
             return true;
@@ -264,6 +269,7 @@ public partial class MainWindow
         switch (scene.Action)
         {
             case "logo": ChurchBackgroundClick(sender, e); break;
+            case "logos-variados": ShowVariedLogo(); break;
             case "blackout": BlackBackgroundClick(sender, e); break;
             case "youtube": SceneYouTubeClick(sender, e); break;
             case "browser": SceneBrowserClick(sender, e); break;

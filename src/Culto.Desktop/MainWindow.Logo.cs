@@ -17,22 +17,27 @@ public partial class MainWindow
     private bool _logoTimerInitialized, _logoAwaitingOutput;
     private string? _logoCurrentPath;
     private LogoPlaybackOptions? _liveLogoOptions;
+    private bool _liveLogoVaried;
     private string? _liveLogoStartingPath;
     private string[] _liveLogoPaths = [];
 
     private bool IsLogoCurrentlyLive => _output is not null && _session.IsTextHidden && !_session.IsBlackout;
-    private LogoPlaybackOptions ActiveLiveLogoOptions => (_liveLogoOptions ?? _workspace.LogoPlayback).Normalize();
-    private string? CurrentBackgroundPath => _logoSlides.IsRunning ? _logoCurrentPath : _workspace.BackgroundImagePath;
+    private LogoPlaybackOptions ConfiguredLogoOptions(bool varied) =>
+        (varied ? _workspace.VariedLogoPlayback : _workspace.LogoPlayback).Normalize();
+    private LogoPlaybackOptions ActiveLiveLogoOptions => (_liveLogoOptions ?? ConfiguredLogoOptions(_liveLogoVaried)).Normalize();
+    private string? CurrentBackgroundPath => _logoSlides.IsRunning
+        ? _logoCurrentPath
+        : (_liveLogoVaried ? _workspace.VariedLogoImagePath : _workspace.BackgroundImagePath);
 
-    private bool DoesLiveLogoMatchConfigured()
+    private bool DoesLiveLogoMatchConfigured(bool varied = false)
     {
-        if (!IsLogoCurrentlyLive) return false;
-        var configured = _workspace.LogoPlayback.Normalize();
+        if (!IsLogoCurrentlyLive || _liveLogoVaried != varied) return false;
+        var configured = ConfiguredLogoOptions(varied);
         if (ActiveLiveLogoOptions != configured) return false;
         if (configured.IsAnimated) return true;
         if (!_logoSlides.IsRunning) return false;
-        var available = AvailableLogoPaths().ToArray();
-        var initial = InitialLogoPath();
+        var available = AvailableLogoPaths(varied).ToArray();
+        var initial = InitialLogoPath(varied);
         return string.Equals(_liveLogoStartingPath, initial, StringComparison.OrdinalIgnoreCase)
             && _liveLogoPaths.SequenceEqual(available, StringComparer.OrdinalIgnoreCase);
     }
@@ -40,6 +45,7 @@ public partial class MainWindow
     private void ClearLiveLogoState()
     {
         _liveLogoOptions = null;
+        _liveLogoVaried = false;
         _liveLogoStartingPath = null;
         _liveLogoPaths = [];
     }
@@ -50,57 +56,85 @@ public partial class MainWindow
         { e.Handled = true; menu.PlacementTarget = ChurchBackgroundButton; menu.IsOpen = true; }
     }
 
-    private void LogoSettingsClick(object sender, RoutedEventArgs e)
+    private void LogoSettingsClick(object sender, RoutedEventArgs e) => OpenLogoSettings(varied: false);
+
+    private void OpenLogoSettings(bool varied)
     {
-        var images = _workspace.BackgroundImages.Concat(_workspace.BackgroundImagePath is { } path ? [path] : Array.Empty<string>())
+        var currentImages = varied ? _workspace.VariedLogoImages : _workspace.BackgroundImages;
+        var currentSelected = varied ? _workspace.VariedLogoImagePath : _workspace.BackgroundImagePath;
+        var images = currentImages.Concat(currentSelected is { } path ? [path] : Array.Empty<string>())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var dialog = new LogoSettingsDialog(images, _workspace.BackgroundImagePath, _workspace.LogoPlayback) { Owner = this };
+        var dialog = new LogoSettingsDialog(images, currentSelected, ConfiguredLogoOptions(varied),
+            varied ? LogoCatalogMode.Varied : LogoCatalogMode.Adventist) { Owner = this };
         if (dialog.ShowDialog() != true) return;
-        var previousImages = _workspace.BackgroundImages;
-        var previousPath = _workspace.BackgroundImagePath;
-        var previousOptions = _workspace.LogoPlayback;
-        _workspace.BackgroundImages = dialog.Images.ToList();
-        _workspace.BackgroundImagePath = dialog.SelectedPath;
-        _workspace.LogoPlayback = dialog.Options.Normalize();
+
+        var previousImages = varied ? _workspace.VariedLogoImages : _workspace.BackgroundImages;
+        var previousPath = varied ? _workspace.VariedLogoImagePath : _workspace.BackgroundImagePath;
+        var previousOptions = varied ? _workspace.VariedLogoPlayback : _workspace.LogoPlayback;
+        if (varied)
+        {
+            _workspace.VariedLogoImages = dialog.Images.ToList();
+            _workspace.VariedLogoImagePath = dialog.SelectedPath;
+            _workspace.VariedLogoPlayback = dialog.Options.Normalize();
+        }
+        else
+        {
+            _workspace.BackgroundImages = dialog.Images.ToList();
+            _workspace.BackgroundImagePath = dialog.SelectedPath;
+            _workspace.LogoPlayback = dialog.Options.Normalize();
+        }
         if (!SaveWorkspace())
         {
-            _workspace.BackgroundImages = previousImages;
-            _workspace.BackgroundImagePath = previousPath;
-            _workspace.LogoPlayback = previousOptions;
+            if (varied)
+            {
+                _workspace.VariedLogoImages = previousImages;
+                _workspace.VariedLogoImagePath = previousPath;
+                _workspace.VariedLogoPlayback = previousOptions;
+            }
+            else
+            {
+                _workspace.BackgroundImages = previousImages;
+                _workspace.BackgroundImagePath = previousPath;
+                _workspace.LogoPlayback = previousOptions;
+            }
             return;
         }
         _logoUnavailable.Clear();
-        var previewed = PreviewConfiguredLogo(activatePanel: false);
+        var previewed = PreviewConfiguredLogo(varied: varied, activatePanel: false);
         UpdateNextTransitionIndicator();
-        SetStatus(previewed && !DoesLiveLogoMatchConfigured()
-            ? "Logo guardado en vista previa. Pulsa Proyectar para enviarlo a pantalla."
-            : "Logo guardado.");
+        var label = varied ? "Logos variados" : "Logo";
+        SetStatus(previewed && !DoesLiveLogoMatchConfigured(varied)
+            ? $"{label} guardado en vista previa. Pulsa Proyectar para enviarlo a pantalla."
+            : $"{label} guardado.");
     }
 
-    private bool PreviewConfiguredLogo(SceneTile? scene = null, bool activatePanel = true, bool reportMissing = false)
+    private bool PreviewConfiguredLogo(SceneTile? scene = null, bool activatePanel = true, bool reportMissing = false, bool? varied = null)
     {
-        var logoScene = scene ?? _workspace.SceneTiles.FirstOrDefault(item => item.Action == "logo")
-            ?? new SceneTile { Id = "logo", Action = "logo", Label = "Logo" };
-        if (ConfiguredSceneActive(logoScene) && DoesLiveLogoMatchConfigured())
+        var isVaried = varied ?? (scene?.Action == "logos-variados");
+        var action = isVaried ? "logos-variados" : "logo";
+        var logoScene = scene ?? _workspace.SceneTiles.FirstOrDefault(item => item.Action == action)
+            ?? new SceneTile { Id = action, Action = action, Label = isVaried ? "Logos variados" : "Logo" };
+        if (ConfiguredSceneActive(logoScene) && DoesLiveLogoMatchConfigured(isVaried))
         {
             FollowLivePreview();
             _preparedScene = (logoScene.Id, _session.Prepared?.Id);
             return true;
         }
-        var logoOptions = _workspace.LogoPlayback.Normalize();
+        var logoOptions = ConfiguredLogoOptions(isVaried);
         if (logoOptions.IsAnimated)
         {
-            var cue = new Cue { Kind = CueKind.Scene, Title = "Logo animado", Scene = new SceneComposition() };
+            var cue = new Cue { Kind = CueKind.Scene, Title = isVaried ? "Logos variados" : "Logo animado", Scene = new SceneComposition() };
             PrepareCue(CopyCue(cue));
             _preparedScene = (logoScene.Id, _session.Prepared?.Id);
             _independentScenePreview = true;
             _previewAnimatedLogo = true;
+            _previewLogoVaried = isVaried;
             RenderPreparedPreview();
             if (activatePanel) ActivateWorkspacePanel("preview");
             return true;
         }
-        var path = InitialLogoPath();
-        var imageCue = path is not null ? new Cue { Kind = CueKind.Image, Title = "Logo", FilePath = path } : null;
+        var path = InitialLogoPath(isVaried);
+        var imageCue = path is not null ? new Cue { Kind = CueKind.Image, Title = isVaried ? "Logos variados" : "Logo", FilePath = path } : null;
         if (imageCue is null)
         {
             if (IsPreparedLogoScene)
@@ -111,6 +145,7 @@ public partial class MainWindow
                     _preparedScene = null;
                     _independentScenePreview = false;
                     _previewAnimatedLogo = false;
+                    _previewLogoVaried = false;
                     RenderPreparedPreview();
                 }
             }
@@ -121,6 +156,8 @@ public partial class MainWindow
         PrepareCue(CopyCue(imageCue));
         _preparedScene = (logoScene.Id, _session.Prepared?.Id);
         _independentScenePreview = true;
+        _previewAnimatedLogo = false;
+        _previewLogoVaried = isVaried;
         RenderPreparedPreview();
         if (activatePanel) ActivateWorkspacePanel("preview");
         return true;
@@ -129,21 +166,35 @@ public partial class MainWindow
     private bool IsPreparedLogoScene => _preparedScene is { } prepared
         && (_session.Prepared?.Id == prepared.CueId || prepared.CueId is null && _session.Prepared is null)
         && (string.Equals(prepared.Id, "logo", StringComparison.Ordinal)
-            || _workspace.SceneTiles.FirstOrDefault(s => s.Id == prepared.Id)?.Action == "logo");
+            || string.Equals(prepared.Id, "logos-variados", StringComparison.Ordinal)
+            || _workspace.SceneTiles.FirstOrDefault(s => s.Id == prepared.Id)?.Action is "logo" or "logos-variados");
 
-    private IEnumerable<string> AvailableLogoPaths() => _workspace.BackgroundImages
-        .Concat(_workspace.BackgroundImagePath is { } selected ? [selected] : Array.Empty<string>())
-        .Where(path => !string.IsNullOrWhiteSpace(path) && !_logoUnavailable.Contains(path) && File.Exists(path))
-        .Distinct(StringComparer.OrdinalIgnoreCase);
+    private IEnumerable<string> AvailableLogoPaths(bool varied = false)
+    {
+        var images = varied ? _workspace.VariedLogoImages : _workspace.BackgroundImages;
+        var selectedPath = varied ? _workspace.VariedLogoImagePath : _workspace.BackgroundImagePath;
+        return images
+            .Concat(selectedPath is { } selected ? [selected] : Array.Empty<string>())
+            .Where(path => !string.IsNullOrWhiteSpace(path) && !_logoUnavailable.Contains(path) && File.Exists(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+    }
 
-    private string? InitialLogoPath() => AvailableLogoPaths()
-        .FirstOrDefault(path => string.Equals(path, _workspace.BackgroundImagePath, StringComparison.OrdinalIgnoreCase))
-        ?? AvailableLogoPaths().FirstOrDefault();
+    private string? InitialLogoPath(bool varied = false)
+    {
+        var selectedPath = varied ? _workspace.VariedLogoImagePath : _workspace.BackgroundImagePath;
+        return AvailableLogoPaths(varied)
+            .FirstOrDefault(path => string.Equals(path, selectedPath, StringComparison.OrdinalIgnoreCase))
+            ?? AvailableLogoPaths(varied).FirstOrDefault();
+    }
 
-    private bool ShowLogo()
+    private bool ShowLogo() => ShowLogoCore(varied: false);
+
+    private bool ShowVariedLogo() => ShowLogoCore(varied: true);
+
+    private bool ShowLogoCore(bool varied)
     {
         _preserveAudioForBackdrop = false;
-        return StartLogoPresentation(InitialLogoPath());
+        return StartLogoPresentation(InitialLogoPath(varied), varied);
     }
 
     private void ShowStartupLogo()
@@ -158,14 +209,15 @@ public partial class MainWindow
         SetStatus("Logo no disponible. Configura una imagen en Logo; el inicio permanece en negro y sin audio.", true);
     }
 
-    private bool StartLogoPresentation(string? preferredPath)
+    private bool StartLogoPresentation(string? preferredPath, bool varied = false)
     {
-        var logoOptions = _workspace.LogoPlayback.Normalize();
+        var logoOptions = ConfiguredLogoOptions(varied);
         if (logoOptions.IsAnimated)
         {
             StopLogo();
             if (!EnsureOutput()) return false;
             _liveLogoOptions = logoOptions;
+            _liveLogoVaried = varied;
             _liveLogoStartingPath = null;
             _liveLogoPaths = [];
             _logoCurrentPath = null;
@@ -174,16 +226,16 @@ public partial class MainWindow
             _logoAwaitingOutput = true;
             ApplyBackdropTransition();
             UpdateSessionLabels();
-            SetStatus("Logo animado");
+            SetStatus(varied ? "Logos variados" : "Logo animado");
             return true;
         }
 
-        var wasActive = _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout;
+        var wasActive = _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout && _liveLogoVaried == varied;
         var previousPath = _logoCurrentPath;
         var wasAwaitingOutput = _logoAwaitingOutput;
         StopLogo();
         _logoUnavailable.Clear();
-        var availablePaths = AvailableLogoPaths().ToArray();
+        var availablePaths = AvailableLogoPaths(varied).ToArray();
         var path = _logoSlides.Start(availablePaths, preferredPath, logoOptions);
         if (path is null)
         {
@@ -191,19 +243,21 @@ public partial class MainWindow
             {
                 _logoCurrentPath = null;
                 _liveLogoOptions = logoOptions;
+                _liveLogoVaried = varied;
                 _liveLogoStartingPath = null;
                 _liveLogoPaths = [];
                 _output.BackgroundImagePath = null;
                 _output.LogoOptions = logoOptions;
                 ApplyBackdropTransition();
             }
-            SetStatus("Logo no tiene imágenes disponibles.", true);
+            SetStatus(varied ? "Logos variados no tiene imágenes disponibles." : "Logo no tiene imágenes disponibles.", true);
             return false;
         }
         if (!EnsureOutput()) { StopLogo(); return false; }
-        if (!TrySelectLogoFrame(path, logoOptions)) { StopLogo(); return false; }
+        if (!TrySelectLogoFrame(path, logoOptions, varied)) { StopLogo(); return false; }
         _liveLogoOptions = logoOptions;
-        _liveLogoStartingPath = InitialLogoPath();
+        _liveLogoVaried = varied;
+        _liveLogoStartingPath = InitialLogoPath(varied);
         _liveLogoPaths = availablePaths;
         _output!.LogoOptions = logoOptions;
         if (!_logoTimerInitialized)
@@ -221,19 +275,20 @@ public partial class MainWindow
         }
         _logoTimer.Start();
         UpdateSessionLabels();
-        SetStatus("Logo");
+        SetStatus(varied ? "Logos variados" : "Logo");
         return true;
     }
 
-    private bool TrySelectLogoFrame(string path, LogoPlaybackOptions? options = null)
+    private bool TrySelectLogoFrame(string path, LogoPlaybackOptions? options = null, bool? varied = null)
     {
+        var isVaried = varied ?? _liveLogoVaried;
         var playbackOptions = (options ?? ActiveLiveLogoOptions).Normalize();
         while (true)
         {
-            if (CheckMedia(new Cue { Kind = CueKind.Image, Title = "Logo", FilePath = path }))
+            if (CheckMedia(new Cue { Kind = CueKind.Image, Title = isVaried ? "Logos variados" : "Logo", FilePath = path }))
             { _logoCurrentPath = path; return true; }
             _logoUnavailable.Add(path);
-            var next = _logoSlides.Start(AvailableLogoPaths(), null, playbackOptions);
+            var next = _logoSlides.Start(AvailableLogoPaths(isVaried), null, playbackOptions);
             if (next is null) return false;
             path = next;
         }

@@ -13,7 +13,20 @@ public sealed record LogoPlaybackOptions
     public string StopMotionSpinMode { get; set; } = "3D";
     public int StopMotionFps { get; set; } = 12;
     public int StopMotionPauseAfterSeconds { get; set; } = 60;
+    public int JaMotionIntensity { get; set; } = 20;
+    public bool JaShowText { get; set; } = false;
     public int EntranceMilliseconds { get; set; } = 2700;
+
+    public static LogoPlaybackOptions CreateDefaultVaried() => new()
+    {
+        Mode = "Animated",
+        AnimatedStyle = "JaPaperCraft",
+        JaShowText = false,
+        JaMotionIntensity = 20,
+        EntranceMilliseconds = 2050,
+        UseAnimatedExit = true,
+        ExitMilliseconds = 1150
+    };
     public bool UseAnimatedExit { get; set; } = true;
     public int ExitMilliseconds { get; set; } = 1150;
     public bool ShowChurchText { get; set; } = true;
@@ -28,6 +41,9 @@ public sealed record LogoPlaybackOptions
     [JsonIgnore]
     public bool IsStopMotion => string.Equals(AnimatedStyle, "StopMotionSpin", StringComparison.OrdinalIgnoreCase);
 
+    [JsonIgnore]
+    public bool IsJaPaperCraft => string.Equals(AnimatedStyle, "JaPaperCraft", StringComparison.OrdinalIgnoreCase);
+
     public LogoPlaybackOptions Normalize()
     {
         var cleanName = (ChurchName ?? "").Trim();
@@ -40,12 +56,13 @@ public sealed record LogoPlaybackOptions
             IntervalSeconds = double.IsFinite(IntervalSeconds) ? Math.Clamp(IntervalSeconds, 1, 3600) : 10,
             TransitionMilliseconds = Math.Clamp(TransitionMilliseconds, 100, 3000),
             Mode = string.Equals(Mode, "Animated", StringComparison.OrdinalIgnoreCase) ? "Animated" : "Images",
-            AnimatedStyle = AnimatedStyle is "RadiantSlam" or "StopMotionSpin" ? AnimatedStyle : "RadiantSlam",
+            AnimatedStyle = AnimatedStyle is "RadiantSlam" or "StopMotionSpin" or "JaPaperCraft" ? AnimatedStyle : "RadiantSlam",
             AnimatedTheme = AnimatedTheme is "RoyalGold" or "CelestialBlue" or "AmberSanctuary" ? AnimatedTheme : "RoyalGold",
             StopMotionTheme = StopMotionTheme is "RoyalPaper" or "EarthOlive" or "CoralPop" ? StopMotionTheme : "RoyalPaper",
             StopMotionSpinMode = string.Equals(StopMotionSpinMode, "Flat", StringComparison.OrdinalIgnoreCase) ? "Flat" : "3D",
             StopMotionFps = Math.Clamp(StopMotionFps, 8, 20),
             StopMotionPauseAfterSeconds = normalizedPause,
+            JaMotionIntensity = Math.Clamp(JaMotionIntensity, 0, 100),
             EntranceMilliseconds = Math.Clamp(EntranceMilliseconds, 1600, 4000),
             ExitMilliseconds = Math.Clamp(ExitMilliseconds, 600, 2500),
             ChurchName = cleanName,

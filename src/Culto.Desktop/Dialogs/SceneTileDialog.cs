@@ -95,7 +95,7 @@ public sealed class SceneTileDialog : Window
         _label = new TextBox { Name = "SceneLabel", Text = _original.Label, MaxLength = 80 };
         DialogUi.Label(contentFields, "Nombre del botón (opcional)", _label); contentFields.Children.Add(_label);
         _action = new ComboBox { Name = "SceneAction", SelectedValuePath = "Tag" };
-        foreach (var (id, title) in new[] { ("logo", "Mostrar logo"), ("blackout", "Fondo negro / restaurar"),
+        foreach (var (id, title) in new[] { ("logo", "Mostrar logo"), ("logos-variados", "Logos variados"), ("blackout", "Fondo negro / restaurar"),
             ("image", "Proyectar imagen"), ("video", "Reproducir video"), ("audio", "Reproducir audio"),
             ("powerpoint", "Proyectar PowerPoint"), ("youtube", "YouTube"), ("browser", "Navegador"),
             ("scene", "Escena por capas"), ("program", "Título del programa · Tema y propósito"), ("cue", "Contenido guardado") })
@@ -212,10 +212,10 @@ public sealed class SceneTileDialog : Window
             _content.Items.Add(new ComboBoxItem { Content = cue.Title, Tag = cue });
         _content.SelectedItem = _content.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (i.Tag as Cue)?.Id == _fileCue?.Id && i.Tag is not null)
             ?? _content.Items[0];
-        _content.IsEnabled = SelectedAction is not ("logo" or "blackout" or "program");
+        _content.IsEnabled = SelectedAction is not ("logo" or "logos-variados" or "blackout" or "program");
         _programFields.Visibility = SelectedAction == "program" ? Visibility.Visible : Visibility.Collapsed;
         _browse.Visibility = SelectedAction == "program" ? Visibility.Collapsed : Visibility.Visible;
-        _browse.IsEnabled = SelectedAction is not ("logo" or "blackout" or "youtube");
+        _browse.IsEnabled = SelectedAction is not ("logo" or "logos-variados" or "blackout" or "youtube");
         _browse.Content = SelectedAction switch { "scene" => "Editar capas…", "browser" => "Crear navegador…",
             "powerpoint" => "Elegir presentación…", _ => "Elegir archivo…" };
         _content.ToolTip = SelectedAction switch
@@ -254,7 +254,7 @@ public sealed class SceneTileDialog : Window
     }
     private void ChooseContent()
     {
-        if (SelectedAction is "logo" or "blackout") { _error.Text = "Esta acción no necesita un archivo. Usa Imagen del botón para personalizarla."; return; }
+        if (SelectedAction is "logo" or "logos-variados" or "blackout") { _error.Text = "Esta acción no necesita un archivo. Usa Imagen del botón para personalizarla."; return; }
         if (SelectedAction == "scene")
         {
             var editor = new SceneLayersDialog(SelectedCue, _sources, _scenePreviewFactory, _logoPath) { Owner = this };

@@ -194,6 +194,7 @@ public partial class MainWindow
             if (_bibleSearchTimer?.IsEnabled == true) SearchBible();
             if (BibleResults.Items.Count > 0)
             {
+                if (BibleResults.SelectedItem is null) BibleResults.SelectedIndex = 0;
                 if (BibleResults.SelectedItem is { } selected) BibleResults.ScrollIntoView(selected);
                 BibleResults.UpdateLayout();
                 // Focusing the list before its row would make WPF treat this as
@@ -302,7 +303,14 @@ public partial class MainWindow
             }
         }
         finally { _updatingBibleSelection = false; }
+        var shortVersion = BibleVersionLabelConverter.ShortName(_bible!.Document.Name);
         BibleResultText.Text = results.Count switch
+        {
+            0 => "No se encontraron versículos.",
+            1 => $"1 versículo · {shortVersion}",
+            _ => $"{results.Count:N0} vers. · {shortVersion}"
+        };
+        BibleResultText.ToolTip = results.Count switch
         {
             0 => "No se encontraron versículos.",
             1 => $"1 versículo · {_bible!.Document.Name}",
@@ -362,7 +370,32 @@ public partial class MainWindow
         if (e.Key != Key.Enter) return;
         e.Handled = true;
         if (!_ready || e.IsRepeat) return;
-        ProjectBibleResult(BibleResults.SelectedItem as BibleResult);
+        var selected = BibleResults.SelectedItem as BibleResult;
+        ProjectBibleResult(selected);
+        // Keep keyboard focus on the selected verse row so Down -> Enter -> Down -> Enter works continuously.
+        if (selected is not null)
+        {
+            BibleResults.ScrollIntoView(selected);
+            if (BibleResults.ItemContainerGenerator.ContainerFromItem(selected) is ListBoxItem row) row.Focus();
+        }
+    }
+
+    private void SyncBibleSelectionToLiveCue(Cue? liveCue)
+    {
+        if (liveCue?.Kind != CueKind.Bible || _bibleResults.Count == 0) return;
+        var match = _bibleResults.FirstOrDefault(r => r.Cue.Id == liveCue.Id
+            || (!string.IsNullOrWhiteSpace(liveCue.Reference) && string.Equals(r.Reference, liveCue.Reference, StringComparison.OrdinalIgnoreCase)));
+        if (match is null || ReferenceEquals(BibleResults.SelectedItem, match)) return;
+        _updatingBibleSelection = true;
+        try
+        {
+            BibleResults.SelectedItems.Clear();
+            BibleResults.SelectedItem = match;
+        }
+        finally { _updatingBibleSelection = false; }
+        SynchronizeBiblePickers(match.Verse);
+        BibleResults.ScrollIntoView(match);
+        UpdateBibleSelectionSummary();
     }
     private void ProjectBibleResult(BibleResult? result)
     {

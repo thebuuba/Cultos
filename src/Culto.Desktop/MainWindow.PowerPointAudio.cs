@@ -161,8 +161,9 @@ public partial class MainWindow
             while (steps.TryDequeue(out var step)) advanced |= presentation.Advance(step);
             if (!advanced)
             { FadePowerPointIn(transitions.AudioFadeInMilliseconds); SetStatus("Sin más pasos en esa dirección."); return; }
+            var wasPaused = _isPaused || presentation.IsPaused;
             _isPaused = false;
-            presentation.SetPaused(false);
+            if (wasPaused) presentation.SetPaused(false);
             PowerPointPauseButton.Content = "Pausar";
             UpdatePowerPointPosition();
             FadePowerPointIn(transitions.AudioFadeInMilliseconds);

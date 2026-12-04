@@ -115,7 +115,6 @@ public partial class MainWindow
         var source = YouTubeList.SelectedItem as YouTubeSource;
         ProjectYouTubeButton.IsEnabled = source?.IsAvailable == true;
         AddYouTubeButton.IsEnabled = source?.IsAvailable == true;
-        EditYouTubeButton.IsEnabled = source is not null;
         RefreshSceneYouTube();
     }
 

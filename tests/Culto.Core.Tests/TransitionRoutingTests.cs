@@ -170,6 +170,12 @@ public sealed class TransitionRoutingTests
         Assert.Equal("Dissolve", resolved.Options.Kind);
         Assert.Equal(2400, resolved.Options.DurationMilliseconds);
         Assert.Equal("Logo animado", resolved.EffectLabel);
+
+        var jaOpts = new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "JaPaperCraft", EntranceMilliseconds = 2050 };
+        var jaResolved = TransitionResolver.Resolve(SystemDefault, [], routing, logoOptions: jaOpts, logo: true);
+        Assert.Equal("Dissolve", jaResolved.Options.Kind);
+        Assert.Equal(2050, jaResolved.Options.DurationMilliseconds);
+        Assert.Equal("Logo JA", jaResolved.EffectLabel);
     }
 
     [Fact]

@@ -299,6 +299,7 @@ public partial class MainWindow
             if (readingIndex < 0 || readingIndex >= _liveReading.Count) { SetStatus("Has llegado al final de la lectura preparada."); return; }
             _preparedReading = _liveReading;
             _session.Prepare(_liveReading[readingIndex]); _session.GoLive();
+            SyncBibleSelectionToLiveCue(_session.Live);
         }
         else { SetStatus("Este contenido no pertenece al orden. Prepara el siguiente y pulsa Proyectar."); return; }
         _preparedBibleStyleChanged = false;

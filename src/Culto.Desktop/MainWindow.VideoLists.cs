@@ -11,6 +11,7 @@ namespace Culto.Desktop;
 
 public partial class MainWindow
 {
+    private const string WorkingVideoQueueName = "Lista de reproducci\u00f3n";
     private readonly VideoListPlayback _videoListPlayback = new();
     private readonly OrderListBox _videoListItems = new();
     private readonly CheckBox _videoListAfter = new() { Content = "Después de este video, iniciar la lista", Margin = new Thickness(0,8,0,8) };
@@ -76,14 +77,31 @@ public partial class MainWindow
         {
             var menu = new ContextMenu();
             var savedHeader = new MenuItem { Header = "Listas guardadas" };
-            foreach (var saved in _workspace.VideoCollections)
+            var savedLists = _workspace.VideoCollections
+                .Where(s => s.Items.Count > 0 && !string.Equals(s.Name, WorkingVideoQueueName, StringComparison.OrdinalIgnoreCase))
+                .Reverse()
+                .ToArray();
+            foreach (var saved in savedLists)
             {
-                var item = new MenuItem { Header = saved.Name, IsCheckable = true, IsChecked = saved.Id == SelectedVideoList?.Id };
-                item.Click += (_, _) => { _videoListAfter.IsChecked = false; RefreshVideoLists(saved); SaveWorkspace(); };
+                var listId = saved.Id;
+                var item = new MenuItem { Header = $"{saved.Name} ({saved.Items.Count})" };
+                var loadItem = new MenuItem { Header = "Cargar en lista actual" };
+                loadItem.Click += (_, _) => { _videoListAfter.IsChecked = false; LoadSavedVideoListIntoQueue(listId); };
+                var deleteItem = new MenuItem { Header = "Eliminar lista…" };
+                deleteItem.Click += (_, _) => DeleteSavedVideoList(listId, confirm: true);
+                item.Items.Add(loadItem);
+                item.Items.Add(deleteItem);
                 savedHeader.Items.Add(item);
             }
             if (savedHeader.Items.Count == 0) savedHeader.Items.Add(new MenuItem { Header = "No hay listas guardadas", IsEnabled = false });
             menu.Items.Add(savedHeader);
+            var saveCurrentItem = new MenuItem
+            {
+                Header = "Guardar lista actual…",
+                IsEnabled = SelectedVideoList?.Items.Count > 0
+            };
+            saveCurrentItem.Click += (_, _) => SaveCurrentVideoListAsClick();
+            menu.Items.Add(saveCurrentItem);
             menu.Items.Add(new Separator());
             var resetItem = new MenuItem
             {
@@ -343,5 +361,154 @@ public partial class MainWindow
         _videoListAfter.IsChecked=false; _videoListPlayback.Start(listId,next.Id);
         if(!CheckMedia(next)){_videoListPlayback.Cancel(); _activeVideoListItem = null; return;}
         PrepareCue(next); ProjectPrepared();
+    }
+
+    private SavedSet FindOrCreateWorkingVideoQueue()
+    {
+        var working = _workspace.VideoCollections.FirstOrDefault(s =>
+            string.Equals(s.Name, WorkingVideoQueueName, StringComparison.OrdinalIgnoreCase));
+        if (working is null)
+        {
+            working = SavedSet.Capture(WorkingVideoQueueName, []);
+            _workspace.VideoCollections.Add(working);
+        }
+        return working;
+    }
+
+    private static bool SameVideoSequence(IReadOnlyList<Cue> first, IReadOnlyList<Cue> second)
+    {
+        if (first.Count != second.Count) return false;
+        for (var i = 0; i < first.Count; i++)
+        {
+            if (!string.Equals(first[i].FilePath, second[i].FilePath, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(first[i].Title, second[i].Title, StringComparison.Ordinal))
+                return false;
+        }
+        return true;
+    }
+
+    private (List<SavedSet> Collections, Guid? ActiveId)? ArchiveAndClearActiveVideoListOnClose()
+    {
+        var active = SelectedVideoList ?? _workspace.VideoCollections.FirstOrDefault(s => s.Id == _workspace.ActiveVideoListId);
+        if (active is not { Items.Count: > 0 }) return null;
+
+        var snapshot = (
+            Collections: _workspace.VideoCollections
+                .Select(s => new SavedSet { Id = s.Id, Name = s.Name, Items = s.Items.ToList() })
+                .ToList(),
+            ActiveId: _workspace.ActiveVideoListId);
+
+        if (string.Equals(active.Name, WorkingVideoQueueName, StringComparison.OrdinalIgnoreCase))
+        {
+            var alreadyArchived = _workspace.VideoCollections.Any(s =>
+                s.Id != active.Id
+                && !string.Equals(s.Name, WorkingVideoQueueName, StringComparison.OrdinalIgnoreCase)
+                && SameVideoSequence(s.Items, active.Items));
+            if (!alreadyArchived)
+            {
+                var archiveName = $"Lista de videos · {DateTime.Now:dd/MM/yyyy HH:mm}";
+                var archive = SavedSet.Capture(archiveName, active.Items.Select(c => CopyCue(c, true)));
+                _workspace.VideoCollections.Add(archive);
+            }
+            active.Items.Clear();
+            _workspace.ActiveVideoListId = active.Id;
+            SelectedVideoList = active;
+        }
+        else
+        {
+            // Keep named saved playlists intact and reset the active session queue to an empty list.
+            var working = FindOrCreateWorkingVideoQueue();
+            working.Items.Clear();
+            _workspace.ActiveVideoListId = working.Id;
+            SelectedVideoList = working;
+        }
+
+        _videoListPlayback.Cancel();
+        _activeVideoListItem = null;
+        _playedVideoListItems.Clear();
+        RefreshVideoListItems();
+        return snapshot;
+    }
+
+    private void RestoreVideoListCloseSnapshot((List<SavedSet> Collections, Guid? ActiveId)? snapshot)
+    {
+        if (snapshot is not { } s) return;
+        _workspace.VideoCollections = s.Collections;
+        _workspace.ActiveVideoListId = s.ActiveId;
+        RefreshVideoLists();
+    }
+
+    private void SaveCurrentVideoListAsClick()
+    {
+        if (SelectedVideoList is not { Items.Count: > 0 } list)
+        {
+            SetStatus("La lista de videos está vacía.");
+            return;
+        }
+        var defaultName = $"Lista de videos · {DateTime.Now:dd/MM/yyyy}";
+        var name = PromptDialog.Ask(this, "Guardar lista de videos", "Nombre", defaultName);
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var saved = SavedSet.Capture(name.Trim(), list.Items.Select(c => CopyCue(c, true)));
+        _workspace.VideoCollections.Add(saved);
+        if (!SaveWorkspace())
+        {
+            _workspace.VideoCollections.Remove(saved);
+            return;
+        }
+        SetStatus($"Lista guardada: {saved.Name}.");
+    }
+
+    private bool LoadSavedVideoListIntoQueue(Guid savedId)
+    {
+        var saved = _workspace.VideoCollections.FirstOrDefault(s => s.Id == savedId);
+        if (saved is null || saved.Items.Count == 0) return false;
+        var working = FindOrCreateWorkingVideoQueue();
+        var oldItems = working.Items.ToList();
+        var oldActive = _workspace.ActiveVideoListId;
+        working.Items = saved.Items.Select(c => CopyCue(c, true)).ToList();
+        _workspace.ActiveVideoListId = working.Id;
+        if (!SaveWorkspace())
+        {
+            working.Items = oldItems;
+            _workspace.ActiveVideoListId = oldActive;
+            RefreshVideoLists();
+            return false;
+        }
+        if (_videoListPlayback.ListId == working.Id)
+        {
+            _videoListPlayback.Cancel();
+            _videoListAfter.IsChecked = false;
+        }
+        if (_activeVideoListItem?.ListId == working.Id) _activeVideoListItem = null;
+        ResetPlayedVideoListItems(working.Id);
+        RefreshVideoLists(working);
+        SetStatus($"Lista cargada: {saved.Name}.");
+        return true;
+    }
+
+    private bool DeleteSavedVideoList(Guid savedId, bool confirm = true)
+    {
+        var saved = _workspace.VideoCollections.FirstOrDefault(s => s.Id == savedId);
+        if (saved is null) return false;
+        if (confirm && MessageBox.Show(this, $"¿Eliminar la lista guardada «{saved.Name}»?",
+            "Eliminar lista de videos", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return false;
+
+        var oldCollections = _workspace.VideoCollections.ToList();
+        var oldActive = _workspace.ActiveVideoListId;
+        _workspace.VideoCollections.Remove(saved);
+        if (_workspace.ActiveVideoListId == savedId)
+            _workspace.ActiveVideoListId = _workspace.VideoCollections.FirstOrDefault()?.Id;
+        if (!SaveWorkspace())
+        {
+            _workspace.VideoCollections = oldCollections;
+            _workspace.ActiveVideoListId = oldActive;
+            RefreshVideoLists();
+            return false;
+        }
+        _playedVideoListItems.Remove(savedId);
+        RefreshVideoLists();
+        SetStatus($"Lista eliminada: {saved.Name}.");
+        return true;
     }
 }

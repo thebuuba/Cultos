@@ -71,6 +71,23 @@ public partial class MainWindow
         finally { _updatingPowerPointSlides = false; }
         UpdatePowerPointPanel();
     }
+    private void PowerPointSlidesKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (!_ready || e.IsRepeat || !SelectedPowerPointIsLive || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.None) return;
+        if (_session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.IsPending) return;
+        var key = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+        if (key is System.Windows.Input.Key.Right or System.Windows.Input.Key.Down or System.Windows.Input.Key.Space or System.Windows.Input.Key.Enter or System.Windows.Input.Key.PageDown)
+        {
+            AdvancePresentation(1);
+            e.Handled = true;
+        }
+        else if (key is System.Windows.Input.Key.Left or System.Windows.Input.Key.Up or System.Windows.Input.Key.PageUp)
+        {
+            AdvancePresentation(-1);
+            e.Handled = true;
+        }
+    }
+
     private void PowerPointSlideSelected(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _updatingPowerPointSlides || PowerPointSlides.SelectedItem is not PowerPointSlidePreview slide) return;

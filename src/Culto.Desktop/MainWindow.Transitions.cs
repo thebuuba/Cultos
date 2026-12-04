@@ -28,7 +28,6 @@ public partial class MainWindow
     private TransitionOptions? _sceneTransitionOverride;
     private string? _sceneTransitionOverridePresetId;
     private string? _sceneTransitionOverrideLabel;
-    private bool _updatingRoutingToggle;
 
     public IReadOnlyList<TransitionPreset> TransitionPresetsForDisplay => _workspace.TransitionPresets;
 
@@ -86,6 +85,7 @@ public partial class MainWindow
         string? sceneLabel = null;
         bool blackout = false;
         bool logo = false;
+        LogoPlaybackOptions? logoOptionsOverride = null;
 
         if (_preparedScene is { } prepared
             && _workspace.SceneTiles.FirstOrDefault(s => s.Id == prepared.Id) is { } tile
@@ -94,50 +94,42 @@ public partial class MainWindow
             scenePresetId = tile.TransitionPresetId;
             sceneLabel = tile.AccessibleName;
             blackout = tile.Action == "blackout";
-            logo = tile.Action == "logo";
+            logo = tile.Action is "logo" or "logos-variados";
+            if (logo) logoOptionsOverride = ConfiguredLogoOptions(tile.Action == "logos-variados");
         }
 
-        return ResolveTransitionFor(cue, blackout: blackout, logo: logo, explicitScenePresetId: scenePresetId, explicitSceneLabel: sceneLabel);
+        return ResolveTransitionFor(cue, blackout: blackout, logo: logo, explicitScenePresetId: scenePresetId, explicitSceneLabel: sceneLabel, logoOptionsOverride: logoOptionsOverride);
     }
 
     private void UpdateNextTransitionIndicator()
     {
-        if (!_ready) return;
-        if (RoutingModeToggle is not null)
-        {
-            _updatingRoutingToggle = true;
-            try
-            {
-                var enabled = _workspace.TransitionRouting.Enabled;
-                RoutingModeToggle.IsChecked = enabled;
-                RoutingModeToggle.ToolTip = enabled
-                    ? "Automático por escena activo (clic para forzar una sola transición global)"
-                    : "Modo global único activo (clic para activar transiciones por escena)";
-            }
-            finally { _updatingRoutingToggle = false; }
-        }
-        if (NextTransitionSummary is null || NextTransitionSource is null) return;
+        if (!_ready || NextTransitionSummary is null || NextTransitionSource is null || NextTransitionButton is null) return;
 
         var cue = _session.Prepared;
         if (cue is null && _preparedScene is null)
         {
-            var sys = _workspace.Transitions.Normalize();
-            var secs = (sys.DurationMilliseconds / 1000d).ToString("0.00", CultureInfo.InvariantCulture);
-            NextTransitionSummary.Text = sys.Kind == "Cut" ? "Corte" : $"{TransitionCatalog.ShortName(sys.Kind)} · {secs} s";
-            NextTransitionSource.Text = _workspace.TransitionRouting.Enabled ? "Mapa por escena" : "Global";
+            NextTransitionSummary.Text = "";
+            NextTransitionSource.Text = "";
+            NextTransitionButton.Visibility = Visibility.Collapsed;
             return;
         }
 
         var resolved = ResolvePreparedTransitionForCue(cue);
+        var isCustom = _workspace.TransitionRouting.Enabled
+            && !string.Equals(resolved.SourceLabel, "Predeterminada", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(resolved.SourceLabel, "Global", StringComparison.OrdinalIgnoreCase)
+            && !resolved.SourceLabel.Contains("global", StringComparison.OrdinalIgnoreCase);
+
         NextTransitionSummary.Text = resolved.ShortSummary;
         NextTransitionSource.Text = resolved.SourceLabel;
+        // Keep the central column clutter-free: only show a subtle 1-line hint when an explicit override applies.
+        NextTransitionButton.Visibility = isCustom ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RoutingModeToggleClick(object sender, RoutedEventArgs e)
+    private void SetTransitionRoutingEnabled(bool enabled)
     {
-        if (!_ready || _updatingRoutingToggle || RoutingModeToggle is null) return;
+        if (!_ready) return;
         var previous = _workspace.TransitionRouting;
-        var enabled = RoutingModeToggle.IsChecked == true;
         _workspace.TransitionRouting = (_workspace.TransitionRouting ?? new()) with { Enabled = enabled };
         if (!SaveWorkspace())
         {
@@ -147,8 +139,8 @@ public partial class MainWindow
         }
         UpdateNextTransitionIndicator();
         SetStatus(enabled
-            ? "Transiciones por escena activadas (automático)."
-            : "Modo global activado: todas las pantallas usarán la transición seleccionada.");
+            ? "Transiciones por escena activadas."
+            : "Todas las escenas usarán la transición principal.");
     }
 
     private string? _transitionPresetSignature;

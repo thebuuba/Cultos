@@ -43,7 +43,8 @@ public partial class MainWindow
             HandlePresenterAdvance,
             HandlePresenterBlackout,
             IsTypingInConsoleTextInput,
-            IsPresenterBlackoutContext);
+            IsPresenterBlackoutContext,
+            ShouldPassThroughPresenterKey);
         ApplyPresenterSettings(isStartup: true);
     }
 
@@ -53,6 +54,38 @@ public partial class MainWindow
         var focused = Keyboard.FocusedElement as DependencyObject;
         return focused is TextBoxBase or PasswordBox
             || (focused is not null && FindAncestor<TextBoxBase>(focused) is not null);
+    }
+
+    private bool ShouldPassThroughPresenterKey(uint virtualKey)
+    {
+        // Any open dialog (Transitions, Bible Style, Logo Settings, etc.) owns its keyboard input.
+        if (Application.Current?.Windows.OfType<Window>()
+            .Any(w => w.IsActive && !ReferenceEquals(w, this) && !ReferenceEquals(w, _powerPointModerator)) == true)
+            return true;
+
+        if (!IsActive) return false;
+
+        var isArrowKey = virtualKey is PresenterKeyMapping.VkLeft or PresenterKeyMapping.VkRight
+            or PresenterKeyMapping.VkUp or PresenterKeyMapping.VkDown;
+        var isPageKey = virtualKey is PresenterKeyMapping.VkPageUp or PresenterKeyMapping.VkPageDown;
+        var powerPointLive = _session.Live?.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true;
+
+        // Arrow keys inside the active console must never steal list/combo/slider navigation
+        // (e.g. moving the blue selection in BibleResults) or project over Logo without Enter.
+        if (isArrowKey)
+        {
+            if (!powerPointLive) return true;
+            if (Keyboard.FocusedElement is DependencyObject focused && IsNonPowerPointNavigationControl(focused))
+                return true;
+        }
+
+        // PageUp/PageDown inside non-PowerPoint lists also belong to the list unless PowerPoint is live.
+        if (isPageKey && !powerPointLive
+            && Keyboard.FocusedElement is DependencyObject pageFocus
+            && IsNonPowerPointNavigationControl(pageFocus))
+            return true;
+
+        return false;
     }
 
     private bool IsPresenterBlackoutContext() =>
