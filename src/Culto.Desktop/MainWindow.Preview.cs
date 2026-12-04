@@ -8,6 +8,9 @@ public partial class MainWindow
     private bool _preparedBibleStyleChanged;
     private bool _holdingBiblePreview;
     private bool _independentScenePreview;
+    private bool _previewAnimatedLogo;
+    private bool IsPreviewingConfiguredAnimatedLogo => _previewAnimatedLogo && IsPreparedLogoScene
+        && _workspace.LogoPlayback.Normalize().IsAnimated;
     private bool PreviewFollowsOutput => !_independentScenePreview && _session.PreviewFollowsLive
         && !(_preparedBibleStyleChanged && _session.Prepared?.Kind == CueKind.Bible);
     private void RenderPreparedPreview()
@@ -16,11 +19,19 @@ public partial class MainWindow
         var cue = WithYouTubeLayout(_session.Prepared);
         _preview.BibleStyle = _workspace.BibleStyle.Normalize();
         PreparedMediaCover.Cue = cue;
-        // Independent video previews use VLC's no-audio mode. Once on air,
-        // mirror the output and release the extra decoder.
-        _preview.ShowCue(cue is { YouTubeUrl: not null, Capture: null } ? new Cue { Kind = CueKind.Text, Title = cue.Title, Body = "YouTube\n" + cue.Title }
-            : cue?.Kind is CueKind.Audio or CueKind.Note || (cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
-            : cue?.Kind == CueKind.PowerPoint ? PowerPointPreview(cue) : cue);
+        if (IsPreviewingConfiguredAnimatedLogo)
+        {
+            _preview.LogoOptions = _workspace.LogoPlayback.Normalize();
+            _preview.ShowCue(null, blackout: false, hideText: true);
+        }
+        else
+        {
+            // Independent video previews use VLC's no-audio mode. Once on air,
+            // mirror the output and release the extra decoder.
+            _preview.ShowCue(cue is { YouTubeUrl: not null, Capture: null } ? new Cue { Kind = CueKind.Text, Title = cue.Title, Body = "YouTube\n" + cue.Title }
+                : cue?.Kind is CueKind.Audio or CueKind.Note || (cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
+                : cue?.Kind == CueKind.PowerPoint ? PowerPointPreview(cue) : cue);
+        }
         SyncPreviewSource();
     }
 
@@ -28,6 +39,7 @@ public partial class MainWindow
     {
         _preparedScene = null;
         _independentScenePreview = false;
+        _previewAnimatedLogo = false;
         _preparedBibleStyleChanged = false;
         _preparedReading = _liveReading;
         _session.FollowLive();
@@ -71,5 +83,6 @@ public partial class MainWindow
         UpdatePreviewPlaybackUi();
         ApplyMonitorMediaView();
         UpdatePreviewViewer();
+        UpdateNextTransitionIndicator();
     }
 }

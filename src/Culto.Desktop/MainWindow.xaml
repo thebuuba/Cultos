@@ -123,6 +123,7 @@
     </ControlTemplate>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
     <local:OrderNumberConverter x:Key="OrderNumberConverter"/>
+    <local:CueTransitionDisplayConverter x:Key="CueTransitionDisplayConverter"/>
     <Style x:Key="SceneButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
       <Setter Property="Width" Value="86"/><Setter Property="Height" Value="86"/>
       <Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="3"/>
@@ -242,6 +243,14 @@
           <TextBlock x:Name="OrderTitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"/>
           <TextBlock x:Name="OrderPrivateNote" Text="{Binding Body, StringFormat='Nota privada: {0}'}" ToolTip="{Binding Body}" FontSize="11" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Opacity="0.8"/>
           <TextBlock x:Name="OrderAnnouncer" Text="{Binding Announcer, StringFormat='Anuncia: {0}'}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding Announcer}" Opacity="0.8"/>
+          <TextBlock x:Name="OrderTransitionBadge" FontSize="10.5" Foreground="{StaticResource AccentTextBrush}" TextTrimming="CharacterEllipsis" Opacity="0.9">
+            <TextBlock.Text>
+              <MultiBinding Converter="{StaticResource CueTransitionDisplayConverter}">
+                <Binding Path="TransitionOverride"/>
+                <Binding RelativeSource="{RelativeSource AncestorType=Window}" Path="TransitionPresetsForDisplay"/>
+              </MultiBinding>
+            </TextBlock.Text>
+          </TextBlock>
         </StackPanel>
         <TextBlock Grid.Column="3" Text="EN VIVO" FontSize="9" FontWeight="Bold" Foreground="{StaticResource OnActionBrush}" Margin="6,0,0,0" VerticalAlignment="Center"
                    Visibility="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.IsLive), Converter={StaticResource BoolToVisibility}}"/>
@@ -260,6 +269,8 @@
         <DataTrigger Binding="{Binding YouTubeUrl}" Value=""><Setter TargetName="OrderYouTubeBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding Announcer}" Value=""><Setter TargetName="OrderAnnouncer" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding Announcer}" Value="{x:Null}"><Setter TargetName="OrderAnnouncer" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding TransitionOverride}" Value=""><Setter TargetName="OrderTransitionBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
+        <DataTrigger Binding="{Binding TransitionOverride}" Value="{x:Null}"><Setter TargetName="OrderTransitionBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.IsLive)}" Value="True">
           <Setter TargetName="OrderNumber" Property="Foreground" Value="{StaticResource OnActionBrush}"/>
         </DataTrigger>
@@ -383,6 +394,7 @@
             <MenuItem Header="Pantallas y salida…" Click="DisplayClick"/>
             <MenuItem x:Name="ResetMediaFolderMenu" Header="Volver a Videos al regresar a Medios" IsCheckable="True" Click="ToggleResetMediaFolderClick"/>
             <MenuItem Header="Transición del sistema…" Click="TransitionSettingsClick"/>
+            <MenuItem Header="Organizar transiciones por escena…" Click="OpenTransitionMapClick"/>
             <MenuItem Header="Presentador USB">
               <MenuItem x:Name="PresenterEnabledMenu" Header="Control en segundo plano" IsCheckable="True" Click="TogglePresenterClick" ToolTip="Captura el control USB aunque otra aplicación esté activa."/>
               <MenuItem x:Name="PresenterArrowsMenu" Header="Usar solo flechas izquierda y derecha" IsCheckable="True" Click="TogglePresenterArrowsClick" ToolTip="Limita el control en segundo plano únicamente a las flechas izquierda y derecha."/>
@@ -620,7 +632,32 @@
           <Button x:Name="ProjectButton" Style="{StaticResource PrimaryButton}" Template="{StaticResource TransitionButtonTemplate}" Click="ProjectClick" Height="48" Padding="10,0" ToolTip="Proyectar contenido preparado · F5" AutomationProperties.Name="Proyectar contenido preparado" AutomationProperties.AcceleratorKey="F5">
             <TextBlock Text="Proyectar" FontSize="14" VerticalAlignment="Center"/>
           </Button>
-          <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="0,14,0,6"/>
+          <Grid Margin="0,14,0,6">
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="Transición" Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Center"/>
+            <ToggleButton Grid.Column="1" x:Name="RoutingModeToggle" Content="Por escena" IsChecked="True" Click="RoutingModeToggleClick"
+                          Padding="7,2" FontSize="10" Margin="0" Cursor="Hand"
+                          ToolTip="Automático por escena activo (clic para usar una sola transición global)"
+                          AutomationProperties.Name="Activar transiciones automáticas por escena">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border x:Name="Pill" CornerRadius="9" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                    <TextBlock x:Name="PillText" Text="{TemplateBinding Content}" FontSize="{TemplateBinding FontSize}" Foreground="{StaticResource MutedBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="Pill" Property="Background" Value="#142F4D"/>
+                      <Setter TargetName="Pill" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                      <Setter TargetName="PillText" Property="Foreground" Value="{StaticResource AccentTextBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Pill" Property="Opacity" Value="0.88"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+          </Grid>
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
             <ComboBox x:Name="SceneTransitionPicker" SelectionChanged="SceneTransitionsChanged" AutomationProperties.Name="Transición entre escenas" FontSize="12" Height="32" MinHeight="32" Padding="8,4,22,4">
@@ -643,6 +680,16 @@
               <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="14"/>
             </Button>
           </Grid>
+          <Button x:Name="NextTransitionButton" Click="OpenTransitionMapClick" Margin="0,7,0,0" Padding="8,5" MinHeight="0"
+                  Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"
+                  HorizontalContentAlignment="Stretch" Cursor="Hand" Template="{StaticResource TransitionButtonTemplate}"
+                  ToolTip="Próxima transición al proyectar. Haz clic para organizar el Mapa por escena."
+                  AutomationProperties.Name="Abrir mapa de transiciones por escena">
+            <StackPanel>
+              <TextBlock x:Name="NextTransitionSummary" Text="Fundido · 0.30 s" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="NextTransitionSource" Text="Mapa por escena" FontSize="10" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Button>
           <Grid Margin="0,12,0,3">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock Text="T-Bar manual" Foreground="{StaticResource MutedBrush}" FontSize="10.5" VerticalAlignment="Center"/>
@@ -871,7 +918,8 @@
               <WrapPanel>
                 <Button x:Name="OrderPlayButton" Content="Reproducir" Click="PlayOrderActionClick" Style="{StaticResource PrimaryButton}" MinWidth="0" MinHeight="30" Padding="10,4" Margin="0,0,6,4" FontSize="12" AutomationProperties.Name="Reproducir elemento del orden"/>
                 <Button x:Name="OrderDeleteButton" Content="Eliminar" Click="DeleteOrderActionClick" MinWidth="0" MinHeight="30" Padding="10,4" Margin="0,0,6,4" FontSize="12" AutomationProperties.Name="Eliminar elemento del orden"/>
-                <Button Content="Quién anuncia…" Click="EditOrderAnnouncerClick" MinWidth="0" MinHeight="30" Padding="10,4" Margin="0,0,0,4" FontSize="12" AutomationProperties.Name="Anotar quién anuncia este elemento del orden"/>
+                <Button Content="Quién anuncia…" Click="EditOrderAnnouncerClick" MinWidth="0" MinHeight="30" Padding="10,4" Margin="0,0,6,4" FontSize="12" AutomationProperties.Name="Anotar quién anuncia este elemento del orden"/>
+                <Button x:Name="OrderTransitionButton" Content="Transición…" Click="OrderTransitionActionClick" MinWidth="0" MinHeight="30" Padding="10,4" Margin="0,0,0,4" FontSize="12" AutomationProperties.Name="Elegir transición para este elemento del orden"/>
               </WrapPanel>
             </Border>
               <Button x:Name="AddOrderButton" Background="{StaticResource RaisedBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource PanelBorderBrush}" Click="OpenActionsClick" MinWidth="0" MinHeight="30" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Top" HorizontalContentAlignment="Center" FontSize="12" AutomationProperties.Name="Agregar al orden de culto">

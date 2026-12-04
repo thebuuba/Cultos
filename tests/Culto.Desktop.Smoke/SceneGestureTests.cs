@@ -144,6 +144,35 @@ internal static partial class Program
                 Tile("logo").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(session.Prepared?.FilePath == selectedLogo, "Logo preview does not match its configured starting image");
             });
+            Test("Animated logo tile previews animated logo without static images and projects on command", () =>
+            {
+                var oldLogoImages = workspace.BackgroundImages.ToList();
+                var oldLogoPath = workspace.BackgroundImagePath;
+                var oldLogoPlayback = workspace.LogoPlayback;
+                try
+                {
+                    workspace.BackgroundImages = [];
+                    workspace.BackgroundImagePath = null;
+                    workspace.LogoPlayback = new LogoPlaybackOptions { Mode = "Animated", EntranceMilliseconds = 1600 };
+                    Call(window, "PrepareCue", new Cue { Title = "Ordinary live before animated", Body = "Keep live" }, null);
+                    Call(window, "ProjectPrepared");
+                    var live = session.Live;
+                    var preview = Field<ProjectionSurface>(window, "_preview");
+                    Tile("logo").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(session.Live?.Id == live?.Id && !session.IsTextHidden, "Single click on Animated Logo changed live output");
+                    Check(preview.ActiveAnimatedLogoView is not null, "Animated Logo tile did not render animated preview without static images");
+                    Call(window, "ProjectPreparedFromInput");
+                    var output = Field<ProjectionSurface>(window, "_output");
+                    Until(() => session.IsTextHidden && !session.IsBlackout && output.ActiveAnimatedLogoView is not null && !output.IsTransitioning,
+                        "Projecting prepared Animated Logo without static images failed");
+                }
+                finally
+                {
+                    workspace.BackgroundImages = oldLogoImages;
+                    workspace.BackgroundImagePath = oldLogoPath;
+                    workspace.LogoPlayback = oldLogoPlayback;
+                }
+            });
             Test("Remote Project keeps startup Logo mode when there is no previous live cue", () =>
             {
                 session.RestoreOutput(null, false, false); Call(window, "ShowLogo");

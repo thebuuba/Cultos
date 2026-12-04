@@ -82,14 +82,20 @@ public partial class MainWindow
             SetStatus("Prepara primero un contenido para usar la palanca T-Bar.");
             return false;
         }
-        if (cue.Kind == CueKind.PowerPoint || cue.Clock?.Overlay == true || cue.YouTubeUrl is not null && cue.Capture is null)
+        if (cue.Kind == CueKind.PowerPoint || cue.Clock?.Overlay == true || cue.YouTubeUrl is not null && cue.Capture is null
+            || IsPreviewingConfiguredAnimatedLogo
+            || _preparedScene is { } prepared && prepared.CueId == cue.Id
+                && (_workspace.SceneTiles.FirstOrDefault(s => s.Id == prepared.Id)?.Action is "logo" or "blackout"
+                    || string.Equals(prepared.Id, "logo", StringComparison.Ordinal)))
         {
             SetStatus("Este contenido se proyecta directamente con el botón Proyectar.");
             return false;
         }
         if (!CheckMedia(cue) || !EnsureOutput()) return false;
 
-        _output!.Transitions = CurrentTransitions;
+        var resolved = ResolvePreparedTransitionForCue(cue);
+        _output!.Transitions = resolved.Options;
+        _output.UseSeparateBibleEntryTransition = resolved.IsBibleEntry;
         var startSec = CapturePreparedStartTimeSeconds(cue, clearAfterCapture: false);
         if (!_output.BeginManualTransition(ApplyPendingStartTime(WithYouTubeLayout(cue), startSec)!)) return false;
         _tBarActive = true;
@@ -111,6 +117,7 @@ public partial class MainWindow
             UsePreparedMediaView();
             ResetPreviewStartOverride();
             _independentScenePreview = false;
+            _previewAnimatedLogo = false;
             _preparedScene = null;
             _session.GoLive();
             SchedulePlayedSearchReset(cue);

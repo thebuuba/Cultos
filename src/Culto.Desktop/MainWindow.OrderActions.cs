@@ -84,11 +84,20 @@ public partial class MainWindow
         OrderActionsPanel.Tag = cue;
         OrderActionsPanel.ToolTip = cue.Title;
         OrderPlayButton.Content = cue.Kind == CueKind.Note ? "Editar nota" : "Reproducir";
+        OrderTransitionButton.Visibility = cue.Kind == CueKind.Note ? Visibility.Collapsed : Visibility.Visible;
         System.Windows.Automation.AutomationProperties.SetName(OrderPlayButton,
             cue.Kind == CueKind.Note ? "Editar nota privada del culto" : "Reproducir elemento del orden");
         // Reserve the same space while hidden so the first click cannot move the
         // clicked row before a second click or the start of a drag.
         OrderActionsPanel.Visibility = Visibility.Visible;
+    }
+
+    private void OrderTransitionActionClick(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || _orderActionCue is not Cue cue || !_plan.Contains(cue) || cue.Kind == CueKind.Note) return;
+        var menu = new ContextMenu { PlacementTarget = OrderTransitionButton, Placement = PlacementMode.Bottom };
+        PopulateCueTransitionMenuItems(menu.Items, cue);
+        menu.IsOpen = true;
     }
 
     private void HideOrderActions()
@@ -133,6 +142,12 @@ public partial class MainWindow
             var convert = new MenuItem { Header = "Convertir en nota privada" };
             convert.Click += (sender, e) => { PlanList.SelectedItem = cue; ConvertOrderTextToNoteClick(sender!, e); };
             menu.Items.Add(convert);
+        }
+        if (cue.Kind != CueKind.Note)
+        {
+            var transitionSubmenu = new MenuItem { Header = "Transición" };
+            PopulateCueTransitionMenuItems(transitionSubmenu.Items, cue);
+            menu.Items.Add(transitionSubmenu);
         }
     }
 

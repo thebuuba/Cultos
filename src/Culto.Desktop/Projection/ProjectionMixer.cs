@@ -18,7 +18,7 @@ namespace Culto.Desktop.Projection;
 internal sealed partial class ProjectionMixer : Grid, IDisposable
 {
     private sealed record Request(Cue? Cue, bool Blackout, bool Hidden, bool PauseAfter,
-        TransitionOptions Options, BibleVisualStyle Style, string? Background, bool ReusedLiveMedia = false, bool PreserveAudio = false, bool AudioOnly = false, string SystemTransition = "Dissolve");
+        TransitionOptions Options, BibleVisualStyle Style, string? Background, LogoPlaybackOptions LogoOptions, bool ReusedLiveMedia = false, bool PreserveAudio = false, bool AudioOnly = false, string SystemTransition = "Dissolve", bool IsBibleEntry = false, LogoPlaybackOptions? ExitLogoOptions = null);
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _clock = new();
     private readonly Stopwatch _audioClock = new();
@@ -39,6 +39,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     private bool _loop, _disposed, _desiredPause, _pauseImmediately, _blackout, _hidden;
     private TransitionOptions _options = new(), _appliedOptions = new();
     private BibleVisualStyle _style = new();
+    private LogoPlaybackOptions _logoOptions = new();
     private readonly TransitionVisualEngine _visualEngine = new();
     public event Action<string>? PlaybackError;
 
@@ -84,7 +85,10 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         set { _loop = value; foreach (var surface in Surfaces()) surface.Loop = value; }
     }
     public string? BackgroundImagePath { get; set; }
+    public LogoPlaybackOptions LogoOptions { get => _logoOptions with { }; set => _logoOptions = (value ?? new()).Normalize(); }
+    public AnimatedLogoView? ActiveAnimatedLogoView => _current.ActiveAnimatedLogoView;
     public TransitionOptions Transitions { get => _options with { }; set { _options = (value ?? new()).Normalize(); WarmLiveMove(); } }
+    public bool UseSeparateBibleEntryTransition { get; set; }
     public BibleVisualStyle BibleStyle { get => _style with { }; set => _style = (value ?? new()).Normalize(); }
 
     public void ReloadBrowserSource(Guid id) { foreach (var surface in Surfaces()) surface.ReloadBrowserSource(id); }
@@ -109,20 +113,39 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         // capture must resume frames/audio automatically; files keep paused restore.
         if (cue?.Kind is CueKind.WindowCapture or CueKind.BrowserSource && !blackout && !hidden) pauseAfter = false;
         var options = _options.Normalize();
-        if (cue?.Kind == CueKind.Bible && !pauseAfter && _style.OpenBibleMode)
+        var logoOptions = _logoOptions.Normalize();
+        bool alreadyOnBible = _currentCue?.Kind == CueKind.Bible && !DisplayedBlackout && !DisplayedHidden;
+        bool separateBibleEntry = UseSeparateBibleEntryTransition && !alreadyOnBible && !blackout && !hidden
+            && cue?.Kind == CueKind.Bible && !pauseAfter;
+        LogoPlaybackOptions? exitLogoOptions = !_manualTransition && !hidden && options.Kind != "Cut"
+            && _visible is { Hidden: true, Blackout: false, AudioOnly: false } visibleLogo
+            && visibleLogo.LogoOptions.IsAnimated && visibleLogo.LogoOptions.UseAnimatedExit
+            && _current.ActiveAnimatedLogoView is not null
+            ? visibleLogo.LogoOptions.Normalize()
+            : null;
+        if (hidden && !blackout && logoOptions.IsAnimated)
+            options = options with { Kind = "Dissolve", DurationMilliseconds = logoOptions.EntranceMilliseconds };
+        else if (exitLogoOptions is not null)
+            options = options with { Kind = "Dissolve", DurationMilliseconds = exitLogoOptions.ExitMilliseconds };
+        else if (cue?.Kind == CueKind.Bible && !pauseAfter && _style.OpenBibleMode)
         {
-            bool alreadyOpenBible = _currentCue?.Kind == CueKind.Bible && _visible?.Style.OpenBibleMode == true
-                && !DisplayedBlackout && !DisplayedHidden;
+            bool alreadyOpenBible = alreadyOnBible && _visible?.Style.OpenBibleMode == true;
             options = alreadyOpenBible
                 ? options with { Kind = "Cut", DurationMilliseconds = 0 }
-                : options.Kind == "Cut" ? options : options with { Kind = "Dissolve", DurationMilliseconds = Math.Min(options.DurationMilliseconds, 320) };
+                : separateBibleEntry
+                    ? options
+                    : options.Kind == "Cut" ? options : options with { Kind = "Dissolve", DurationMilliseconds = Math.Min(options.DurationMilliseconds, 320) };
         }
-        else if (cue?.Kind == CueKind.Bible && !pauseAfter && (_style.Transition != "System" || _style.UsesTextTransition))
+        else if (cue?.Kind == CueKind.Bible && !pauseAfter && !separateBibleEntry && (_style.Transition != "System" || _style.UsesTextTransition))
             options = options with { Kind = _style.UsesTextTransition ? "Cut" : _style.Transition, DurationMilliseconds = _style.TransitionMilliseconds };
         if (options.Kind != "Cut" && _current.SceneExitDuration > options.DurationMilliseconds)
             options = options with { DurationMilliseconds = _current.SceneExitDuration };
-        return new(cue is null ? null : cue.Copy(), blackout, hidden, pauseAfter, options, _style.Normalize(), BackgroundImagePath, SystemTransition: _options.Kind);
+        return new(cue is null ? null : cue.Copy(), blackout, hidden, pauseAfter, options, _style.Normalize(), BackgroundImagePath, logoOptions, SystemTransition: _options.Kind, IsBibleEntry: separateBibleEntry, ExitLogoOptions: exitLogoOptions);
     }
+    private static bool UsesAnimatedLogoEntrance(Request request) =>
+        request.Hidden && !request.Blackout && !request.AudioOnly && request.LogoOptions.IsAnimated;
+    private static bool UsesAnimatedLogoExit(Request request) =>
+        !request.AudioOnly && request.ExitLogoOptions is not null;
     private static bool SameMedia(Cue? first, Cue? second) => first is not null && second is not null
         && first.Id == second.Id && first.Kind == second.Kind && first.FilePath == second.FilePath && first.Capture == second.Capture && first.Browser == second.Browser
         && second.StartTimeSeconds is not > 0.25
@@ -304,8 +327,19 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _loading = request; _incoming = incoming;
         Configure(incoming, request);
         if (!request.ReusedLiveMedia) incoming.Volume = 0;
-        // Incoming is under the opaque, still-moving outgoing surface.
-        Children.Insert(0, incoming);
+        if (UsesAnimatedLogoEntrance(request))
+        {
+            // Animated logo enters transparently ("sin fondo") ABOVE the active outgoing scene.
+            incoming.PrepareAnimatedLogoEntrance = true;
+            Panel.SetZIndex(incoming, 100);
+            Children.Add(incoming);
+        }
+        else
+        {
+            // Incoming is under the opaque, still-moving outgoing surface.
+            Panel.SetZIndex(incoming, 0);
+            Children.Insert(0, incoming);
+        }
         if (request.AudioOnly) incoming.Opacity = 0;
         else ResetVisual(incoming);
         _clock.Restart(); _timer.Start();
@@ -319,6 +353,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     {
         surface.BibleStyle = request.Style;
         surface.BackgroundImagePath = request.Background;
+        surface.LogoOptions = request.LogoOptions;
         // The mixer owns timing; child surfaces must not run sequential envelopes.
         surface.Transitions = request.Options with { Kind = "Cut", AudioFadeOutMilliseconds = 0, AudioFadeInMilliseconds = 0 };
     }
@@ -358,6 +393,12 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 _current = incoming; _currentCue = loading.Cue;
                 _visible = loading;
                 _incoming = null; _loading = null; _blend = loading;
+                if (UsesAnimatedLogoExit(loading))
+                {
+                    Panel.SetZIndex(_outgoing, 100);
+                    Panel.SetZIndex(_current, 0);
+                    _outgoing.StartAnimatedLogoExit(loading.ExitLogoOptions!);
+                }
                 if (!KeepOutgoingMedia) _outgoing.BeginCathedralFade(loading.Options);
                 _clock.Restart();
                 if (!loading.Blackout && !loading.Hidden && !loading.PauseAfter && loading.Cue?.Kind == CueKind.Bible)
@@ -367,7 +408,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                         var previousSnapshot = _outgoingCue?.Kind == CueKind.Bible ? _outgoing.CaptureOpenBibleSnapshot() : null;
                         _current.BeginOpenBibleAnimation(previousSnapshot, forceFull: previousSnapshot is null);
                     }
-                    else if (loading.Style.UsesTextTransition)
+                    else if (loading.Style.UsesTextTransition && !UsesAnimatedLogoExit(loading) && (!loading.IsBibleEntry || loading.Options.Kind == "Cut"))
                         _current.BeginBibleTextTransition(loading.SystemTransition);
                 }
                 _sceneAnimationsPending = true;
@@ -387,7 +428,31 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             if (_sceneAnimationsPending && (_liveMove is null || _liveMove.Started || _liveMove.Failed || _liveMove.Complete))
                 StartLayerAnimations(blend.Options.Kind != "Cut");
             var sample = Sample(blend);
-            if (_liveMove is { } liveMove)
+            bool animatedEntranceDone = true;
+            if (UsesAnimatedLogoEntrance(blend))
+            {
+                double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, blend.LogoOptions.EntranceMilliseconds), 0.0, 1.0);
+                var (outOpacity, outScale) = AnimatedLogoView.ComputeOutgoingTransform(blend.LogoOptions, p);
+                _outgoing.Opacity = outOpacity;
+                _outgoing.RenderTransformOrigin = new Point(0.5, 0.5);
+                _outgoing.RenderTransform = outScale > 1.0005 ? new ScaleTransform(outScale, outScale) : Transform.Identity;
+                _current.Opacity = 1;
+                _current.SyncAnimatedLogoEntrance(p);
+                animatedEntranceDone = p >= 1.0;
+            }
+            else if (UsesAnimatedLogoExit(blend))
+            {
+                var exitOpts = blend.ExitLogoOptions!;
+                double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, exitOpts.ExitMilliseconds), 0.0, 1.0);
+                var (inOpacity, inScale) = AnimatedLogoView.ComputeIncomingTransformOnExit(exitOpts, p);
+                _current.Opacity = inOpacity;
+                _current.RenderTransformOrigin = new Point(0.5, 0.5);
+                _current.RenderTransform = inScale > 1.0005 ? new ScaleTransform(inScale, inScale) : Transform.Identity;
+                _outgoing.Opacity = 1;
+                _outgoing.SyncAnimatedLogoExit(p);
+                animatedEntranceDone = p >= 1.0;
+            }
+            else if (_liveMove is { } liveMove)
             {
                 _outgoing.Opacity = liveMove.Complete ? 0 : 1;
                 // Reveal the live destination in the same tick that hides the
@@ -399,7 +464,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 _visualEngine.Apply(_outgoing, _current, sample.VisualProgress, ActualWidth, ActualHeight, blend.Options, BackgroundImagePath);
             }
             ApplyVolumes();
-            if (sample.Complete && (_liveMove is null || _liveMove.Complete)) FinishBlend();
+            if (sample.Complete && animatedEntranceDone && (_liveMove is null || _liveMove.Complete)) FinishBlend();
         }
         ApplyVolumes();
         if (_loading is null && _blend is null && _audioBlend is null && _cathedralTails.Count == 0) _timer.Stop();
@@ -494,7 +559,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _manualTransition = false; _manualAutoCompleting = false; _manualProgress = 0; _manualPreviousVisible = null;
         _visualEngine.Reset(outgoing, _current);
         _blend = null; _outgoing = null; _timer.Stop();
+        Panel.SetZIndex(_current, 0);
         ResetVisual(_current);
+        _current.CompleteAnimatedLogoEntrance();
         if (outgoing is not null)
         {
             Children.Remove(outgoing); ResetVisual(outgoing);

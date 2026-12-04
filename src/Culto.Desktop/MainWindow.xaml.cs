@@ -135,6 +135,7 @@ public partial class MainWindow : Window
         if (_session.Prepared?.Id != cue.Id) _youTubeLinkProjection?.Cancel();
         _preparedScene = null;
         _independentScenePreview = false;
+        _previewAnimatedLogo = false;
         _preparedReading = reading;
         ResetPreviewStartOverride();
         if (cue.Kind == CueKind.PowerPoint) _currentPowerPointFile = cue;
@@ -165,8 +166,11 @@ public partial class MainWindow : Window
         UpdateOutputSwitchLabel();
         if (_outputWindow is null) OutputStatusText.Text = _output is null ? "HDMI apagado" : "Solo en esta PC · HDMI apagado";
         LiveTitleText.Text = _output is not null && _session.IsTextHidden && !_session.IsBlackout ? "Logo" : live?.Title ?? "Sin contenido";
-        LiveReferenceText.Text = _session.IsTextHidden ? Path.GetFileNameWithoutExtension(CurrentBackgroundPath) ?? ""
-            : live is null ? "" : string.Join(" · ", new[] { live.Reference, live.Version }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        LiveReferenceText.Text = _session.IsTextHidden && !_session.IsBlackout
+            ? (ActiveLiveLogoOptions.IsAnimated
+                ? (ActiveLiveLogoOptions.IsStopMotion ? "Stop-Motion" : "Logo animado")
+                : Path.GetFileNameWithoutExtension(CurrentBackgroundPath) ?? "")
+            : _session.IsBlackout || live is null ? "" : string.Join(" · ", new[] { live.Reference, live.Version }.Where(s => !string.IsNullOrWhiteSpace(s)));
         LiveBodyText.Text = _output is null ? "La salida está cerrada." : _session.IsBlackout ? "Pantalla en negro" : _session.IsTextHidden ? "Fondo sin contenido" : live?.Kind switch
         {
             CueKind.Video => "VIDEO EN SALIDA\n" + live.Title,

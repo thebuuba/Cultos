@@ -111,4 +111,77 @@ public class LogoSlideshowTests
         Assert.Equal(seconds, source.IntervalSeconds);
         Assert.Equal(transition, source.TransitionMilliseconds);
     }
+
+    [Fact]
+    public void AnimatedLogoOptionsNormalizeAndPreserveLegacyJsonCompatibility()
+    {
+        var raw = new LogoPlaybackOptions
+        {
+            Mode = "animated",
+            AnimatedStyle = "Unknown",
+            AnimatedTheme = "InvalidTheme",
+            EntranceMilliseconds = 9000,
+            ShowChurchText = true,
+            ChurchName = "  " + new string('B', 80) + "  ",
+            GlowIntensity = 5,
+            ImpactStrength = 150,
+            CustomSymbolPath = "   "
+        };
+        var normalized = raw.Normalize();
+        Assert.Equal("Animated", normalized.Mode);
+        Assert.True(normalized.IsAnimated);
+        Assert.Equal("RadiantSlam", normalized.AnimatedStyle);
+        Assert.Equal("RoyalGold", normalized.AnimatedTheme);
+        Assert.Equal(4000, normalized.EntranceMilliseconds);
+        Assert.Equal(60, normalized.ChurchName.Length);
+        Assert.Equal(20, normalized.GlowIntensity);
+        Assert.Equal(100, normalized.ImpactStrength);
+        Assert.Null(normalized.CustomSymbolPath);
+
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<LogoPlaybackOptions>(
+            """{"IntervalSeconds":12,"TransitionMilliseconds":400}""")!.Normalize();
+        Assert.Equal("Images", legacy.Mode);
+        Assert.False(legacy.IsAnimated);
+        Assert.False(legacy.IsStopMotion);
+        Assert.Equal("Batey Ginebra", legacy.ChurchName);
+        Assert.Equal(2700, legacy.EntranceMilliseconds);
+        Assert.Equal("RoyalPaper", legacy.StopMotionTheme);
+        Assert.Equal("3D", legacy.StopMotionSpinMode);
+        Assert.Equal(12, legacy.StopMotionFps);
+        Assert.Equal(60, legacy.StopMotionPauseAfterSeconds);
+        Assert.True(legacy.UseAnimatedExit);
+        Assert.Equal(1150, legacy.ExitMilliseconds);
+
+        var clampedExit = new LogoPlaybackOptions { ExitMilliseconds = 100, UseAnimatedExit = false }.Normalize();
+        Assert.False(clampedExit.UseAnimatedExit);
+        Assert.Equal(600, clampedExit.ExitMilliseconds);
+        var clampedExitHigh = new LogoPlaybackOptions { ExitMilliseconds = 9000 }.Normalize();
+        Assert.Equal(2500, clampedExitHigh.ExitMilliseconds);
+    }
+
+    [Fact]
+    public void StopMotionAnimatedLogoOptionsNormalizeCorrectly()
+    {
+        var raw = new LogoPlaybackOptions
+        {
+            Mode = "Animated",
+            AnimatedStyle = "StopMotionSpin",
+            StopMotionTheme = "CoralPop",
+            StopMotionSpinMode = "flat",
+            StopMotionFps = 99,
+            StopMotionPauseAfterSeconds = 5
+        }.Normalize();
+
+        Assert.True(raw.IsAnimated);
+        Assert.True(raw.IsStopMotion);
+        Assert.Equal("StopMotionSpin", raw.AnimatedStyle);
+        Assert.Equal("CoralPop", raw.StopMotionTheme);
+        Assert.Equal("Flat", raw.StopMotionSpinMode);
+        Assert.Equal(20, raw.StopMotionFps);
+        Assert.Equal(15, raw.StopMotionPauseAfterSeconds);
+
+        var disabledPause = (raw with { StopMotionPauseAfterSeconds = 0, StopMotionTheme = "Unknown" }).Normalize();
+        Assert.Equal(0, disabledPause.StopMotionPauseAfterSeconds);
+        Assert.Equal("RoyalPaper", disabledPause.StopMotionTheme);
+    }
 }

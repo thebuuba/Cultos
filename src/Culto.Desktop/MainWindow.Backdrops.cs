@@ -44,13 +44,19 @@ public partial class MainWindow
                 return;
             }
         }
-        var transitions = CurrentTransitions;
+        var logoOptions = ActiveLiveLogoOptions;
+        var resolved = ResolveTransitionFor(_session.Live, blackout: _session.IsBlackout, logo: _session.IsTextHidden && !_session.IsBlackout, logoOptionsOverride: logoOptions);
+        var transitions = resolved.Options;
+        var separateBibleEntry = resolved.IsBibleEntry;
         if (logoSlideCycle && _sceneTransitionOverride is null && _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout)
-            transitions = transitions with { Kind = "Dissolve", DurationMilliseconds = _workspace.LogoPlayback.Normalize().TransitionMilliseconds };
-        FadePowerPointOut(() => ApplyBackdropTransitionCore(transitions), transitions.AudioFadeOutMilliseconds);
+        {
+            transitions = transitions with { Kind = "Dissolve", DurationMilliseconds = logoOptions.TransitionMilliseconds };
+            separateBibleEntry = false;
+        }
+        FadePowerPointOut(() => ApplyBackdropTransitionCore(transitions, separateBibleEntry), transitions.AudioFadeOutMilliseconds);
     }
 
-    private void ApplyBackdropTransitionCore(TransitionOptions transitions)
+    private void ApplyBackdropTransitionCore(TransitionOptions transitions, bool useSeparateBibleEntry = false)
     {
         string? presentationError = null;
         if (_powerPoint?.IsRunning == true)
@@ -65,7 +71,9 @@ public partial class MainWindow
             }
         }
         _output!.BackgroundImagePath = CurrentBackgroundPath;
+        _output.LogoOptions = ActiveLiveLogoOptions;
         _output.Transitions = transitions;
+        _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
         var backdropCue = WithYouTubeLayout(_session.Live);
         if (backdropCue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame)
             backdropCue = frame;

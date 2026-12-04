@@ -21,6 +21,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     private Cue? _shownCue;
     private bool _loop;
     private string? _backgroundImagePath;
+    private LogoPlaybackOptions _logoOptions = new();
+    private AnimatedLogoView? _animatedLogoView;
     private readonly Grid _root = new() { Background = BackgroundBrush, ClipToBounds = true };
     private readonly TextBlock _body = Text(72);
     private readonly TextBlock _reference = Text(40);
@@ -112,6 +114,17 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     public bool HasBackgroundMedia => _mixer?.HasBackgroundMedia == true;
     public string? BackgroundImagePath { get => _mixer?.BackgroundImagePath ?? _backgroundImagePath;
         set { _backgroundImagePath = value; if (_mixer is not null) _mixer.BackgroundImagePath = value; } }
+    public LogoPlaybackOptions LogoOptions
+    {
+        get => _mixer?.LogoOptions ?? _logoOptions with { };
+        set { _logoOptions = (value ?? new()).Normalize(); if (_mixer is not null) _mixer.LogoOptions = _logoOptions; }
+    }
+    public AnimatedLogoView? ActiveAnimatedLogoView => _mixer?.ActiveAnimatedLogoView ?? (_animatedLogoView is { Visibility: Visibility.Visible } ? _animatedLogoView : null);
+    internal bool PrepareAnimatedLogoEntrance { get; set; }
+    internal void SyncAnimatedLogoEntrance(double progress) => _animatedLogoView?.SyncEntranceProgress(progress);
+    internal void CompleteAnimatedLogoEntrance() => _animatedLogoView?.CompleteEntranceToLive();
+    internal void StartAnimatedLogoExit(LogoPlaybackOptions options) => _animatedLogoView?.StartExit(options, externalProgressSync: true);
+    internal void SyncAnimatedLogoExit(double progress) => _animatedLogoView?.SyncExitProgress(progress);
     public double Position => _mixer?.Position ?? _sceneCanvas?.PrimarySurface?.Position ?? (_player is null || _disposed ? 0 : Math.Max(0, _player.Time / 1000d));
     public double Duration => _mixer?.Duration ?? _sceneCanvas?.PrimarySurface?.Duration ?? (_player is null || _disposed ? 0 : Math.Max(0, _player.Length / 1000d));
     public bool IsPlaying => !_disposed && (_mixer?.IsPlaying ?? _sceneCanvas?.IsPlaying ?? (_browserSource is not null ? _browserSource.IsReady && !_pauseRequested && !_suppressed : _captureClient is not null
@@ -156,6 +169,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _image.Visibility = _text.Visibility = _compositedVideo.Visibility = Visibility.Collapsed;
         if (_openBibleView is not null) { _openBibleView.StopAnimation(); _openBibleView.Visibility = Visibility.Collapsed; }
         if (_clockContentView is not null) _clockContentView.Visibility = Visibility.Collapsed;
+        if (_animatedLogoView is not null) { _animatedLogoView.Stop(); _animatedLogoView.Visibility = Visibility.Collapsed; }
         ResetVisualStyle();
         ApplyMediaView();
         if (_suppressed) SetPaused(true);
@@ -180,7 +194,19 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         if (paused) SetPaused(true);
         if (_suppressed)
         {
-            if (!_preview && hideText && !blackout) { _root.Background = Brushes.Black; ShowBackgroundImage(); }
+            if (hideText && !blackout)
+            {
+                if (_logoOptions.IsAnimated)
+                {
+                    _root.Background = _preview ? Brushes.Black : Brushes.Transparent;
+                    ShowAnimatedLogo();
+                }
+                else if (!_preview)
+                {
+                    _root.Background = Brushes.Black;
+                    ShowBackgroundImage();
+                }
+            }
             return;
         }
 
@@ -287,6 +313,25 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         {
             // A removed or damaged optional logo leaves its black backdrop and paused media.
             _image.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void ShowAnimatedLogo()
+    {
+        if (_animatedLogoView is null)
+        {
+            _animatedLogoView = new AnimatedLogoView { Visibility = Visibility.Collapsed };
+            _root.Children.Add(_animatedLogoView);
+        }
+        _animatedLogoView.Visibility = Visibility.Visible;
+        if (PrepareAnimatedLogoEntrance)
+        {
+            PrepareAnimatedLogoEntrance = false;
+            _animatedLogoView.StartEntrance(_logoOptions, externalProgressSync: true);
+        }
+        else
+        {
+            _animatedLogoView.ShowSettled(_logoOptions);
         }
     }
 
@@ -547,6 +592,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         CancelAudioFade(silence: true);
         CancelDissolve();
         _openBibleView?.StopAnimation();
+        _animatedLogoView?.Stop();
         _disposed = true;
         DisposeClocks();
         if (_previewInitialization is { } initialization && _vlc is null)

@@ -38,15 +38,18 @@ public partial class MainWindow
 
     private void PreviewConfiguredScene(SceneTile scene)
     {
-        if (scene.Action is "logo" or "blackout" && ConfiguredSceneActive(scene))
+        if (scene.Action == "logo")
+        {
+            PreviewConfiguredLogo(scene, activatePanel: true, reportMissing: true);
+            return;
+        }
+        if (scene.Action == "blackout" && ConfiguredSceneActive(scene))
         {
             FollowLivePreview();
             _preparedScene = (scene.Id, _session.Prepared?.Id);
             return;
         }
         var cue = ConfiguredSceneCue(scene);
-        if (scene.Action == "logo") cue = InitialLogoPath() is { } path
-            ? new Cue { Kind = CueKind.Image, Title = "Logo", FilePath = path } : null;
         if (scene.Action == "blackout") cue = new Cue { Kind = CueKind.Scene, Title = "Fondo negro", Scene = new SceneComposition() };
         if (cue is null) { SetStatus("Configura primero el contenido de esta escena."); return; }
         if (!CheckMedia(cue)) return;
@@ -203,6 +206,7 @@ public partial class MainWindow
         if (!_ready || sender is not Button { Tag: string id } || _workspace.SceneTiles.FirstOrDefault(scene => scene.Id == id) is not { } scene) return;
         _preparedScene = null;
         _independentScenePreview = false;
+        _previewAnimatedLogo = false;
         WithSceneTransition(scene, () => ConfiguredSceneClickCore(sender, e, id, scene));
         SyncProjectedScene(scene);
     }
@@ -210,11 +214,23 @@ public partial class MainWindow
     private bool TryHandlePreparedScene(bool activate, bool preserve, out bool projected)
     {
         projected = false;
-        if (_preparedScene is not { } prepared || _session.Prepared?.Id != prepared.CueId
-            || _workspace.SceneTiles.FirstOrDefault(scene => scene.Id == prepared.Id) is not { } scene) return false;
+        if (_preparedScene is not { } prepared || _session.Prepared?.Id != prepared.CueId) return false;
+        var scene = _workspace.SceneTiles.FirstOrDefault(item => item.Id == prepared.Id);
+        if (scene is null)
+        {
+            if (!string.Equals(prepared.Id, "logo", StringComparison.Ordinal)) return false;
+            _preparedScene = null;
+            _independentScenePreview = false;
+            _previewAnimatedLogo = false;
+            projected = preserve ? ShowLogoPreservingAudio() : ShowLogo();
+            if (projected) FollowLivePreview();
+            else RenderPreparedPreview();
+            return true;
+        }
         // Consume intent before nested projection calls so they cannot dispatch it again.
         _preparedScene = null;
         _independentScenePreview = false;
+        _previewAnimatedLogo = false;
         var previous = _handlingStreamDeck;
         _handlingStreamDeck |= !activate;
         try

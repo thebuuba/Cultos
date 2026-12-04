@@ -20,10 +20,16 @@ public sealed partial class ProjectionSurface
     private string _transitionKind = "Dissolve";
     private TransitionOptions _transitions = new();
     private TransitionOptions _presentedTransitions = new();
+    private bool _useSeparateBibleEntryTransition;
     public TransitionOptions Transitions
     {
         get => _mixer?.Transitions ?? _transitions with { };
         set { _transitions = (value ?? new()).Normalize(); if (_mixer is not null) _mixer.Transitions = _transitions; }
+    }
+    public bool UseSeparateBibleEntryTransition
+    {
+        get => _mixer?.UseSeparateBibleEntryTransition ?? _useSeparateBibleEntryTransition;
+        set { _useSeparateBibleEntryTransition = value; if (_mixer is not null) _mixer.UseSeparateBibleEntryTransition = value; }
     }
     public bool IsTransitioning => _mixer?.IsTransitioning ?? (_pendingPresentation is not null || _dissolve.Visibility == Visibility.Visible || _bibleTextAnimating || _openBibleView?.IsAnimating == true);
     public bool IsManualTransitionActive => _mixer?.IsManualTransitionActive == true;

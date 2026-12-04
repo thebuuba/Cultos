@@ -126,7 +126,11 @@ public sealed class SceneTileDialog : Window
         var transitionFields = new StackPanel();
         transitionFields.Children.Add(Text("Transición", 17, bold: true));
         _transition = new ComboBox { Name = "SceneTransitionPreset", SelectedValuePath = "Tag" };
-        _transition.Items.Add(new ComboBoxItem { Content = "Usar transición del sistema", Tag = "" });
+        var tileCategory = TransitionRouting.CategoryForSceneAction(_original.Action, _original.Cue);
+        var inheritText = tileCategory == TransitionRuleCategory.System
+            ? "Usar transición del sistema"
+            : $"Automático · usar regla de {TransitionRouting.CategoryLabel(tileCategory)}";
+        _transition.Items.Add(new ComboBoxItem { Content = inheritText, Tag = "" });
         foreach (var preset in transitions ?? []) _transition.Items.Add(new ComboBoxItem { Content = preset.Name, Tag = preset.Id });
         _transition.SelectedValue = _transition.Items.OfType<ComboBoxItem>().Any(i => i.Tag as string == _original.TransitionPresetId) ? _original.TransitionPresetId : "";
         DialogUi.Label(transitionFields, "Al mostrar esta escena", _transition); transitionFields.Children.Add(_transition);

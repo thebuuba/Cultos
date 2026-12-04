@@ -19,7 +19,8 @@ public partial class MainWindow
 
     private void QueueLiveCue()
     {
-        var token = _pendingCuePlayback.Begin(CurrentTransitions, _workspace.BibleStyle);
+        var resolved = ResolveTransitionFor(_session.Live, blackout: _session.IsBlackout, logo: _session.IsTextHidden && !_session.IsBlackout);
+        var token = _pendingCuePlayback.Begin(resolved.Options, _workspace.BibleStyle, resolved.IsBibleEntry);
         if (_session.Live?.Kind == CueKind.PowerPoint && _pendingPowerPoint is null
             && SamePowerPoint(_session.Live, _powerPointCue) && _powerPointResumePaused)
             _pendingCuePlayback.SetPaused(true);
@@ -30,7 +31,7 @@ public partial class MainWindow
     private void CommitPendingCue(long token)
     {
         if (!_pendingCuePlayback.Matches(token) || _pendingCuePlayback.IsPresented) return;
-        ShowLiveCueCore(_pendingCuePlayback.Transitions, _pendingCuePlayback.BibleStyle);
+        ShowLiveCueCore(_pendingCuePlayback.Transitions, _pendingCuePlayback.BibleStyle, _pendingCuePlayback.UseSeparateBibleEntry);
         if (!_pendingCuePlayback.MarkPresented(token)) return;
         _isPaused = _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused;
         if (_session.Live?.Kind == CueKind.PowerPoint) return; // Keep intent until the delayed native Start.

@@ -51,6 +51,7 @@ public partial class MainWindow
         UsePreparedMediaView();
         _pendingLiveStartTimeSeconds = CapturePreparedStartTimeSeconds(cue);
         _independentScenePreview = false;
+        _previewAnimatedLogo = false;
         _preparedScene = null;
         _session.GoLive();
         ShowLiveCue();
@@ -133,6 +134,7 @@ public partial class MainWindow
             _output.Volume = (int)VolumeSlider.Value;
             _output.Loop = LoopCheck.IsChecked == true;
             _output.BackgroundImagePath = _workspace.BackgroundImagePath;
+            _output.LogoOptions = ActiveLiveLogoOptions;
             _output.BibleStyle = _workspace.BibleStyle.Normalize();
             _output.Transitions = _workspace.Transitions.Normalize();
             _output.PlaybackError += OnOutputPlaybackError;
@@ -224,6 +226,7 @@ public partial class MainWindow
         _videoListPlayback.Cancel();
         _activeVideoListItem = null;
         StopLogo();
+        ClearLiveLogoState();
         StopPowerPointOutput();
         CloseExternalOutput();
         LiveMonitor.SetLocalSource(null);

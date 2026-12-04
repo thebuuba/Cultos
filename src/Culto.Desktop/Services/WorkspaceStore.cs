@@ -51,6 +51,7 @@ public sealed class WorkspaceData
     public TransitionOptions Transitions { get; set; } = new();
     public List<TransitionPreset> TransitionPresets { get; set; } = [];
     public string? ActiveTransitionPresetId { get; set; }
+    public TransitionRouting TransitionRouting { get; set; } = new();
     public int TransitionDefaultsVersion { get; set; }
     public int Volume { get; set; } = 80;
     public bool Loop { get; set; }
@@ -84,6 +85,10 @@ public sealed class WorkspaceStore
                 .DistinctBy(p => p.Id).Select(p => p with { Name = string.IsNullOrWhiteSpace(p.Name) ? "Transición" : p.Name.Trim(),
                     Options = (p.Options ?? new()).Normalize() }).ToList();
             if (!data.TransitionPresets.Any(p => p.Id == data.ActiveTransitionPresetId)) data.ActiveTransitionPresetId = null;
+            data.TransitionRouting = (data.TransitionRouting ?? new()).Normalize(data.TransitionPresets);
+            var validPresetIds = data.TransitionPresets.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var item in data.Plan.Items.Where(c => c is not null))
+                item.TransitionOverride = TransitionBinding.Normalize(item.TransitionOverride, validPresetIds);
             data.SceneTiles = (data.SceneTiles ?? SceneTile.Defaults()).Where(scene => scene is not null
                 && !string.IsNullOrWhiteSpace(scene.Id) && scene.Action is "logo" or "blackout" or "image" or "video" or "audio" or "youtube" or "browser" or "cue" or "scene" or "powerpoint" or "program")
                 .DistinctBy(scene => scene.Id).ToList();

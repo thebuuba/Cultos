@@ -41,6 +41,7 @@ public sealed class Cue
     public BrowserSourceOptions? Browser { get; set; }
     public SceneComposition? Scene { get; set; }
     public ProjectionClockOptions? Clock { get; set; }
+    public string? TransitionOverride { get; set; }
 
     public Cue Copy(bool newId = false)
     {

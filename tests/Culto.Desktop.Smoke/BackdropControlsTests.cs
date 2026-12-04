@@ -151,9 +151,9 @@ internal static partial class Program
                 Check(session.Live?.Title == "DespuÃ©s del logo" && !session.IsTextHidden, "A stale Logo tick replaced the new cue");
             });
 
-            Test("Removing a Logo image and saving updates its list without deleting files or changing output", () =>
+            Test("Removing a Logo image and saving updates its list without deleting files or changing live output", () =>
             {
-                var live = session.Live; var prepared = session.Prepared;
+                var live = session.Live;
                 var output = Field<ProjectionSurface>(window, "_output");
                 Exception? editFailure = null;
                 window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -173,10 +173,114 @@ internal static partial class Program
                 var saved = new WorkspaceStore().Load();
                 Check(!workspace.BackgroundImages.Contains(imagePath) && !saved.BackgroundImages.Contains(imagePath)
                     && saved.BackgroundImagePath == secondImagePath && File.Exists(imagePath), "Removing a tile deleted the file or retained it in saved gallery");
-                Check(ReferenceEquals(live, session.Live) && ReferenceEquals(prepared, session.Prepared)
-                    && ReferenceEquals(output, Field<ProjectionSurface>(window, "_output")), "Editing gallery changed the presentation");
+                Check(ReferenceEquals(live, session.Live) && !session.IsTextHidden && !session.IsBlackout
+                    && ReferenceEquals(output, Field<ProjectionSurface>(window, "_output")), "Editing gallery changed live output");
+                Check(session.Prepared?.FilePath == secondImagePath && Field<bool>(window, "_independentScenePreview"),
+                    "Saving Logo settings did not load the selected logo into Preview");
+            });
+
+            Test("Saving Logo settings previews without auto-projecting across blackout, animated and normal modes", () =>
+            {
+                var preview = Field<ProjectionSurface>(window, "_preview");
+                var logoButton = (Button)window.FindName("ChurchBackgroundButton");
+                void RunLogoEditor(Action<LogoSettingsDialog> action)
+                {
+                    Exception? editFailure = null;
+                    window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                    {
+                        var editor = Application.Current.Windows.OfType<LogoSettingsDialog>().Single();
+                        try
+                        {
+                            action(editor);
+                            Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        }
+                        catch (Exception error) { editFailure = error; editor.DialogResult = false; }
+                    }));
+                    Call(window, "LogoSettingsClick", window, new RoutedEventArgs());
+                    if (editFailure is not null) throw editFailure;
+                }
+
+                // 1. Live on blackout -> configure Animated Logo -> stays in blackout, Preview shows Animated (never static)
+                workspace.BackgroundImages = [imagePath, secondImagePath];
+                workspace.BackgroundImagePath = imagePath;
+                workspace.LogoPlayback = new LogoPlaybackOptions { Mode = "Images", IntervalSeconds = 1, TransitionMilliseconds = 100 };
+                Call(window, "ShowLogo");
+                var output = Field<ProjectionSurface>(window, "_output");
+                Until(() => !output.IsTransitioning, "Initial static logo did not settle");
+                Click("BlackoutButton");
+                Until(() => session.IsBlackout && !output.IsTransitioning, "Blackout did not settle");
+
+                RunLogoEditor(editor =>
+                {
+                    Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoModeAnimated").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                });
+                Check(session.IsBlackout && !session.IsTextHidden, "Saving Animated Logo auto-projected out of blackout");
+                Check(preview.ActiveAnimatedLogoView is not null && session.Prepared?.FilePath is null,
+                    "Saving Animated Logo while in blackout did not preview the animated logo");
+
+                logoButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(session.IsBlackout && preview.ActiveAnimatedLogoView is not null && session.Prepared?.FilePath is null,
+                    "Selecting Logo tile while Animated mode is saved showed a static logo in Preview");
+
+                // 2. Project Animated Logo to Live -> then switch to Normal Logo picking secondImagePath -> stays Animated Live, Preview shows secondImagePath
+                Call(window, "ProjectPreparedFromInput");
+                Until(() => session.IsTextHidden && !session.IsBlackout && output.ActiveAnimatedLogoView is not null && !output.IsTransitioning,
+                    "Projecting prepared Animated Logo did not send it live");
+
+                RunLogoEditor(editor =>
+                {
+                    Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoModeImages").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var list = Field<ListBox>(editor, "_gallery");
+                    list.SelectedIndex = editor.Images.IndexOf(secondImagePath);
+                });
+                Check(session.IsTextHidden && !session.IsBlackout && output.ActiveAnimatedLogoView is not null
+                    && !Field<LogoSlideshow>(window, "_logoSlides").IsRunning,
+                    "Saving Normal Logo while Animated Logo was live auto-projected onto live output");
+                Check(session.Prepared?.FilePath == secondImagePath && Field<bool>(window, "_independentScenePreview")
+                    && preview.ActiveAnimatedLogoView is null,
+                    "Saving Normal Logo did not preview the exact selected image");
+
+                logoButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(session.Prepared?.FilePath == secondImagePath && output.ActiveAnimatedLogoView is not null,
+                    "Clicking Logo tile lost the newly saved static logo preview");
+
+                Call(window, "ProjectPreparedFromInput");
+                Until(() => session.IsTextHidden && !session.IsBlackout && output.ActiveAnimatedLogoView is null
+                    && output.BackgroundImagePath == secondImagePath && !output.IsTransitioning,
+                    "Projecting prepared Normal Logo did not send the exact selected image to live");
+                Check(Field<string?>(window, "_logoCurrentPath") == secondImagePath,
+                    "Live static logo did not start on the selected image");
+
+                // 3. Reverse: Live on Normal Logo (rotating) -> switch to Animated Logo -> stays Normal Live even across rotation, Preview shows Animated
+                workspace.BackgroundImages = [imagePath, secondImagePath];
+                workspace.BackgroundImagePath = imagePath;
+                workspace.LogoPlayback = new LogoPlaybackOptions { Mode = "Images", IntervalSeconds = 1, TransitionMilliseconds = 100 };
+                Call(window, "ShowLogo");
+                Until(() => output.BackgroundImagePath == imagePath && !output.IsTransitioning, "Rotating static logo did not start on first image");
+
+                RunLogoEditor(editor =>
+                {
+                    Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoModeAnimated").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                });
+                Check(Field<LogoSlideshow>(window, "_logoSlides").IsRunning && output.ActiveAnimatedLogoView is null,
+                    "Saving Animated Logo while Normal Logo was live auto-projected onto live output");
+                Check(preview.ActiveAnimatedLogoView is not null && Field<bool>(window, "_independentScenePreview"),
+                    "Saving Animated Logo while Normal Logo was live did not preview Animated Logo");
+
+                Until(() => Field<string?>(window, "_logoCurrentPath") == secondImagePath && !output.IsTransitioning,
+                    "Live static logo rotation stopped after saving Animated Logo to preview");
+                Check(output.ActiveAnimatedLogoView is null && output.BackgroundImagePath == secondImagePath,
+                    "Live static logo rotation accidentally triggered the pending Animated Logo");
+                Check(preview.ActiveAnimatedLogoView is not null,
+                    "Live static logo rotation cleared the pending Animated Logo preview");
+
+                Call(window, "ProjectPreparedFromInput");
+                Until(() => session.IsTextHidden && !session.IsBlackout && output.ActiveAnimatedLogoView is not null
+                    && !Field<LogoSlideshow>(window, "_logoSlides").IsRunning && !output.IsTransitioning,
+                    "Projecting prepared Animated Logo from live Normal Logo failed");
             });
             RunLogoEditorTests(window, imagePath, secondImagePath);
+            RunAnimatedLogoTests(window);
         }
         finally
         {
@@ -188,6 +292,203 @@ internal static partial class Program
             Call(window, "SaveWorkspace");
             File.Delete(imagePath);
             File.Delete(secondImagePath);
+        }
+    }
+
+    private static void RunAnimatedLogoTests(MainWindow window)
+    {
+        var session = Field<PresentationSession>(window, "_session");
+        var workspace = Field<WorkspaceData>(window, "_workspace");
+        var oldBackground = workspace.BackgroundImagePath;
+        var oldImages = workspace.BackgroundImages.ToList();
+        var oldLogoOptions = workspace.LogoPlayback;
+        try
+        {
+            Test("Logo animated group configures, projects sin fondo without static images, stays alive and exits cleanly", () =>
+            {
+                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                Directory.CreateDirectory(captureDir);
+
+                // 1. Switch LogoSettingsDialog to Animated group, capture UI in settled celestial state, and save
+                var editor = new LogoSettingsDialog([], null, new LogoPlaybackOptions()) { Owner = window };
+                Exception? dlgError = null;
+                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoModeAnimated")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Call(editor, "StopAnimatedPreview");
+                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
+                        preview.SeekForCapture(editor.Options, 1.0, 4.2);
+                        editor.UpdateLayout(); PumpFor(40);
+                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-animated.png"));
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    catch (Exception ex) { dlgError = ex; }
+                    finally { if (editor.IsVisible) editor.DialogResult = false; }
+                }));
+                var saved = editor.ShowDialog();
+                if (dlgError is not null) throw dlgError;
+                Check(saved == true && editor.Options.IsAnimated && editor.Options.ChurchName == "Batey Ginebra",
+                    "Animated LogoSettingsDialog did not save Animated mode");
+
+                // 2. Open 1280x720 ProjectionWindow & project animated logo directly with ZERO static images configured!
+                workspace.BackgroundImages.Clear();
+                workspace.BackgroundImagePath = null;
+                workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 1600 };
+
+                Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
+                var outputWindow = Field<Window?>(window, "_outputWindow");
+                Check(outputWindow is not null, "Animated logo test failed to open ProjectionWindow");
+                outputWindow!.WindowState = WindowState.Normal;
+                outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
+
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Versículo En Vivo", Body = "Lámpara es a mis pies tu palabra" }, null);
+                Call(window, "ProjectPrepared");
+                var output = Field<ProjectionSurface>(window, "_output");
+                Until(() => !output.IsTransitioning, "Live cue before animated logo did not settle");
+
+                Check((bool)Call(window, "ShowLogo")!, "Animated Logo failed when no static images were configured");
+                Until(() => !output.IsTransitioning, "Animated logo entrance did not complete");
+                var liveView = output.ActiveAnimatedLogoView;
+                Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating && liveView.EntranceProgress >= 0.999,
+                    "Animated logo did not remain live and continuously animating after entrance");
+
+                // 3. Deterministic 1280x720 visual captures of key frames (sin fondo rise, shake, and settled live celestial state!)
+                liveView!.SeekForCapture(workspace.LogoPlayback, 0.28, 0.75);
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-rise.png"));
+
+                liveView.SeekForCapture(workspace.LogoPlayback, 0.46, 1.24);
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-shake.png"));
+
+                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 4.2);
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-settled.png"));
+
+                // 4. Dedicated RadiantSlam exit animation runs over the incoming scene and cleans up completely
+                liveView.ShowSettled(workspace.LogoPlayback);
+                workspace.LogoPlayback = workspace.LogoPlayback with { UseAnimatedExit = true, ExitMilliseconds = 1150 };
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Siguiente bloque", Body = "Contenido posterior" }, null);
+                Call(window, "ProjectPrepared");
+                Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1150,
+                    "RadiantSlam did not start its dedicated animated exit transition");
+                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.34, 4.2);
+                outputWindow.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-radiant-open.png"));
+                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.64, 4.2);
+                outputWindow.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-radiant-lift.png"));
+                liveView.StartExit(workspace.LogoPlayback, externalProgressSync: true);
+                Until(() => session.Live?.Title == "Siguiente bloque" && !output.IsTransitioning, "Next cue did not replace animated logo");
+                Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Animated logo remained active after projecting next cue");
+
+                // 5. Emergency Cut bypasses animated exit immediately
+                Check((bool)Call(window, "ShowLogo")!, "Animated logo did not re-enter for Cut test");
+                Until(() => !output.IsTransitioning, "Animated logo re-entry did not finish");
+                var prevTransitions = workspace.Transitions;
+                workspace.Transitions = new TransitionOptions { Kind = "Cut", AudioFadeInMilliseconds = 0, AudioFadeOutMilliseconds = 0 };
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Corte rápido", Body = "Emergencia" }, null);
+                Call(window, "ProjectPrepared");
+                Check(!output.IsTransitioning && output.ActiveAnimatedLogoView is null, "Cut did not bypass animated logo exit immediately");
+                workspace.Transitions = prevTransitions;
+            });
+
+            Test("Logo Stop-Motion 3-spin style configures, projects sin fondo, captures collage, and auto-pauses after 60s", () =>
+            {
+                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                Directory.CreateDirectory(captureDir);
+
+                // 1. Open LogoSettingsDialog, switch to Animated -> StopMotionSpin, capture UI and save
+                var editor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }) { Owner = window };
+                Exception? dlgError = null;
+                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_StopMotionSpin")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Call(editor, "StopAnimatedPreview");
+                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
+                        preview.SeekForCapture(editor.Options, 1.0, 3.5);
+                        editor.UpdateLayout(); PumpFor(40);
+                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-stopmotion.png"));
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    catch (Exception ex) { dlgError = ex; }
+                    finally { if (editor.IsVisible) editor.DialogResult = false; }
+                }));
+                var saved = editor.ShowDialog();
+                if (dlgError is not null) throw dlgError;
+                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsStopMotion
+                    && editor.Options.StopMotionPauseAfterSeconds == 60 && editor.Options.StopMotionFps == 12,
+                    "StopMotionSpin did not save default 12 FPS and 60s auto-pause options");
+
+                // 2. Project Stop-Motion animated logo live with ZERO static images
+                workspace.BackgroundImages.Clear();
+                workspace.BackgroundImagePath = null;
+                workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 1600 };
+
+                Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
+                var outputWindow = Field<Window?>(window, "_outputWindow");
+                Check(outputWindow is not null, "Stop-Motion logo test failed to open ProjectionWindow");
+                outputWindow!.WindowState = WindowState.Normal;
+                outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
+
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Salmos 23", Body = "Jehová es mi pastor; nada me faltará." }, null);
+                Call(window, "ProjectPrepared");
+                var output = Field<ProjectionSurface>(window, "_output");
+                Until(() => !output.IsTransitioning, "Live cue before Stop-Motion logo did not settle");
+
+                Check((bool)Call(window, "ShowLogo")!, "Stop-Motion animated logo failed to start");
+                Until(() => !output.IsTransitioning, "Stop-Motion entrance did not complete");
+                var liveView = output.ActiveAnimatedLogoView;
+                Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating && !liveView.IsAutoPaused,
+                    "Stop-Motion logo was not actively animating right after entrance");
+
+                // 3. Deterministic 1280x720 captures: mid-3-spin (sin fondo), settled live Stop-Motion, and auto-paused after 60s
+                liveView!.SeekForCapture(workspace.LogoPlayback, 0.31, 1.0);
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-spin.png"));
+
+                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 3.5);
+                Check(!liveView.IsAutoPaused, "Stop-Motion logo auto-paused prematurely at 3.5s");
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-settled.png"));
+
+                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 61.0);
+                Check(liveView.IsAutoPaused, "Stop-Motion logo did not auto-pause past 60s");
+                outputWindow.UpdateLayout(); PumpFor(40);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-paused.png"));
+
+                // 4. Dedicated Stop-Motion exit wakes up from auto-pause, peels collage corners, spins 2x sin fondo, and cleans up
+                workspace.LogoPlayback = workspace.LogoPlayback with { UseAnimatedExit = true, ExitMilliseconds = 1150 };
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Stop-Motion", Body = "Cierre limpio" }, null);
+                Call(window, "ProjectPrepared");
+                Check(output.IsTransitioning && liveView.IsExiting && !liveView.IsAutoPaused && output.PresentedTransitions.DurationMilliseconds == 1150,
+                    "Stop-Motion logo did not wake and launch its dedicated exit animation");
+                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.30, 3.5);
+                outputWindow.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-stopmotion-peel.png"));
+                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.62, 3.5);
+                outputWindow.UpdateLayout(); PumpFor(30);
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-stopmotion-spin.png"));
+                liveView.StartExit(workspace.LogoPlayback, externalProgressSync: true);
+                Until(() => session.Live?.Title == "Después de Stop-Motion" && !output.IsTransitioning, "Next cue did not replace Stop-Motion logo");
+                Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Stop-Motion logo stayed active after next cue");
+            });
+        }
+        finally
+        {
+            Call(window, "CloseOutput");
+            workspace.BackgroundImagePath = oldBackground;
+            workspace.BackgroundImages = oldImages;
+            workspace.LogoPlayback = oldLogoOptions;
+            Call(window, "SaveWorkspace");
         }
     }
 }

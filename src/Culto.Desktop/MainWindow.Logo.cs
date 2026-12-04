@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Culto.Core;
 using Culto.Desktop.Dialogs;
+using Culto.Desktop.Services;
 
 namespace Culto.Desktop;
 
@@ -15,8 +16,33 @@ public partial class MainWindow
     private readonly HashSet<string> _logoUnavailable = new(StringComparer.OrdinalIgnoreCase);
     private bool _logoTimerInitialized, _logoAwaitingOutput;
     private string? _logoCurrentPath;
+    private LogoPlaybackOptions? _liveLogoOptions;
+    private string? _liveLogoStartingPath;
+    private string[] _liveLogoPaths = [];
 
+    private bool IsLogoCurrentlyLive => _output is not null && _session.IsTextHidden && !_session.IsBlackout;
+    private LogoPlaybackOptions ActiveLiveLogoOptions => (_liveLogoOptions ?? _workspace.LogoPlayback).Normalize();
     private string? CurrentBackgroundPath => _logoSlides.IsRunning ? _logoCurrentPath : _workspace.BackgroundImagePath;
+
+    private bool DoesLiveLogoMatchConfigured()
+    {
+        if (!IsLogoCurrentlyLive) return false;
+        var configured = _workspace.LogoPlayback.Normalize();
+        if (ActiveLiveLogoOptions != configured) return false;
+        if (configured.IsAnimated) return true;
+        if (!_logoSlides.IsRunning) return false;
+        var available = AvailableLogoPaths().ToArray();
+        var initial = InitialLogoPath();
+        return string.Equals(_liveLogoStartingPath, initial, StringComparison.OrdinalIgnoreCase)
+            && _liveLogoPaths.SequenceEqual(available, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private void ClearLiveLogoState()
+    {
+        _liveLogoOptions = null;
+        _liveLogoStartingPath = null;
+        _liveLogoPaths = [];
+    }
 
     private void LogoRightClick(object sender, MouseButtonEventArgs e)
     {
@@ -43,10 +69,67 @@ public partial class MainWindow
             _workspace.LogoPlayback = previousOptions;
             return;
         }
-        if (_logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout
-            && !StartLogoPresentation(_logoCurrentPath)) return;
-        SetStatus("Logo guardado.");
+        _logoUnavailable.Clear();
+        var previewed = PreviewConfiguredLogo(activatePanel: false);
+        UpdateNextTransitionIndicator();
+        SetStatus(previewed && !DoesLiveLogoMatchConfigured()
+            ? "Logo guardado en vista previa. Pulsa Proyectar para enviarlo a pantalla."
+            : "Logo guardado.");
     }
+
+    private bool PreviewConfiguredLogo(SceneTile? scene = null, bool activatePanel = true, bool reportMissing = false)
+    {
+        var logoScene = scene ?? _workspace.SceneTiles.FirstOrDefault(item => item.Action == "logo")
+            ?? new SceneTile { Id = "logo", Action = "logo", Label = "Logo" };
+        if (ConfiguredSceneActive(logoScene) && DoesLiveLogoMatchConfigured())
+        {
+            FollowLivePreview();
+            _preparedScene = (logoScene.Id, _session.Prepared?.Id);
+            return true;
+        }
+        var logoOptions = _workspace.LogoPlayback.Normalize();
+        if (logoOptions.IsAnimated)
+        {
+            var cue = new Cue { Kind = CueKind.Scene, Title = "Logo animado", Scene = new SceneComposition() };
+            PrepareCue(CopyCue(cue));
+            _preparedScene = (logoScene.Id, _session.Prepared?.Id);
+            _independentScenePreview = true;
+            _previewAnimatedLogo = true;
+            RenderPreparedPreview();
+            if (activatePanel) ActivateWorkspacePanel("preview");
+            return true;
+        }
+        var path = InitialLogoPath();
+        var imageCue = path is not null ? new Cue { Kind = CueKind.Image, Title = "Logo", FilePath = path } : null;
+        if (imageCue is null)
+        {
+            if (IsPreparedLogoScene)
+            {
+                if (_output is not null) FollowLivePreview();
+                else
+                {
+                    _preparedScene = null;
+                    _independentScenePreview = false;
+                    _previewAnimatedLogo = false;
+                    RenderPreparedPreview();
+                }
+            }
+            if (reportMissing) SetStatus("Configura primero el contenido de esta escena.");
+            return false;
+        }
+        if (!CheckMedia(imageCue)) return false;
+        PrepareCue(CopyCue(imageCue));
+        _preparedScene = (logoScene.Id, _session.Prepared?.Id);
+        _independentScenePreview = true;
+        RenderPreparedPreview();
+        if (activatePanel) ActivateWorkspacePanel("preview");
+        return true;
+    }
+
+    private bool IsPreparedLogoScene => _preparedScene is { } prepared
+        && (_session.Prepared?.Id == prepared.CueId || prepared.CueId is null && _session.Prepared is null)
+        && (string.Equals(prepared.Id, "logo", StringComparison.Ordinal)
+            || _workspace.SceneTiles.FirstOrDefault(s => s.Id == prepared.Id)?.Action == "logo");
 
     private IEnumerable<string> AvailableLogoPaths() => _workspace.BackgroundImages
         .Concat(_workspace.BackgroundImagePath is { } selected ? [selected] : Array.Empty<string>())
@@ -77,25 +160,52 @@ public partial class MainWindow
 
     private bool StartLogoPresentation(string? preferredPath)
     {
+        var logoOptions = _workspace.LogoPlayback.Normalize();
+        if (logoOptions.IsAnimated)
+        {
+            StopLogo();
+            if (!EnsureOutput()) return false;
+            _liveLogoOptions = logoOptions;
+            _liveLogoStartingPath = null;
+            _liveLogoPaths = [];
+            _logoCurrentPath = null;
+            _output!.LogoOptions = logoOptions;
+            _session.ShowBackground();
+            _logoAwaitingOutput = true;
+            ApplyBackdropTransition();
+            UpdateSessionLabels();
+            SetStatus("Logo animado");
+            return true;
+        }
+
         var wasActive = _logoSlides.IsRunning && _session.IsTextHidden && !_session.IsBlackout;
         var previousPath = _logoCurrentPath;
         var wasAwaitingOutput = _logoAwaitingOutput;
         StopLogo();
         _logoUnavailable.Clear();
-        var path = _logoSlides.Start(AvailableLogoPaths(), preferredPath, _workspace.LogoPlayback);
+        var availablePaths = AvailableLogoPaths().ToArray();
+        var path = _logoSlides.Start(availablePaths, preferredPath, logoOptions);
         if (path is null)
         {
             if (wasActive && _output is not null)
             {
                 _logoCurrentPath = null;
+                _liveLogoOptions = logoOptions;
+                _liveLogoStartingPath = null;
+                _liveLogoPaths = [];
                 _output.BackgroundImagePath = null;
+                _output.LogoOptions = logoOptions;
                 ApplyBackdropTransition();
             }
             SetStatus("Logo no tiene imágenes disponibles.", true);
             return false;
         }
         if (!EnsureOutput()) { StopLogo(); return false; }
-        if (!TrySelectLogoFrame(path)) { StopLogo(); return false; }
+        if (!TrySelectLogoFrame(path, logoOptions)) { StopLogo(); return false; }
+        _liveLogoOptions = logoOptions;
+        _liveLogoStartingPath = InitialLogoPath();
+        _liveLogoPaths = availablePaths;
+        _output!.LogoOptions = logoOptions;
         if (!_logoTimerInitialized)
         {
             _logoTimerInitialized = true;
@@ -115,14 +225,15 @@ public partial class MainWindow
         return true;
     }
 
-    private bool TrySelectLogoFrame(string path)
+    private bool TrySelectLogoFrame(string path, LogoPlaybackOptions? options = null)
     {
+        var playbackOptions = (options ?? ActiveLiveLogoOptions).Normalize();
         while (true)
         {
             if (CheckMedia(new Cue { Kind = CueKind.Image, Title = "Logo", FilePath = path }))
             { _logoCurrentPath = path; return true; }
             _logoUnavailable.Add(path);
-            var next = _logoSlides.Start(AvailableLogoPaths(), null, _workspace.LogoPlayback);
+            var next = _logoSlides.Start(AvailableLogoPaths(), null, playbackOptions);
             if (next is null) return false;
             path = next;
         }

@@ -23,7 +23,7 @@ public partial class MainWindow
             } : scene.Action;
             var available = cue?.ProgramTitle is { } program ? ProgramTitleAvailable(program) : scene.Action switch
             {
-                "logo" => AvailableLogoPaths().Any(), "blackout" => true,
+                "logo" => _workspace.LogoPlayback.Normalize().IsAnimated || AvailableLogoPaths().Any(), "blackout" => true,
                 _ => cue?.Kind switch
                 {
                     CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.PowerPoint => File.Exists(cue.FilePath),

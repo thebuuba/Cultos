@@ -31,7 +31,8 @@ public sealed partial class TransitionDialog
         _presetName = new TextBox { Name = "TransitionPresetName", MaxLength = 80, Text = "Nueva transición" };
         System.Windows.Automation.AutomationProperties.SetName(_presetName, "Nombre de la transición");
         _presetList = new ListBox { Name = "TransitionLibrary", SelectedValuePath = "Tag", Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0) };
-        _presetList.SelectionChanged += (_, _) => { if (!_loadingPresets) _presetPicker.SelectedValue = _presetList.SelectedValue; };
+        _presetList.SelectionChanged += (_, _) => { if (!_loadingPresets) { _presetPicker.SelectedValue = _presetList.SelectedValue; SetActiveView(false); } };
+        _presetList.PreviewMouseLeftButtonUp += (_, _) => { if (_showingRoutingView) SetActiveView(false); };
         parent.Children.Add(_presetList); RefreshPresetPicker();
     }
     private void RefreshPresetPicker()
@@ -78,11 +79,11 @@ public sealed partial class TransitionDialog
         var baseName = name; var suffix = 1;
         while (_presets.Any(p => p.Name == name)) { name = baseName + (suffix == 1 ? " (copia)" : $" (copia {suffix})"); suffix++; }
         var preset = new TransitionPreset { Name = name, Options = Options };
-        _presets.Add(preset); _selectedPresetId = preset.Id; RefreshPresetPicker(); RefreshVisuals();
+        _presets.Add(preset); _selectedPresetId = preset.Id; SetActiveView(false); RefreshPresetPicker(); RefreshRoutingUi(); RefreshVisuals();
     }
     private void RemovePreset()
     {
         _presets.RemoveAll(p => p.Id == _selectedPresetId);
-        _selectedPresetId = null; _currentOptions = Options; RefreshPresetPicker(); RefreshVisuals();
+        _selectedPresetId = null; _currentOptions = Options; RefreshPresetPicker(); RefreshRoutingUi(); RefreshVisuals();
     }
 }

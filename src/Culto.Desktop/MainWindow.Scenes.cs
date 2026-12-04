@@ -125,6 +125,7 @@ public partial class MainWindow
         RefreshSceneYouTube();
         RefreshBrowserScene();
         RefreshConfiguredScenes();
+        UpdateNextTransitionIndicator();
     }
 
     private static void RefreshSceneMedia(Cue? cue, CueThumbnail thumbnail, TextBlock title, string empty)
@@ -148,6 +149,7 @@ public partial class MainWindow
         _workspace.ActiveTransitionPresetId = preset?.Id;
         if (!SaveWorkspace()) { _workspace.Transitions = previous; _workspace.ActiveTransitionPresetId = previousActive; RefreshSceneChoices(); return; }
         if (_output is not null) _output.Transitions = _workspace.Transitions;
+        UpdateNextTransitionIndicator();
         SetStatus("Transición del sistema guardada.");
     }
 }

@@ -20,9 +20,10 @@ public sealed partial class TransitionDialog : Window
     private string _savedSignature = "";
     public TransitionOptions Options => _draft.Normalize();
 
-    public TransitionDialog(TransitionOptions options, IEnumerable<TransitionPreset>? presets = null, string? activePresetId = null, string? logoPath = null)
+    public TransitionDialog(TransitionOptions options, IEnumerable<TransitionPreset>? presets = null, string? activePresetId = null, string? logoPath = null, TransitionCenterContext? centerContext = null)
     {
         _logoPath = logoPath;
+        _centerContext = centerContext;
         _draft = options.Normalize(); _currentOptions = _draft.Normalize();
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
@@ -53,15 +54,21 @@ public sealed partial class TransitionDialog : Window
     private IEnumerable<object?> BuildEditor(IEnumerable<TransitionPreset>? presets, string? activePresetId)
     {
         var root = new Grid { IsHitTestVisible = false }; root.RowDefinitions.Add(new RowDefinition()); root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(218) }); body.ColumnDefinitions.Add(new ColumnDefinition());
+        var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) }); body.ColumnDefinitions.Add(new ColumnDefinition());
         root.Children.Add(body); Content = root;
         var sidebar = new StackPanel { Margin = new Thickness(16, 22, 16, 16) };
         var sideHost = new Border { Background = SidebarBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 0, 1, 0),
             Child = new ScrollViewer { Content = sidebar, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled } };
-        body.Children.Add(sideHost); BuildPresetControls(sidebar, presets, activePresetId);
+        body.Children.Add(sideHost);
+        BuildRoutingSidebarEntry(sidebar);
+        BuildPresetControls(sidebar, presets, activePresetId);
+        InitRoutingState(_centerContext);
+        var rightHost = new Grid();
+        Grid.SetColumn(rightHost, 1); body.Children.Add(rightHost);
         var fields = new StackPanel { Margin = new Thickness(26, 22, 26, 22) };
-        var scroll = new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetColumn(scroll, 1); body.Children.Add(scroll);
+        _editorScroll = new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        rightHost.Children.Add(_editorScroll);
+        BuildRoutingPanel(rightHost);
         var header = new Grid { Margin = new Thickness(0, 0, 0, 22) };
         header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         _presetName.FontFamily = FontFamily; _presetName.FontSize = 27; _presetName.FontWeight = FontWeights.SemiBold; _presetName.Background = Brushes.Transparent;
@@ -185,6 +192,8 @@ public sealed partial class TransitionDialog : Window
         actions.Children.Add(cancel); actions.Children.Add(save); DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
         var footerFrame = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
         Grid.SetRow(footerFrame, 1); root.Children.Add(footerFrame); Content = root; _refreshEditor();
+        RefreshRoutingUi();
+        SetActiveView(_showingRoutingView);
         _savedSignature = DraftSignature(); RefreshDirtyState();
         root.IsHitTestVisible = true;
     }
@@ -192,10 +201,14 @@ public sealed partial class TransitionDialog : Window
     {
         Options, ActivePresetId,
         Presets = _presets.Select(p => p.Id == _selectedPresetId ? p with
-        { Options = Options, Name = string.IsNullOrWhiteSpace(_presetName.Text) ? p.Name : _presetName.Text.Trim() } : p)
+        { Options = Options, Name = string.IsNullOrWhiteSpace(_presetName.Text) ? p.Name : _presetName.Text.Trim() } : p),
+        Routing = _routingDraft,
+        Bible = _bibleDraft,
+        Logo = _logoDraft,
+        SceneTiles = _sceneTilesDraft?.Select(s => new { s.Id, s.TransitionPresetId })
     });
     private void RefreshDirtyState() => _dirtyLabel.Text = DraftSignature() == _savedSignature ? "Todo guardado" : "Cambios sin guardar";
-    private void RefreshVisuals() { _refreshEditor(); RefreshDirtyState(); }
+    private void RefreshVisuals() { _refreshEditor(); UpdateRoutingNavVisuals(); RefreshDirtyState(); }
 
     private Slider AddTimingCard(Panel parent, string title, string name, string glyph, int min, int max, int current, Brush color, Action<int> set)
     {

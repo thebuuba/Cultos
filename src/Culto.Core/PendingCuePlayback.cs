@@ -14,11 +14,13 @@ public sealed class PendingCuePlayback
     private BibleVisualStyle _bibleStyle = new();
     public TransitionOptions Transitions => _transitions with { };
     public BibleVisualStyle BibleStyle => _bibleStyle with { };
+    public bool UseSeparateBibleEntry { get; private set; }
 
-    public long Begin(TransitionOptions? transitions = null, BibleVisualStyle? bibleStyle = null)
+    public long Begin(TransitionOptions? transitions = null, BibleVisualStyle? bibleStyle = null, bool useSeparateBibleEntry = false)
     {
         _transitions = (transitions ?? new()).Normalize();
         _bibleStyle = (bibleStyle ?? new()).Normalize();
+        UseSeparateBibleEntry = useSeparateBibleEntry;
         Token++; IsPending = true; IsPresented = false; Intent = default;
         return Token;
     }

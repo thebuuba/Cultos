@@ -136,7 +136,8 @@ public partial class MainWindow
                     return new(changed, changed ? "Contenido actualizado." : "No hay otro elemento en esa dirección.");
                 case "blackout": ShowBlackBackdrop(); break;
                 case "background":
-                    return new(ShowLogo(), _logoSlides.IsRunning ? "Logo en pantalla." : "Logo no tiene imágenes disponibles.");
+                    var shown = ShowLogo();
+                    return new(shown, shown ? "Logo en pantalla." : "Logo no tiene imágenes disponibles.");
                 case "pause": TogglePause(); break;
                 case "restart": RestartMedia(); break;
                 case "volume": VolumeSlider.Value = Math.Clamp(command.Value ?? 80, 0, 100); break;

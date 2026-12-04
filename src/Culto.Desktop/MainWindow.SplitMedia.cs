@@ -24,7 +24,9 @@ public partial class MainWindow
         _pendingCuePlayback.Cancel(); CancelPowerPointAudioFade();
         _videoListPlayback.Cancel(); _videoListAfter.IsChecked = false;
         _preserveAudioForBackdrop = _session.IsTextHidden || _session.IsBlackout;
-        _output!.Transitions = CurrentTransitions;
+        var resolved = ResolveTransitionFor(cue);
+        _output!.Transitions = resolved.Options;
+        _output.UseSeparateBibleEntryTransition = resolved.IsBibleEntry;
         _output.PlayAudioKeepingVisual(CopyCue(cue));
         _independentScenePreview = true;
         RenderPreparedPreview();
@@ -53,7 +55,9 @@ public partial class MainWindow
             _pendingCuePlayback.Cancel(); CancelPowerPointAudioFade();
             _videoListPlayback.Cancel(); _videoListAfter.IsChecked = false;
             _preserveAudioForBackdrop = _session.IsTextHidden || _session.IsBlackout;
-            _output.Transitions = CurrentTransitions;
+            var resolved = ResolveTransitionFor(cue);
+            _output.Transitions = resolved.Options;
+            _output.UseSeparateBibleEntryTransition = resolved.IsBibleEntry;
             _output.PlayAudioKeepingVisual(CopyCue(cue));
             SchedulePlayedSearchReset(cue);
             _isPaused = false;
@@ -72,7 +76,7 @@ public partial class MainWindow
     {
         var previous = _preserveAudioForBackdrop;
         _preserveAudioForBackdrop = true;
-        if (StartLogoPresentation(_workspace.BackgroundImagePath)) return true;
+        if (StartLogoPresentation(InitialLogoPath())) return true;
         _preserveAudioForBackdrop = previous; return false;
     }
 

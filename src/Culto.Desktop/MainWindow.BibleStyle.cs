@@ -61,6 +61,7 @@ public partial class MainWindow
             _preparedBibleStyleChanged = true;
             RenderPreparedPreview();
         }
+        UpdateNextTransitionIndicator();
         SetStatus("Estilo de la Biblia guardado.");
         return true;
     }
@@ -71,7 +72,7 @@ public partial class MainWindow
         QueueLiveCue();
     }
 
-    private void ShowLiveCueCore(TransitionOptions transitions, BibleVisualStyle bibleStyle)
+    private void ShowLiveCueCore(TransitionOptions transitions, BibleVisualStyle bibleStyle, bool useSeparateBibleEntry = false)
     {
         if (_output is null) return;
         var preserve = _preserveAudioForNextCue;
@@ -81,7 +82,9 @@ public partial class MainWindow
         var cue = ApplyPendingStartTime(EnrichBiblePageContext(WithYouTubeLayout(_session.Live)), pendingStart);
         _output.BibleStyle = bibleStyle;
         _output.Transitions = transitions;
+        _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
         _output.BackgroundImagePath = CurrentBackgroundPath;
+        _output.LogoOptions = ActiveLiveLogoOptions;
         ParkPowerPointOutput();
         if (cue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame) cue = frame;
         if (_session.IsTextHidden && !_session.IsBlackout && _logoSlides.IsRunning)
