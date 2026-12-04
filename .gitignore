@@ -3,6 +3,7 @@
 **/obj/
 artifacts/
 Respaldos/
+Animaciones/
 .superpowers/
 *.user
 *.suo
