@@ -9,7 +9,7 @@ namespace Culto.Desktop;
 public partial class MainWindow
 {
     private PowerPointPresentation? _powerPoint, _pendingPowerPoint;
-    private readonly DispatcherTimer _powerPointTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private readonly DispatcherTimer _powerPointTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
     private bool _powerPointTimerReady;
     private Cue? _powerPointCue, _powerPointEntryFrame;
     private bool _powerPointOnAir, _powerPointWaitingForTransition, _powerPointResumePaused;
@@ -54,9 +54,26 @@ public partial class MainWindow
             _powerPointTimer.Tick += (_, _) =>
             {
                 if (_session.IsBlackout || _session.IsTextHidden) return;
-                if (_output?.IsTransitioning == true) return;
+                if (_session.Live?.Kind != CueKind.PowerPoint) { _powerPointTimer.Stop(); return; }
+                // Pre-start the pending slideshow offscreen while the visual transition is still running
+                // so that the handoff on the final frame is instantaneous (< 5 ms).
+                if (_output?.IsTransitioning == true)
+                {
+                    if (_pendingPowerPoint is { } prestart && !prestart.IsRunning)
+                    {
+                        try
+                        {
+                            prestart.SetAudioMasterVolume((int)VolumeSlider.Value);
+                            prestart.SetAudioGain(0);
+                            prestart.Start(null, keepOnScreen: false);
+                            if (_powerPointRequestedStart > 1) prestart.GoToSlide(Math.Min(_powerPointRequestedStart, prestart.SlideCount));
+                            prestart.SetPaused(true);
+                        }
+                        catch (Exception error) { StopPowerPointOutput(); SetStatus("PowerPoint: " + error.Message, true); }
+                    }
+                    return;
+                }
                 _powerPointTimer.Stop();
-                if (_session.Live?.Kind != CueKind.PowerPoint) return;
                 var starting = _pendingPowerPoint is not null;
                 var presentation = _pendingPowerPoint ?? _powerPoint;
                 if (presentation is null) return;
@@ -73,16 +90,17 @@ public partial class MainWindow
                     }
                     presentation.SetAudioMasterVolume((int)VolumeSlider.Value);
                     presentation.SetAudioGain(0);
-                    if (starting)
+                    var wasPrestarted = starting && presentation.IsRunning;
+                    if (starting && !wasPrestarted)
                     {
-                        presentation.Start(_outputDisplay);
+                        presentation.Start(_outputDisplay, keepOnScreen: true);
                         if (_powerPointRequestedStart > 1) presentation.GoToSlide(Math.Min(_powerPointRequestedStart, presentation.SlideCount));
                     }
                     if (!ReferenceEquals(presentation, _powerPoint) || request != _pendingCuePlayback.Token) return;
                     var intent = _pendingCuePlayback.Complete(request) ?? new CuePlaybackIntent(true, false);
                     _isPaused = _session.IsBlackout || _session.IsTextHidden || intent.IsPaused;
                     if (intent.Restart) presentation.Restart();
-                    if (_isPaused || !starting) presentation.SetPaused(_isPaused);
+                    if (_isPaused || !starting || wasPrestarted) presentation.SetPaused(_isPaused);
                     _powerPointCue = _session.Live!.Copy();
                     _powerPointWaitingForTransition = false;
                     PowerPointPauseButton.Content = _isPaused ? "Continuar" : "Pausar";
@@ -114,19 +132,29 @@ public partial class MainWindow
         {
             if (_powerPointOnAir && _powerPointCue is { } cue)
             {
-                // Seed the compositor before detaching the native HWND.
+                // Seed the compositor before detaching the native HWND so the outgoing transition
+                // starts from the exact current slide pixels without revealing the Windows desktop.
                 _powerPointResumePaused = _powerPoint.IsPaused;
                 var frame = PowerPointFrame(_powerPoint, cue, _powerPoint.SlideIndex);
                 _output?.ShowCue(frame);
+                _output?.UpdateLayout();
                 if (_pendingPowerPoint is null) _powerPointEntryFrame = frame;
             }
         }
         catch (Exception error) { SetStatus("No se pudo capturar el fotograma de PowerPoint: " + error.Message, true); }
         try
         {
-            if (_outputWindow is not null && !_outputWindow.IsVisible) _outputWindow.Show();
+            // Raise the HDMI shield window ABOVE PowerPoint BEFORE moving PowerPoint offscreen
+            // so the Windows desktop wallpaper can never flash between frames.
+            if (_outputWindow is not null)
+            {
+                _outputWindow.AllowedOverlayHandle = IntPtr.Zero;
+                if (!_outputWindow.IsVisible) _outputWindow.Show();
+                _outputWindow.UpdateLayout();
+                _outputWindow.EnsureTopmost();
+            }
             ReleasePowerPointMonitors();
-            _powerPoint.Place(null); _powerPointOnAir = false;
+            _powerPoint.Place(null, keepOnScreen: false); _powerPointOnAir = false;
             _powerPoint.SetPaused(true); _powerPoint.SetAudioGain(0);
         }
         catch (Exception error)
@@ -159,19 +187,31 @@ public partial class MainWindow
         LiveMonitor.SetNativeSource(IntPtr.Zero);
         _powerPointModerator?.Monitor.SetMirrorSource(null);
         _powerPointModerator?.Monitor.SetNativeSource(IntPtr.Zero);
-        _powerPoint.Place(hidden ? null : _outputDisplay, keepOnScreen: !hidden);
         _powerPointOnAir = !hidden;
         if (hidden)
         {
+            if (_outputWindow is not null)
+            {
+                _outputWindow.AllowedOverlayHandle = IntPtr.Zero;
+                if (!_outputWindow.IsVisible) _outputWindow.Show();
+                _outputWindow.EnsureTopmost();
+            }
+            _powerPoint.Place(null, keepOnScreen: false);
             LiveMonitor.SetNativeSource(IntPtr.Zero);
-            if (_outputWindow is not null && !_outputWindow.IsVisible) _outputWindow.Show();
         }
         else
         {
-            _outputWindow?.Hide();
-            // Keep screenClass as an unowned top-level window (on HDMI or offscreen at full HD)
-            // and mirror it directly via DWM thumbnails so native transitions stay smooth and
-            // never pause when operator windows activate, resize or minimize.
+            // Never hide _outputWindow on HDMI: keep it permanently visible underneath as an opaque
+            // TOPMOST shield covering the entire projector so the Windows desktop never flashes.
+            _powerPoint.Place(_outputDisplay, keepOnScreen: true);
+            if (_outputWindow is not null)
+            {
+                if (!_outputWindow.IsVisible) _outputWindow.Show();
+                _outputWindow.AllowedOverlayHandle = _outputDisplay is not null ? _powerPoint.Handle : IntPtr.Zero;
+                _outputWindow.EnsureTopmost();
+            }
+            // Keep screenClass as an unowned top-level window (on HDMI or anchored at 60 FPS locally)
+            // and mirror it directly via DWM thumbnails so native transitions stay smooth.
             LiveMonitor.SetNativeSource(_powerPoint.Handle);
             if (!_isPaused) _powerPoint.EnsureRunning();
         }
@@ -185,6 +225,12 @@ public partial class MainWindow
         if (!keepCueRequest) _pendingCuePlayback.Cancel();
         _powerPointTimer.Stop();
         if (!keepPending) { _pendingPowerPoint?.Dispose(); _pendingPowerPoint = null; }
+        if (_outputWindow is not null)
+        {
+            _outputWindow.AllowedOverlayHandle = IntPtr.Zero;
+            if (!_outputWindow.IsVisible) _outputWindow.Show();
+            _outputWindow.EnsureTopmost();
+        }
         LiveMonitor.SetMirrorSource(null);
         LiveMonitor.SetNativeSource(IntPtr.Zero);
         _powerPointModerator?.Monitor.SetMirrorSource(null);
@@ -196,7 +242,6 @@ public partial class MainWindow
         if (!keepPending) _powerPointEntryFrame = null;
         _powerPointOnAir = _powerPointWaitingForTransition = _powerPointResumePaused = false;
         UpdatePowerPointModerator();
-        if (_outputWindow is not null && !_outputWindow.IsVisible) _outputWindow.Show();
     }
 
     private void AdvancePresentation(int direction)

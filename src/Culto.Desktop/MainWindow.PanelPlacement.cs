@@ -25,18 +25,35 @@ public partial class MainWindow
         {
             menu.Items.Clear();
             if (title.Model is not LayoutAnchorable source) return;
-            foreach (var (label, position) in new[] { ("Colocar encima de", "top"), ("Colocar debajo de", "bottom"),
-                ("Colocar a la izquierda de", "left"), ("Colocar a la derecha de", "right"), ("Agrupar con", "tab") })
+            var targets = WorkspaceDock.Layout.Descendents().OfType<LayoutAnchorable>()
+                .Where(p => !p.IsHidden && p.ContentId != source.ContentId && p.ContentId is not ("preview" or "output"))
+                .Select(p => p.ContentId)
+                .ToArray();
+
+            var moveMenu = new MenuItem { Header = "Mover panel", IsEnabled = targets.Length > 0 };
+            foreach (var (label, position) in new[] { ("Encima de", "top"), ("Debajo de", "bottom"),
+                ("A la izquierda de", "left"), ("A la derecha de", "right") })
             {
                 var direction = new MenuItem { Header = label };
-                foreach (var id in WorkspaceDock.Layout.Descendents().OfType<LayoutAnchorable>().Where(p => !p.IsHidden && p.ContentId != source.ContentId && p.ContentId is not ("preview" or "output")).Select(p => p.ContentId))
+                foreach (var id in targets)
                 {
                     var target = new MenuItem { Header = WorkspaceLayouts.Title(id) };
                     target.Click += (_, _) => PlaceWorkspacePanel(source.ContentId, id, position);
                     direction.Items.Add(target);
                 }
-                menu.Items.Add(direction);
+                moveMenu.Items.Add(direction);
             }
+            menu.Items.Add(moveMenu);
+
+            var groupMenu = new MenuItem { Header = "Agrupar con", IsEnabled = targets.Length > 0 };
+            foreach (var id in targets)
+            {
+                var target = new MenuItem { Header = WorkspaceLayouts.Title(id) };
+                target.Click += (_, _) => PlaceWorkspacePanel(source.ContentId, id, "tab");
+                groupMenu.Items.Add(target);
+            }
+            menu.Items.Add(groupMenu);
+
             menu.Items.Add(new Separator());
             var floating = new MenuItem { Header = source.IsFloating ? "Acoplar" : "Desacoplar", IsEnabled = source.CanFloat };
             floating.Click += (_, _) =>
@@ -45,7 +62,12 @@ public partial class MainWindow
                 WorkspaceDock.UpdateLayout(); SaveDockLayout();
             };
             menu.Items.Add(floating);
-            var hide = new MenuItem { Header = "Cerrar panel", IsEnabled = source.CanHide };
+            var hide = new MenuItem
+            {
+                Header = "Ocultar panel",
+                IsEnabled = source.CanHide,
+                Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(252, 165, 165))
+            };
             hide.Click += (_, _) => SetWorkspacePanelVisible(source.ContentId, false);
             menu.Items.Add(hide);
         };

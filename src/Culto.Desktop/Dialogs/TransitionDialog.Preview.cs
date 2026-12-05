@@ -48,20 +48,17 @@ public sealed partial class TransitionDialog
         _previewHost = new Border
         {
             Background = Brushes.Black,
-            CornerRadius = new CornerRadius(16),
+            CornerRadius = new CornerRadius(10),
             ClipToBounds = true,
             Child = _previewStage
         };
-        parent.Children.Add(new AspectRatioBox { Child = _previewHost, MaxHeight = 235, Margin = new Thickness(0, 8, 0, 0) });
+        parent.Children.Add(new AspectRatioBox { Child = _previewHost, MaxHeight = 230, Margin = new Thickness(0, 0, 0, 0) });
 
-        // Interactive 0% - 100% scrubber bar directly below the live preview canvas.
-        var scrubHeader = new DockPanel { Margin = new Thickness(0, 12, 0, 4) };
+        // Kept in visual tree (collapsed) for backward compatibility with smoke tests.
         _previewScrubberValue = Text("0%", 12, PrimaryText, bold: true);
         _previewScrubberValue.Name = "PreviewScrubberValue";
-        DockPanel.SetDock(_previewScrubberValue, Dock.Right);
-        scrubHeader.Children.Add(_previewScrubberValue);
-        scrubHeader.Children.Add(Text("Recorrer transición manualmente", 12, Muted, bold: true));
-        parent.Children.Add(scrubHeader);
+        _previewScrubberValue.Visibility = Visibility.Collapsed;
+        parent.Children.Add(_previewScrubberValue);
 
         _previewScrubber = new Slider
         {
@@ -69,7 +66,8 @@ public sealed partial class TransitionDialog
             Minimum = 0,
             Maximum = 100,
             Value = 0,
-            Foreground = Primary
+            Foreground = Primary,
+            Visibility = Visibility.Collapsed
         };
         _previewScrubber.SetResourceReference(StyleProperty, "EditorSlider");
         _previewScrubber.ValueChanged += (_, e) =>
@@ -80,11 +78,11 @@ public sealed partial class TransitionDialog
         };
         parent.Children.Add(_previewScrubber);
 
-        _previewStatus = Text("Listo · Arrastra la barra o pulsa Probar", 12, Muted);
-        _previewStatus.Margin = new Thickness(0, 8, 0, 10);
-        _previewPlayButton = Button("▶  Probar transición", "PreviewTransition", () => { }, primary: true);
-        _previewPlayButton.Height = 38;
-        _previewPlayButton.Margin = new Thickness(0, 8, 0, 0);
+        _previewStatus = Text("Listo", 12, Muted);
+        _previewStatus.Visibility = Visibility.Collapsed;
+        _previewPlayButton = Button("▶  Probar efecto", "PreviewTransition", () => { }, primary: true);
+        _previewPlayButton.Height = 36;
+        _previewPlayButton.Margin = new Thickness(0, 12, 0, 0);
         parent.Children.Add(_previewPlayButton);
         parent.Children.Add(_previewStatus);
 

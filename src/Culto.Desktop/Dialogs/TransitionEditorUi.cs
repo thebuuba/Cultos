@@ -14,13 +14,13 @@ internal static class TransitionEditorUi
     public static TextBlock Text(string text, double size = 13, Brush? color = null, bool bold = false) => new()
     { Text = text, FontSize = size, Foreground = color ?? TextInk, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
         TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
-    public static Border Card(UIElement child, double padding = 18) => new()
-    { Child = child, Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Padding = new Thickness(padding) };
+    public static Border Card(UIElement child, double padding = 16) => new()
+    { Child = child, Background = PanelBg, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(10), Padding = new Thickness(padding) };
     public static Button Button(string title, string name, Action action, bool primary = false)
     {
         var button = new Button { Content = title, Name = name };
         button.SetResourceReference(FrameworkElement.StyleProperty, "EditorButton");
-        if (primary) { button.Background = Primary; button.BorderBrush = Primary; button.Foreground = Brushes.White; button.FontWeight = FontWeights.SemiBold; }
+        if (primary) { button.Background = Primary; button.Foreground = Brushes.White; button.FontWeight = FontWeights.SemiBold; }
         button.Click += (_, _) => action(); return button;
     }
 }

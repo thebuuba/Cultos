@@ -138,12 +138,18 @@ public partial class MainWindow
             try { PowerPointSlides.SelectedIndex = Math.Clamp(selected - 1, 0, _powerPointSlidePreviews.Count - 1); }
             finally { _updatingPowerPointSlides = false; }
             if (_powerPointSlidePreviews.All(s => s.Image is not null))
+            {
                 PowerPointSlideHint.Text = $"{_powerPointSlidePreviews.Count} diapositivas";
+                PowerPointSlideHint.Visibility = Visibility.Collapsed;
+            }
         }
         PowerPointLiveText.Text = running ? "En pantalla: " + _session.Live!.Title
             : _pendingPowerPoint is not null ? "Preparando presentación…"
             : _powerPoint?.IsRunning == true ? "Disponible en Escenas: " + _powerPointCue?.Title
             : PowerPointAvailable.Value ? "Ninguna presentación en pantalla" : "Instala Microsoft PowerPoint para presentar estos archivos.";
+        PowerPointLiveText.Visibility = !PowerPointAvailable.Value || _pendingPowerPoint is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
         PowerPointPauseButton.Content = _isPaused ? "Continuar" : "Pausar";
         _updatingPowerPointPanel = true;
         try
@@ -160,7 +166,7 @@ public partial class MainWindow
             {
                 PowerPointUsbIndicator.Fill = enabled ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;
                 PowerPointUsbStatus.Text = enabled
-                    ? "Escuchando en segundo plano" : "Activo al proyectar · 2.º plano apagado";
+                    ? "2.º plano activo solo con PowerPoint en pantalla" : "Activo al proyectar · 2.º plano apagado";
             }
         }
         finally { _updatingPowerPointPanel = false; }

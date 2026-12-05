@@ -78,7 +78,7 @@ public sealed class SceneTileDialog : Window
         _color = new TextBox { Name = "SceneColor", Text = _original.Color, MaxLength = 7 };
         DialogUi.Label(appearance, "Color del botón · #RRGGBB", _color); appearance.Children.Add(_color);
         var colors = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) }; appearance.Children.Add(colors);
-        foreach (var color in new[] { "#1A332B", "#0E1117", "#1C2F46", "#36281A", "#3B1D24", "#3A231B", "#263345", "#0D73E8", "#24B27E", "#5B3B78" })
+        foreach (var color in new[] { "#FFFFFF", "#F2FAF6", "#E3F2FD", "#E6F1FE", "#EAEFFF", "#FFF4DF", "#FFEDE4", "#FFF1F3", "#F3E8FF", "#161B24" })
         {
             var swatch = Button("", "", () => _color.Text = color);
             swatch.Width = 36; swatch.Height = 36; swatch.MinHeight = 36; swatch.Padding = new Thickness(0);

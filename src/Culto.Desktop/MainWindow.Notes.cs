@@ -75,6 +75,7 @@ public partial class MainWindow
         NotesOverview.Visibility = Visibility.Collapsed;
         NotesEditor.Visibility = Visibility.Visible;
         NotesSaveState.Text = "Guardado en esta PC";
+        NotesSaveState.Visibility = Visibility.Collapsed;
         UpdateNoteProjectionButton();
     }
 
@@ -107,7 +108,9 @@ public partial class MainWindow
     {
         _notesSaveTimer.Stop();
         if (!_ready) return;
-        NotesSaveState.Text = SaveWorkspace() ? "Guardado en esta PC" : "No se pudo guardar. Revisa el mensaje de la consola.";
+        var saved = SaveWorkspace();
+        NotesSaveState.Text = saved ? "Guardado en esta PC" : "No se pudo guardar. Revisa el mensaje de la consola.";
+        NotesSaveState.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
         if (_editingNote is not null) NotesModifiedText.Text = _editingNote.ModifiedLabel;
         UpdatePrivateNotes();
     }

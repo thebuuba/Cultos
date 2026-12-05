@@ -52,14 +52,19 @@
                         ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                         ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
       <Popup x:Name="PART_Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True"
-             IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="None">
-        <Border Background="#232A34" BorderBrush="#3B4655" BorderThickness="1" CornerRadius="12"
-                Padding="5" Margin="0,5,0,0" MaxHeight="{TemplateBinding MaxDropDownHeight}"
-                MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-          <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
-          </ScrollViewer>
-        </Border>
+             HorizontalOffset="-10" IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="None">
+        <Grid Margin="10,4,12,14">
+          <Border Background="#252D38" CornerRadius="8" IsHitTestVisible="False">
+            <Border.Effect><DropShadowEffect Color="Black" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.52"/></Border.Effect>
+          </Border>
+          <Border Background="#252D38" BorderThickness="0" CornerRadius="8"
+                  Padding="5" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                  MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+            <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+            </ScrollViewer>
+          </Border>
+        </Grid>
       </Popup>
     </Grid>
     <ControlTemplate.Triggers>

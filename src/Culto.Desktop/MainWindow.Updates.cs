@@ -45,6 +45,7 @@ public partial class MainWindow
             _availableUpdate = await _updateClient.CheckAsync(version, _updateCancellation.Token);
             if (_closing) return;
             UpdateAvailableButton.Visibility = _availableUpdate is null ? Visibility.Collapsed : Visibility.Visible;
+            UpdateBottomStatusBarVisibility();
             if (_availableUpdate is { } update)
             {
                 UpdateAvailableButton.Content = $"Versión {update.Version} disponible";

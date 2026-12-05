@@ -16,6 +16,7 @@ public sealed class WorkspaceData
         }
     }
     public bool FirstRunCompleted { get; set; }
+    public bool GuidedTourCompleted { get; set; }
     public bool CheckForUpdatesOnStartup { get; set; } = true;
     public ServicePlan Plan { get; set; } = new();
     public List<Cue> Library { get; set; } = [];
@@ -116,6 +117,11 @@ public sealed class WorkspaceStore
                 }
                 data.SceneTilesVersion = 3;
             }
+            if (data.SceneTilesVersion < 4)
+            {
+                data.SceneTiles = data.SceneTiles.Select(SceneTile.UpgradeToLightDefaultColor).ToList();
+                data.SceneTilesVersion = 4;
+            }
             data.VariedLogoImages ??= [];
             data.VariedLogoPlayback = (data.VariedLogoPlayback ?? LogoPlaybackOptions.CreateDefaultVaried()).Normalize();
             if (data.LogoPlayback is { IsJaPaperCraft: true })
@@ -162,6 +168,7 @@ public sealed class WorkspaceStore
         var items = new List<Cue> { welcome, prayer, closing };
         var initial = new WorkspaceData
         {
+            SceneTilesVersion = SceneTile.CurrentVersion,
             TransitionDefaultsVersion = 1,
             Plan = new ServicePlan { Name = "Mi primer culto", Items = items },
             Library = items.Select(c => new Cue { Title = c.Title, Body = c.Body, Kind = c.Kind }).ToList()
@@ -193,7 +200,7 @@ public sealed class WorkspaceStore
         }).ToList();
     public void Save(WorkspaceData data)
     {
-        data.SceneTilesVersion = 2;
+        data.SceneTilesVersion = SceneTile.CurrentVersion;
         JsonFileStore.Save(Path.Combine(DirectoryPath, "workspace.json"), data);
     }
     public void Archive(ServicePlan plan)

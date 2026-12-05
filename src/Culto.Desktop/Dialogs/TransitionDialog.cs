@@ -33,10 +33,10 @@ public sealed partial class TransitionDialog : Window
         Style = (Style)Application.Current.FindResource(typeof(Window));
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
         Title = "Transiciones";
-        Width = Math.Min(1080, SystemParameters.WorkArea.Width - 40);
-        Height = Math.Min(760, SystemParameters.WorkArea.Height - 40);
-        MinWidth = Math.Min(860, SystemParameters.WorkArea.Width - 40);
-        MinHeight = Math.Min(560, SystemParameters.WorkArea.Height - 40);
+        Width = Math.Min(880, SystemParameters.WorkArea.Width - 40);
+        Height = Math.Min(650, SystemParameters.WorkArea.Height - 40);
+        MinWidth = Math.Min(760, SystemParameters.WorkArea.Width - 40);
+        MinHeight = Math.Min(540, SystemParameters.WorkArea.Height - 40);
         MaxHeight = SystemParameters.WorkArea.Height - 24;
         Background = CanvasBg;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -76,38 +76,34 @@ public sealed partial class TransitionDialog : Window
         topBar.Children.Add(titleStack);
 
         var tabBar = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        _editorTabButton = Button("Transición", "OpenEditorTab", () => SetActiveView(showRouting: false));
+        _editorTabButton = Button("General", "OpenEditorTab", () => SetActiveView(showRouting: false));
         _editorTabButton.Height = 34; _editorTabButton.Padding = new Thickness(16, 0, 16, 0);
         tabBar.Children.Add(_editorTabButton);
         BuildRoutingTabButton(tabBar);
         Grid.SetColumn(tabBar, 1);
         topBar.Children.Add(tabBar);
 
-        var topFrame = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 0, 0, 1), Child = topBar };
+        var topFrame = new Border { Background = PanelBg, Child = topBar };
         root.Children.Add(topFrame);
 
         var bodyHost = new Grid();
         Grid.SetRow(bodyHost, 1);
         root.Children.Add(bodyHost);
 
-        var fields = new StackPanel { Margin = new Thickness(24, 18, 24, 20) };
+        var fields = new StackPanel { Margin = new Thickness(22, 16, 22, 18) };
         _editorScroll = new ScrollViewer { Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         bodyHost.Children.Add(_editorScroll);
         BuildRoutingPanel(bodyHost);
 
-        // Compact 1-row preset toolbar
-        BuildPresetControls(fields, presets, activePresetId);
-        yield return null;
-
         // Visual effect chips
-        fields.Children.Add(Text("Efecto", 14, bold: true));
+        fields.Children.Add(Text("Elige el efecto", 13.5, bold: true));
         var type = new ComboBox { Name = "TransitionKind", SelectedValuePath = "Tag", Visibility = Visibility.Collapsed };
         var effectRow = new WrapPanel { Margin = new Thickness(0, 8, 0, 14) };
         foreach (var info in TransitionCatalog.Effects)
         {
             type.Items.Add(new ComboBoxItem { Tag = info.Kind, Content = info.Name });
             var effect = Button(info.Name, "Effect" + info.Kind, () => type.SelectedValue = info.Kind);
-            effect.Height = 34; effect.MinWidth = 90; effect.Padding = new Thickness(11, 4, 11, 4);
+            effect.Height = 34; effect.MinWidth = 86; effect.Padding = new Thickness(11, 4, 11, 4);
             effect.Margin = new Thickness(0, 0, 6, 6);
             effect.ToolTip = info.Description;
             effectRow.Children.Add(effect); _effects.Add((info.Kind, effect));
@@ -122,20 +118,16 @@ public sealed partial class TransitionDialog : Window
         stage.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 280 });
 
         var previewFields = new StackPanel();
-        previewFields.Children.Add(Text("Vista previa", 14, bold: true));
         BuildTransitionPreview(previewFields);
         yield return null;
-        var previewCard = Card(previewFields, 16);
+        var previewCard = Card(previewFields, 14);
         previewCard.VerticalAlignment = VerticalAlignment.Top;
         stage.Children.Add(previewCard);
 
         var rightColumn = new StackPanel();
-        var durationHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-        _total.Name = "TransitionTotal"; DockPanel.SetDock(_total, Dock.Right);
-        durationHeader.Children.Add(_total);
-        durationHeader.Children.Add(Text("Duración", 14, bold: true));
-        rightColumn.Children.Add(durationHeader);
-        var visualDuration = AddTimingCard(rightColumn, "Velocidad visual", "TransitionDuration", "\uE714", 100, 3000, _draft.DurationMilliseconds, Jade, v => _draft.DurationMilliseconds = v);
+        _total.Name = "TransitionTotal"; _total.Visibility = Visibility.Collapsed;
+        rightColumn.Children.Add(_total);
+        var visualDuration = AddTimingCard(rightColumn, "Duración", "TransitionDuration", "\uE714", 100, 3000, _draft.DurationMilliseconds, Jade, v => _draft.DurationMilliseconds = v);
         yield return null;
 
         _effectInspector = new TransitionEffectInspector(_logoPath);
@@ -147,8 +139,10 @@ public sealed partial class TransitionDialog : Window
         fields.Children.Add(stage);
         yield return null;
 
-        // Collapsible Advanced section (audio fades, Cathedral, Timeline, Move) - closed by default!
+        // Collapsible Advanced section (audio fades, presets, Cathedral, Timeline, Move) - closed by default!
         var advancedStack = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        BuildPresetControls(advancedStack, presets, activePresetId);
+        yield return null;
         var audioGrid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         audioGrid.ColumnDefinitions.Add(new ColumnDefinition());
         audioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
@@ -194,7 +188,7 @@ public sealed partial class TransitionDialog : Window
         _advancedChevron = Text(_advancedExpanded ? "▾" : "▸", 13, Muted, bold: true);
         _advancedChevron.Width = 16;
         advancedHeaderRow.Children.Add(_advancedChevron);
-        advancedHeaderRow.Children.Add(Text("Opciones avanzadas (audio, línea de tiempo y Move)", 13, bold: true));
+        advancedHeaderRow.Children.Add(Text("Opciones avanzadas (audio, presets y Move)", 12.5, Muted, bold: true));
 
         _advancedToggleButton = new Button
         {
@@ -221,8 +215,7 @@ public sealed partial class TransitionDialog : Window
             foreach (var (kind, button) in _effects)
             {
                 var selected = kind == _draft.Kind;
-                button.Background = selected ? Primary : RaisedBg;
-                button.BorderBrush = selected ? Primary : LineBorder;
+                button.Background = selected ? Primary : Brush("#2D3644");
                 button.Foreground = selected ? Brushes.White : TextInk;
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "Seleccionado" : "");
             }
@@ -238,7 +231,7 @@ public sealed partial class TransitionDialog : Window
                 if (kind == "Move") SetAdvancedExpanded(true);
                 _effectInspector.Load(_draft);
                 RefreshVisuals();
-                RefreshLiveScrubPreview();
+                if (IsVisible) _ = PlayPreviewAsync();
             }
         };
         _loadOptions = value =>
@@ -271,11 +264,11 @@ public sealed partial class TransitionDialog : Window
         var restore = Button("Restablecer", "RestoreFastTransitions", () => _loadOptions(new TransitionOptions()));
         DockPanel.SetDock(restore, Dock.Left); footer.Children.Add(restore);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        _dirtyLabel.Margin = new Thickness(16, 0, 16, 0); actions.Children.Add(_dirtyLabel);
+        _dirtyLabel.Visibility = Visibility.Collapsed; actions.Children.Add(_dirtyLabel);
         var cancel = Button("Cancelar", "CancelTransitions", () => DialogResult = false); cancel.IsCancel = true; cancel.Margin = new Thickness(0, 0, 8, 0);
         var save = Button("Guardar", "SaveTransitions", () => { CommitPreset(); DialogResult = true; }, true); save.IsDefault = true;
         actions.Children.Add(cancel); actions.Children.Add(save); DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
-        var footerFrame = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 1, 0, 0), Child = footer };
+        var footerFrame = new Border { Background = PanelBg, Child = footer };
         Grid.SetRow(footerFrame, 2); root.Children.Add(footerFrame);
 
         _refreshEditor();

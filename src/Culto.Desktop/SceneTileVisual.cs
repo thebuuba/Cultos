@@ -34,7 +34,7 @@ public static class SceneTileVisual
         if (!string.IsNullOrWhiteSpace(scene.Label))
         {
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = new TextBlock { Text = scene.Label, FontSize = 11, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap,
+            var label = new TextBlock { Text = scene.Label, FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
                 MaxHeight = 28, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 5, 0, 0) };
             Grid.SetRow(label, 1); panel.Children.Add(label);
         }

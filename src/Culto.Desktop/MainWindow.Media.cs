@@ -220,7 +220,5 @@ public partial class MainWindow
         Grid.SetColumnSpan(MediaToolbarActions, narrow ? 2 : 1);
         MediaToolbarActions.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(6, 0, 0, 0);
         MediaToolbarActions.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        var compact = e.NewSize.Height < 290 || e.NewSize.Width < 430;
-        MediaFolderPathText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
 }

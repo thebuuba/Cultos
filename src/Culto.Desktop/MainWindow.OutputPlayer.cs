@@ -11,6 +11,14 @@ public partial class MainWindow
     private void ProgramFullscreenClick(object sender, RoutedEventArgs e)
     { OpenOutputPlayer(); _outputPlayerWindow?.EnterFullscreen(); }
 
+    private void PreviewMonitorMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2) return;
+        if (e.OriginalSource is DependencyObject source && (PreviewMediaPlaybackPanel.IsAncestorOf(source) || PreviewOverlayHost.IsAncestorOf(source))) return;
+        e.Handled = true;
+        PreviewFullscreenClick(sender, e);
+    }
+
     private void OutputMonitorMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount != 2) return;

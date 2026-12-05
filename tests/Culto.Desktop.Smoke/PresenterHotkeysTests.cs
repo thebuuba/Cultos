@@ -97,6 +97,13 @@ internal static partial class Program
                 Check((bool)Call(window, "ShouldPassThroughPresenterKey", PresenterKeyMapping.VkUp)!,
                     "Up arrow was hijacked instead of passing through to Bible list");
             });
+
+            Test("Background arrow and page keys pass through to other apps when PowerPoint is not live", () =>
+            {
+                Check(!(bool)Call(window, "IsPowerPointControllable")!, "PowerPoint should not be live during idle check");
+                foreach (var vk in new[] { PresenterKeyMapping.VkLeft, PresenterKeyMapping.VkRight, PresenterKeyMapping.VkUp, PresenterKeyMapping.VkDown })
+                    Check((bool)Call(window, "ShouldPassThroughPresenterKey", vk)!, $"Arrow key 0x{vk:X} was blocked when PowerPoint is not live");
+            });
         }
         finally
         {

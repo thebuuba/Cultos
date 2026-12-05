@@ -32,6 +32,7 @@ public static class DisplayService
         window.WindowStyle = fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         window.ResizeMode = fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
         window.Topmost = fullscreen;
+        if (window is Projection.ProjectionWindow projection) projection.LockTopmost = fullscreen;
         void Place()
         {
             var handle = new WindowInteropHelper(window).Handle;
@@ -41,8 +42,11 @@ public static class DisplayService
             int left = display.Left + (display.Width - width) / 2;
             int top = display.Top + (display.Height - height) / 2;
             // Screen bounds and SetWindowPos both use physical pixels under PerMonitorV2.
-            if (!SetWindowPos(handle, IntPtr.Zero, left, top, width, height, 0x0010 | 0x0004))
+            var insertAfter = fullscreen ? new IntPtr(-1) : IntPtr.Zero;
+            var flags = fullscreen ? (uint)(0x0010 | 0x0040) : (uint)(0x0010 | 0x0004);
+            if (!SetWindowPos(handle, insertAfter, left, top, width, height, flags))
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "No se pudo colocar la salida en la pantalla seleccionada.");
+            if (fullscreen && window is Projection.ProjectionWindow proj) proj.EnsureTopmost();
         }
         if (new WindowInteropHelper(window).Handle == IntPtr.Zero)
         {

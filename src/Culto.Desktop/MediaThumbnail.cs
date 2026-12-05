@@ -19,10 +19,23 @@ public sealed class MediaThumbnail : FrameworkElement
     private static readonly Typeface IconFace = new("Segoe MDL2 Assets");
     private static readonly Typeface LabelFace = new("Segoe UI");
     private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(18, 168, 138));
-    private static readonly Geometry BibleCover = (Geometry)Geometry.Parse("M 4,1 H 20 V 23 H 5 C 2.8,23 1,21.2 1,19 V 4 C 1,2.3 2.3,1 4,1 Z").GetAsFrozen();
-    private static readonly Geometry BibleDetails = (Geometry)Geometry.Parse("M 8,8 H 16 M 12,4 V 14 M 4,19 H 18").GetAsFrozen();
-    private static readonly Brush BibleBlue = new SolidColorBrush(Color.FromRgb(146, 192, 255));
-    private static readonly Pen BibleDetailPen = new(Brushes.Black, 1.5);
+    private static readonly Brush BibleCardBg = CreateFrozenBrush(new SolidColorBrush(Color.FromRgb(255, 244, 223)));
+    private static readonly Brush BibleLeather = CreateFrozenBrush(new SolidColorBrush(Color.FromRgb(139, 78, 36)));
+    private static readonly Brush BibleSpine = CreateFrozenBrush(new SolidColorBrush(Color.FromRgb(104, 55, 23)));
+    private static readonly Brush BibleRibbon = CreateFrozenBrush(new SolidColorBrush(Color.FromRgb(220, 38, 38)));
+    private static readonly Pen BibleCrossPen = CreateFrozenPen(Color.FromRgb(252, 231, 178), 1.8);
+    private static readonly Geometry BibleRibbonGeo = (Geometry)Geometry.Parse(
+        "M 14.5,20.2 L 17.5,20.2 L 17.5,23.2 L 16,22.0 L 14.5,23.2 Z").GetAsFrozen();
+    private static readonly Geometry BibleCrossGeo = (Geometry)Geometry.Parse(
+        "M 13,7.5 V 14 M 10.5,10 H 15.5").GetAsFrozen();
+
+    private static Brush CreateFrozenBrush(Brush brush) { brush.Freeze(); return brush; }
+    private static Pen CreateFrozenPen(Color color, double thickness)
+    {
+        var brush = new SolidColorBrush(color); brush.Freeze();
+        var pen = new Pen(brush, thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+        pen.Freeze(); return pen;
+    }
     private BitmapSource? _image;
     private TimeSpan? _duration;
     private CancellationTokenSource? _request;
@@ -93,11 +106,14 @@ public sealed class MediaThumbnail : FrameworkElement
         }
         else if (Cue?.Kind == CueKind.Bible)
         {
-            var scale = Math.Min(1.2, Math.Min(ActualWidth, ActualHeight) / 34);
-            drawing.PushTransform(new TranslateTransform((ActualWidth - 21 * scale) / 2, (ActualHeight - 24 * scale) / 2));
+            drawing.DrawRectangle(BibleCardBg, null, bounds);
+            var scale = Math.Min(ActualWidth / 30.0, ActualHeight / 28.0);
+            drawing.PushTransform(new TranslateTransform((ActualWidth - 24 * scale) / 2, (ActualHeight - 25 * scale) / 2));
             drawing.PushTransform(new ScaleTransform(scale, scale));
-            drawing.DrawGeometry(BibleBlue, null, BibleCover);
-            drawing.DrawGeometry(null, BibleDetailPen, BibleDetails);
+            drawing.DrawGeometry(BibleRibbon, null, BibleRibbonGeo);
+            drawing.DrawRoundedRectangle(BibleLeather, null, new Rect(5, 3, 14, 18), 3, 3);
+            drawing.DrawRoundedRectangle(BibleSpine, null, new Rect(5, 3, 3.6, 18), 1.8, 1.8);
+            drawing.DrawGeometry(null, BibleCrossPen, BibleCrossGeo);
             drawing.Pop();
             drawing.Pop();
         }

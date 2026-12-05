@@ -56,6 +56,12 @@ public partial class MainWindow
             || (focused is not null && FindAncestor<TextBoxBase>(focused) is not null);
     }
 
+    private bool IsPowerPointControllable() =>
+        _session.Live?.Kind == CueKind.PowerPoint
+        && _powerPoint?.IsRunning == true
+        && !_session.IsBlackout
+        && !_session.IsTextHidden;
+
     private bool ShouldPassThroughPresenterKey(uint virtualKey)
     {
         // Any open dialog (Transitions, Bible Style, Logo Settings, etc.) owns its keyboard input.
@@ -63,12 +69,21 @@ public partial class MainWindow
             .Any(w => w.IsActive && !ReferenceEquals(w, this) && !ReferenceEquals(w, _powerPointModerator)) == true)
             return true;
 
-        if (!IsActive) return false;
-
         var isArrowKey = virtualKey is PresenterKeyMapping.VkLeft or PresenterKeyMapping.VkRight
             or PresenterKeyMapping.VkUp or PresenterKeyMapping.VkDown;
         var isPageKey = virtualKey is PresenterKeyMapping.VkPageUp or PresenterKeyMapping.VkPageDown;
-        var powerPointLive = _session.Live?.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true;
+        var powerPointLive = IsPowerPointControllable();
+
+        // When another application is in the foreground (Chrome, YouTube, media players, etc.),
+        // never intercept keys unless PowerPoint is actively on screen. Even while PowerPoint is
+        // live, keep arrow keys free for other programs in Auto mode (standard USB presenters send
+        // PageUp/PageDown); only capture arrows globally if the user explicitly chose an arrow mode.
+        if (!IsActive && _powerPointModerator?.IsActive != true)
+        {
+            if (!powerPointLive) return true;
+            if (isArrowKey && CurrentPresenterMode == PresenterKeyMode.Auto) return true;
+            return false;
+        }
 
         // Arrow keys inside the active console must never steal list/combo/slider navigation
         // (e.g. moving the blue selection in BibleResults) or project over Logo without Enter.

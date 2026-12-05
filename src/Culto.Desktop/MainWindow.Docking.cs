@@ -237,14 +237,24 @@ public partial class MainWindow
         var menuButton = grid.Children.OfType<Button>().FirstOrDefault(button => button.Name == "WorkspacePanelMenu");
         if (menuButton is null)
         {
+            var menuIcon = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 1,3 L 13,3 M 1,7.5 L 13,7.5 M 1,12 L 13,12"),
+                Width = 11, Height = 9, Stretch = Stretch.Uniform,
+                Stroke = _dockTextBrush, StrokeThickness = 1.2,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            };
             menuButton = new Button
             {
-                Name = "WorkspacePanelMenu", Content = "≡", FontSize = 19, FontWeight = FontWeights.Normal,
-                Width = 28, Height = 28, MinWidth = 28, MinHeight = 28, Padding = new Thickness(0),
+                Name = "WorkspacePanelMenu", Content = menuIcon,
+                Width = 24, Height = 24, MinWidth = 24, MinHeight = 24, Padding = new Thickness(5),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 7, 6, 0), Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0), Foreground = _dockTextBrush, ToolTip = "Opciones del panel", Tag = pane
+                Margin = new Thickness(0, 9, 8, 0), Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0), Foreground = _dockTextBrush, Opacity = 0.38,
+                ToolTip = "Opciones del panel", Tag = pane
             };
+            menuButton.MouseEnter += (_, _) => menuButton.Opacity = 0.92;
+            menuButton.MouseLeave += (_, _) => menuButton.Opacity = 0.38;
             AutomationProperties.SetName(menuButton, "Opciones del panel");
             menuButton.Click += PanelMenuClick;
             grid.Children.Add(menuButton);
@@ -462,7 +472,10 @@ public partial class MainWindow
     private void WorkspacePanelsMenuOpened(object sender, RoutedEventArgs e)
     {
         if (sender is not ContextMenu menu) return;
-        foreach (var item in menu.Items.OfType<MenuItem>().Where(item => item.Tag is string id && _dockContents.ContainsKey(id)))
+        var items = menu.Items.OfType<MenuItem>()
+            .SelectMany(item => item.HasItems ? item.Items.OfType<MenuItem>() : [item])
+            .Where(item => item.Tag is string id && _dockContents.ContainsKey(id));
+        foreach (var item in items)
         {
             var pane = WorkspaceDock.Layout.Descendents().OfType<LayoutAnchorable>().FirstOrDefault(p => p.ContentId == (string)item.Tag);
             item.IsChecked = pane is not null && !pane.IsHidden;

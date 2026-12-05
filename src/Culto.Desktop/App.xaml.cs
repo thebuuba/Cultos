@@ -26,7 +26,7 @@ public partial class App : Application
     {
         if (sender is System.Windows.Controls.Button button &&
             button.Template.FindName("ButtonHighlight", button) is UIElement highlight)
-            UiMotion.Fade(highlight, button.IsMouseOver ? .07 : 0);
+            UiMotion.Fade(highlight, button.IsMouseOver ? .09 : 0);
     }
 
     protected override void OnStartup(StartupEventArgs e)

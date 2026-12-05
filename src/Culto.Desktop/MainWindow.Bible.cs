@@ -316,6 +316,7 @@ public partial class MainWindow
             1 => $"1 versículo · {_bible!.Document.Name}",
             _ => $"{results.Count:N0} versículos · {_bible!.Document.Name}"
         };
+        BibleResultText.Visibility = results.Count == 0 || !referenceSearch ? Visibility.Visible : Visibility.Collapsed;
         if (BibleResults.SelectedItem is BibleResult first)
         {
             PrepareBibleSelection();
@@ -344,6 +345,7 @@ public partial class MainWindow
         _bibleResults = [];
         BibleResults.ItemsSource = _bibleResults;
         BibleResultText.Text = message;
+        BibleResultText.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
         UpdateBibleSelectionSummary();
     }
     private void BibleSelectionChanged(object sender, SelectionChangedEventArgs e)

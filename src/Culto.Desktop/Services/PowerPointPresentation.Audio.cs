@@ -9,11 +9,14 @@ public sealed partial class PowerPointPresentation
     private double _audioMasterVolume = 1;
     public double AudioGain => _audioEnvelope?.CurrentGain ?? 1;
 
+    private bool _hasCrossSlideAudio;
+
     // MediaFormat belongs to our untitled read-only copy. PowerPoint's Player has
     // no Volume property, and a process-wide audio session would affect user decks.
     private void CaptureAudioChannels()
     {
         if (_presentation is null) return;
+        _hasCrossSlideAudio = false;
         dynamic slides = _presentation.Slides;
         try
         {
@@ -30,7 +33,23 @@ public sealed partial class PowerPointPresentation
                         {
                             if ((int)shape.Type != 16) continue;
                             dynamic format = shape.MediaFormat;
-                            try { _mediaVolumes.Add(((object)format, (double)format.Volume)); }
+                            try
+                            {
+                                var volume = (double)format.Volume;
+                                _mediaVolumes.Add(((object)format, volume));
+                                if (volume > 0 && !_hasCrossSlideAudio)
+                                {
+                                    dynamic? anim = null, play = null;
+                                    try
+                                    {
+                                        anim = shape.AnimationSettings;
+                                        play = anim.PlaySettings;
+                                        if ((int)play.StopAfterSlides > 1) _hasCrossSlideAudio = true;
+                                    }
+                                    catch (System.Runtime.InteropServices.COMException) { }
+                                    finally { Release(play); Release(anim); }
+                                }
+                            }
                             catch { Release(format); throw; }
                         }
                         finally { Release(shape); }
@@ -45,10 +64,39 @@ public sealed partial class PowerPointPresentation
                 ((dynamic)media.Format).Volume = (float)(volume * _audioMasterVolume))));
     }
 
-    // Audio may continue across slides. The authored channels of this owned copy
-    // are the boundary; enumerating only the current slide misses those sounds.
-    public bool HasAudioToFade => _show is not null && IsRunning && !_isPaused
-        && _audioMasterVolume > 0 && AudioGain > 0 && _mediaVolumes.Any(media => media.OriginalVolume > 0);
+    // Only wait for an audio fade-out when audio/video is actually playing (or spans slides);
+    // otherwise silent slides advance immediately without a phantom fade delay.
+    public bool HasAudioToFade
+    {
+        get
+        {
+            if (_show is null || !IsRunning || _isPaused || _audioMasterVolume <= 0 || AudioGain <= 0
+                || !_mediaVolumes.Any(media => media.OriginalVolume > 0)) return false;
+            if (_hasCrossSlideAudio) return true;
+            dynamic? view = null, slide = null, shapes = null;
+            try
+            {
+                view = _show.View;
+                slide = view.Slide;
+                shapes = slide.Shapes;
+                for (int index = 1; index <= (int)shapes.Count; index++)
+                {
+                    dynamic shape = shapes[index];
+                    dynamic? player = null;
+                    try
+                    {
+                        if ((int)shape.Type != 16) continue;
+                        player = view.Player((int)shape.Id);
+                        if ((int)player.State == 0) return true; // ppPlaying
+                    }
+                    finally { Release(player); Release(shape); }
+                }
+                return false;
+            }
+            catch (System.Runtime.InteropServices.COMException) { return false; }
+            finally { Release(shapes); Release(slide); Release(view); }
+        }
+    }
     public void SetAudioMasterVolume(int volume)
     {
         _audioMasterVolume = Math.Clamp(volume, 0, 100) / 100d;

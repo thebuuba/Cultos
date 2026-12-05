@@ -29,7 +29,7 @@ public partial class MainWindow
             if (cue.FilePath is not { } path || !File.Exists(path))
             {
                 _powerPointPreviewCancellation?.Cancel(); _powerPointPreviewKey = null; _powerPointCursor = 1;
-                SetPowerPointSlideItems([]); PowerPointSlideHint.Text = "No se encuentra el archivo de esta presentación."; return;
+                SetPowerPointSlideItems([]); PowerPointSlideHint.Text = "No se encuentra el archivo de esta presentación."; PowerPointSlideHint.Visibility = Visibility.Visible; return;
             }
             var file = new FileInfo(path);
             var key = file.FullName + "|" + file.LastWriteTimeUtc.Ticks + "|" + file.Length;
@@ -42,17 +42,19 @@ public partial class MainWindow
             SetPowerPointSlideItems(metadata.Slides.Select(s => new PowerPointSlidePreview(s.Number, s.Title, null, null)).ToArray());
             if (!PowerPointPresentation.IsAvailable)
             {
-                PowerPointSlideHint.Text = "Instala Microsoft PowerPoint para ver las miniaturas."; return;
+                PowerPointSlideHint.Text = "Instala Microsoft PowerPoint para ver las miniaturas."; PowerPointSlideHint.Visibility = Visibility.Visible; return;
             }
             if (metadata.Slides.Count == 0 && Path.GetExtension(path).ToLowerInvariant() is ".pptx" or ".ppsx")
             {
-                PowerPointSlideHint.Text = "No se pudieron leer las diapositivas de este archivo."; return;
+                PowerPointSlideHint.Text = "No se pudieron leer las diapositivas de este archivo."; PowerPointSlideHint.Visibility = Visibility.Visible; return;
             }
             PowerPointSlideHint.Text = "Cargando miniaturas…";
+            PowerPointSlideHint.Visibility = Visibility.Visible;
             var slides = await PowerPointSlidePreviews.LoadAsync(path, metadata.Slides, cancellation.Token);
             if (_closing || cancellation.IsCancellationRequested || !ReferenceEquals(cancellation, _powerPointPreviewCancellation)) return;
             SetPowerPointSlideItems(slides);
             PowerPointSlideHint.Text = $"{slides.Count} diapositivas";
+            PowerPointSlideHint.Visibility = Visibility.Collapsed;
             if (_session.Prepared?.Kind == CueKind.PowerPoint && SamePowerPoint(cue, _session.Prepared)) RenderPreparedPreview();
             UpdatePowerPointPanel();
         }
@@ -60,7 +62,7 @@ public partial class MainWindow
         catch (Exception error)
         {
             if (!_closing && SamePowerPoint(cue, _currentPowerPointFile))
-            { _powerPointPreviewKey = null; PowerPointSlideHint.Text = "No se pudieron cargar las miniaturas. Pulsa ↻ para reintentar."; SetStatus("Miniaturas de PowerPoint: " + error.GetBaseException().Message, true); }
+            { _powerPointPreviewKey = null; PowerPointSlideHint.Text = "No se pudieron cargar las miniaturas. Pulsa ↻ para reintentar."; PowerPointSlideHint.Visibility = Visibility.Visible; SetStatus("Miniaturas de PowerPoint: " + error.GetBaseException().Message, true); }
         }
     }
     private void SetPowerPointSlideItems(IReadOnlyList<PowerPointSlidePreview> slides)
@@ -141,7 +143,7 @@ public partial class MainWindow
         if (SamePowerPoint(cue, _currentPowerPointFile))
         {
             _currentPowerPointFile = null; _powerPointPreviewKey = null; _powerPointPreviewCancellation?.Cancel(); SetPowerPointSlideItems([]);
-            FollowLivePreview(); PowerPointSlideHint.Text = "Selecciona una presentación";
+            FollowLivePreview(); PowerPointSlideHint.Text = "Selecciona una presentación"; PowerPointSlideHint.Visibility = Visibility.Collapsed;
         }
         RefreshLibrary(); SetStatus("Presentación quitada de la lista. El archivo original se conserva.");
     }

@@ -40,9 +40,9 @@ public partial class MainWindow
         var background = _output?.HasBackgroundMedia == true;
         StopBackgroundMediaRow.Visibility = background ? Visibility.Visible : Visibility.Collapsed;
         StopBackgroundMediaButton.IsEnabled = background;
-        StopBackgroundMediaTitle.Text = background ? "Reproducción de fondo: " + _output!.RetainedMediaCue?.Title : "";
+        StopBackgroundMediaTitle.Text = background ? "Fondo · " + _output!.RetainedMediaCue?.Title : "";
         StopBackgroundMediaButton.Content = _output?.RetainedMediaCue?.Kind == Culto.Core.CueKind.Audio
-            ? "Detener audio por completo" : "Quitar video por completo";
+            ? "Detener audio" : "Detener video";
         ReturnToMediaButton.Visibility = background ? Visibility.Visible : Visibility.Collapsed;
         ReturnToMediaButton.IsEnabled = background;
         UpdatePlaybackAvailability();

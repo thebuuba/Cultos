@@ -81,7 +81,7 @@ public sealed partial class PowerPointPresentation : IDisposable
         or unchecked((int)0x80010001) // RPC_E_CALL_REJECTED
         or unchecked((int)0x80080005); // CO_E_SERVER_EXEC_FAILURE
 
-    public void Start(DisplayInfo? display)
+    public void Start(DisplayInfo? display, bool keepOnScreen = true)
     {
         if (_presentation is null) throw new InvalidOperationException("No hay presentación preparada.");
         var previousFocus = CaptureForeground();
@@ -112,8 +112,8 @@ public sealed partial class PowerPointPresentation : IDisposable
             SetWindowLong(Handle, -16, style & ~0x00FF0000); // No frame, caption, sizing border or scrollbars.
             var extended = GetWindowLong(Handle, -20);
             SetWindowLong(Handle, -20, (extended | 0x08000080) & ~0x00040000); // NOACTIVATE, TOOLWINDOW.
-            Place(display, keepOnScreen: true);
-            EnsureRunning();
+            Place(display, keepOnScreen: keepOnScreen);
+            if (keepOnScreen) EnsureRunning();
         }
         finally { RestoreForeground(previousFocus, replayAsync: true); }
     }

@@ -20,8 +20,10 @@ public partial class MainWindow
     private void UpdateWorkspaceHeader()
     {
         if (_closing || Dispatcher.HasShutdownStarted) return;
-        HeaderSaveState.Text = _workspaceSaveOkay == false || _workspaceRecoveryBlocked ? "Revisar"
+        var saveAlert = _workspaceSaveOkay == false || _workspaceRecoveryBlocked;
+        HeaderSaveState.Text = saveAlert ? "Revisar"
             : PlanNameBox.Text.Trim() != _workspace.Plan.Name ? "Sin guardar" : _workspaceSaveOkay is null ? "Local" : "Guardado";
+        HeaderSaveBadge.Visibility = saveAlert ? Visibility.Visible : Visibility.Collapsed;
         var connected = _remote?.ConnectedClientCount ?? 0;
         var status = _remote is null ? "Desactivado" : connected == 0 ? "Sin dispositivos"
             : connected == 1 ? "1 conectado" : $"{connected} conectados";

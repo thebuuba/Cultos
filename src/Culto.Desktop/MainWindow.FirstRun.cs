@@ -26,7 +26,10 @@ public partial class MainWindow
     private void ShowChurchSetup(bool firstRun)
     {
         var dialog = new FirstRunDialog(_workspace.ChurchName, firstRun) { Owner = this };
-        if (dialog.ShowDialog() == true) ApplyChurchSetup(dialog.ChurchName);
+        var accepted = dialog.ShowDialog() == true;
+        if (accepted) ApplyChurchSetup(dialog.ChurchName);
+        if (firstRun && !_closing && !_workspace.GuidedTourCompleted)
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => StartGuidedTour(markCompletedOnClose: true)));
     }
 
     private bool ApplyChurchSetup(string churchName)

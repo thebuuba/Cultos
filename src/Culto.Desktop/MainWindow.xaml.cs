@@ -193,11 +193,23 @@ public partial class MainWindow : Window
         UpdateBrowserCaptureCompatibility();
     }
 
+    private bool _statusHasError;
+
     private void SetStatus(string message, bool error = false)
     {
+        _statusHasError = error;
         StatusText.Text = message;
         StatusText.Foreground = error ? new SolidColorBrush(Color.FromRgb(255, 171, 171)) : (Brush)FindResource("MutedBrush");
         StatusText.ToolTip = message;
+        StatusText.Visibility = error ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBottomStatusBarVisibility();
+    }
+
+    private void UpdateBottomStatusBarVisibility()
+    {
+        BottomStatusBar.Visibility = _statusHasError || UpdateAvailableButton.Visibility == Visibility.Visible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private bool SaveWorkspace()

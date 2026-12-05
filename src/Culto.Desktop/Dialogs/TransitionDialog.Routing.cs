@@ -70,7 +70,7 @@ public sealed partial class TransitionDialog
         if (_centerContext is null) return;
 
         var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(Text("Por escena", 13, bold: true));
+        content.Children.Add(Text("Por pantalla", 13, bold: true));
         _routingNavSubtitle = Text("", 11, Muted);
         _routingNavSubtitle.Margin = new Thickness(6, 0, 0, 0);
         _routingNavSubtitle.VerticalAlignment = VerticalAlignment.Center;
@@ -111,10 +111,10 @@ public sealed partial class TransitionDialog
         _routingEnabledCheck = new CheckBox
         {
             Name = "RoutingEnabledCheck",
-            Content = "Usar una transición distinta según el tipo de escena",
+            Content = "Usar una transición distinta según lo que proyectes",
             IsChecked = _routingDraft.Enabled,
             Foreground = TextInk,
-            FontSize = 13.5,
+            FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -122,21 +122,21 @@ public sealed partial class TransitionDialog
         _routingEnabledCheck.Unchecked += (_, _) => OnRoutingEnabledToggled(false);
         masterRow.Children.Add(_routingEnabledCheck);
 
-        var resetBtn = Button("Restablecer reglas", "ResetRoutingRules", ResetRoutingRules);
+        var resetBtn = Button("Restablecer", "ResetRoutingRules", ResetRoutingRules);
         resetBtn.Height = 32; resetBtn.MinHeight = 32; resetBtn.Padding = new Thickness(12, 0, 12, 0);
         Grid.SetColumn(resetBtn, 1);
         masterRow.Children.Add(resetBtn);
 
         var masterCard = Card(masterRow, 14);
-        masterCard.Margin = new Thickness(0, 0, 0, 14);
+        masterCard.Margin = new Thickness(0, 0, 0, 12);
         panel.Children.Add(masterCard);
 
         _routingCardsHost = new StackPanel();
         panel.Children.Add(_routingCardsHost);
 
-        // Essential rules in ONE clean, scannable card
+        // Essential rules in ONE clean, scannable card (concise 1-line labels)
         var mainStack = new StackPanel();
-        AddCategoryRow(mainStack, TransitionRuleCategory.BibleEntry, "Entrar a la Biblia", "Al pasar desde Logo, Video o Negro hacia la Biblia", "RouteBibleEntry");
+        AddCategoryRow(mainStack, TransitionRuleCategory.BibleEntry, "Biblia (al abrir)", "", "RouteBibleEntry");
 
         if (_bibleDraft is not null)
         {
@@ -161,22 +161,19 @@ public sealed partial class TransitionDialog
             styleBtn.Height = 34; styleBtn.MinHeight = 34; styleBtn.Padding = new Thickness(10, 0, 10, 0);
             Grid.SetColumn(styleBtn, 2);
             verseRow.Children.Add(styleBtn);
-            var verseSubtitle = _bibleDraft.OpenBibleMode
-                ? "Biblia abierta activa (paso de página automático)"
-                : "Al cambiar de un versículo a otro dentro de la Biblia";
-            AddRow(mainStack, "Entre versículos", verseSubtitle, verseRow);
+            AddRow(mainStack, "Biblia (entre versículos)", "", verseRow);
         }
 
-        AddCategoryRow(mainStack, TransitionRuleCategory.Video, "Videos", "Videos y listas de reproducción", "RouteVideo");
-        AddCategoryRow(mainStack, TransitionRuleCategory.Image, "Imágenes", "Imágenes, anuncios y diapositivas", "RouteImage");
-        AddCategoryRow(mainStack, TransitionRuleCategory.Text, "Textos y himnos", "Letras, textos, reloj y títulos", "RouteText");
-        AddCategoryRow(mainStack, TransitionRuleCategory.Logo, "Logo", "Al mostrar el Logo de la iglesia", "RouteLogo", extraButton: Button("Logo…", "OpenLogoSettingsFromRouting", () =>
+        AddCategoryRow(mainStack, TransitionRuleCategory.Video, "Videos", "", "RouteVideo");
+        AddCategoryRow(mainStack, TransitionRuleCategory.Image, "Imágenes", "", "RouteImage");
+        AddCategoryRow(mainStack, TransitionRuleCategory.Text, "Himnos y textos", "", "RouteText");
+        AddCategoryRow(mainStack, TransitionRuleCategory.Logo, "Logo", "", "RouteLogo", extraButton: Button("Logo…", "OpenLogoSettingsFromRouting", () =>
         {
             CommitPreset();
             RequestedOpenLogoSettings = true;
             DialogResult = true;
         }));
-        AddCategoryRow(mainStack, TransitionRuleCategory.Blackout, "Fondo negro", "Al activar pantalla negra o volver", "RouteBlackout", isLast: true);
+        AddCategoryRow(mainStack, TransitionRuleCategory.Blackout, "Fondo negro", "", "RouteBlackout", isLast: true);
 
         var mainCard = Card(mainStack, 16);
         mainCard.Margin = new Thickness(0, 0, 0, 14);
@@ -357,9 +354,12 @@ public sealed partial class TransitionDialog
 
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         left.Children.Add(Text(title, 13, bold: true));
-        var sub = Text(subtitle, 11, Muted);
-        sub.Margin = new Thickness(0, 1, 0, 0);
-        left.Children.Add(sub);
+        if (!string.IsNullOrWhiteSpace(subtitle))
+        {
+            var sub = Text(subtitle, 11, Muted);
+            sub.Margin = new Thickness(0, 1, 0, 0);
+            left.Children.Add(sub);
+        }
         row.Children.Add(left);
 
         Grid.SetColumn(control, 2);
@@ -373,12 +373,18 @@ public sealed partial class TransitionDialog
     private void PopulateBindingChoices(ComboBox combo, string inheritText, bool includeQuickKinds, string? selectedTag)
     {
         combo.Items.Clear();
-        combo.Items.Add(new ComboBoxItem { Content = inheritText, Tag = "" });
+        combo.Items.Add(new ComboBoxItem { Content = inheritText == "Usar principal" ? "Igual que la general" : inheritText, Tag = "" });
+
+        if (includeQuickKinds)
+        {
+            foreach (var info in TransitionCatalog.Effects)
+                combo.Items.Add(new ComboBoxItem { Content = info.Name, Tag = TransitionBinding.ForKind(info.Kind) });
+        }
 
         var presets = CurrentEffectivePresets();
         if (presets.Count > 0)
         {
-            combo.Items.Add(new ComboBoxItem { Content = "── Tus presets ──", IsEnabled = false, Foreground = Muted, FontSize = 11 });
+            combo.Items.Add(new ComboBoxItem { Content = "── Guardados ──", IsEnabled = false, Foreground = Muted, FontSize = 11 });
             foreach (var preset in presets)
             {
                 var secs = (preset.Options.DurationMilliseconds / 1000d).ToString("0.00", CultureInfo.InvariantCulture);
@@ -387,13 +393,6 @@ public sealed partial class TransitionDialog
                     : $"{preset.Name} ({TransitionCatalog.ShortName(preset.Options.Kind)} · {secs} s)";
                 combo.Items.Add(new ComboBoxItem { Content = label, Tag = TransitionBinding.ForPreset(preset.Id) });
             }
-        }
-
-        if (includeQuickKinds)
-        {
-            combo.Items.Add(new ComboBoxItem { Content = "── Efectos ──", IsEnabled = false, Foreground = Muted, FontSize = 11 });
-            foreach (var info in TransitionCatalog.Effects)
-                combo.Items.Add(new ComboBoxItem { Content = info.Name, Tag = TransitionBinding.ForKind(info.Kind) });
         }
 
         var normalizedTag = selectedTag ?? "";

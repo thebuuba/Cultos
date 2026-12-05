@@ -14,22 +14,22 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="EditorButton" TargetType="Button">
-    <Setter Property="Background" Value="#303947"/><Setter Property="Foreground" Value="#F5F7FC"/>
-    <Setter Property="BorderBrush" Value="#3B4655"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Background" Value="#2D3644"/><Setter Property="Foreground" Value="#F5F7FC"/>
+    <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
     <Setter Property="FontFamily" Value="{DynamicResource ConsoleFont}"/>
-    <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Medium"/>
-    <Setter Property="Padding" Value="14,8"/><Setter Property="MinHeight" Value="34"/>
+    <Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Padding" Value="13,7"/><Setter Property="MinHeight" Value="34"/>
     <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Grid x:Name="Root">
-        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12"/>
-        <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="12" IsHitTestVisible="False"/>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
+        <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="8" IsHitTestVisible="False"/>
         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" TextElement.Foreground="{TemplateBinding Foreground}"/>
-        <Border x:Name="Focus" BorderBrush="#A8D2FF" BorderThickness="2" CornerRadius="11" Margin="1" Visibility="Collapsed" IsHitTestVisible="False"/>
+        <Border x:Name="Focus" BorderBrush="#A8D2FF" BorderThickness="1.5" CornerRadius="8" Visibility="Collapsed" IsHitTestVisible="False"/>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.08"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.09"/></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="0.16"/></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.45"/></Trigger>

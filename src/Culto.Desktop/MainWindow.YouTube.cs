@@ -103,11 +103,16 @@ public partial class MainWindow
             finally { _refreshingYouTube = false; }
             var available = sources.Count(source => source.IsAvailable);
             YouTubeCountText.Text = $"{available} ventanas de YouTube";
+            YouTubeCountText.Visibility = Visibility.Collapsed;
             YouTubeEmpty.Visibility = sources.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateYouTubeActions();
             if (openedProjection is not null) PrepareCue(CopyCue(openedProjection.Cue));
         }
-        catch (Exception error) { YouTubeCountText.Text = "No se pudieron actualizar las ventanas: " + error.Message; }
+        catch (Exception error)
+        {
+            YouTubeCountText.Text = "No se pudieron actualizar las ventanas: " + error.Message;
+            YouTubeCountText.Visibility = Visibility.Visible;
+        }
     }
 
     private void UpdateYouTubeActions()

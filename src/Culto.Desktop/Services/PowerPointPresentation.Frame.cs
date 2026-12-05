@@ -30,7 +30,7 @@ public sealed partial class PowerPointPresentation
                 bitmap.GetPixel(bitmap.Width * (i % 3 + 1) / 4, bitmap.Height * (i / 3 + 1) / 4).ToArgb() != Color.Black.ToArgb()))
             { bitmap.Save(path, ImageFormat.Png); return; }
         }
-        ExportSlidePreview(slide, path, 1920, 1080);
+        ExportSlidePreview(slide, path, 1280, 720);
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct FrameRect { public int Left, Top, Right, Bottom; }

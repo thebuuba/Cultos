@@ -50,7 +50,7 @@ internal static partial class Program
             var outputWindow = new ProjectionWindow(Field<ProjectionSurface>(window, "_output"), pauseOnClose: false);
             SetField(window, "_outputWindow", outputWindow); outputWindow.Show();
             Call(window, "RoutePowerPointOutput");
-            Check(!outputWindow.IsVisible, "Native output did not cover its compositor window");
+            Check(outputWindow.IsVisible, "HDMI compositor shield was hidden during PowerPoint, risking a desktop wallpaper flash");
             Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Otra escena", Body = "Seguimos" }, null);
             Call(window, "ProjectPrepared");
             Until(() => !Field<ProjectionSurface>(window, "_output").IsTransitioning, "Replacement scene did not settle");

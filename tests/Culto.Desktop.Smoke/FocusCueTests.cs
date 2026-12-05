@@ -27,10 +27,10 @@ internal static partial class Program
             Check(!KeyboardFocusCue.GetIsVisible(button) && cue.Opacity == 0, "Clicking the keyboard-focused button kept its highlight");
         }
 
-        Test("Console fullscreen and ordinary buttons distinguish clicks from keyboard focus", () =>
+        Test("Console buttons distinguish clicks from keyboard focus", () =>
         {
             window.Activate();
-            foreach (var name in new[] { "PreviewFullscreenButton", "ProgramFullscreenButton" })
+            foreach (var name in new[] { "MediaSortButton", "AddOrderButton" })
                 Verify((Button)window.FindName(name));
         });
         var player = new OutputPlayerWindow();

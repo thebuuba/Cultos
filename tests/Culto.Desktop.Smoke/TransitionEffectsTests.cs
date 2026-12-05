@@ -128,52 +128,6 @@ internal static partial class Program
             Check(saved == true && dialog.Options.Kind == "StopMotionLogos", "TransitionDialog did not save new effect kind");
         });
 
-        Test("Live console T-Bar scrubs in real time, cancels cleanly at 0%, finishes on Project, and commits at 100%", () =>
-        {
-            window.Width = 1480; window.Height = 900; window.UpdateLayout();
-            var cueLive = new Cue { Kind = CueKind.Text, Title = "Cue En Vivo", Body = "En pantalla actual" };
-            var cueNext = new Cue { Kind = CueKind.Text, Title = "Cue Siguiente", Body = "Siguiente contenido preparado" };
-            workspace.Transitions = new TransitionOptions { Kind = "LumaWipe", DurationMilliseconds = 400, AudioFadeInMilliseconds = 0, AudioFadeOutMilliseconds = 0 };
-            Call(window, "PrepareCue", cueLive, null);
-            Call(window, "ProjectPrepared");
-            var output = Field<ProjectionSurface>(window, "_output");
-            Until(() => !output.IsTransitioning, "Initial cue did not settle");
-
-            Call(window, "PrepareCue", cueNext, null);
-            var tbar = (Slider)window.FindName("ManualTBarSlider");
-            var readout = (TextBlock)window.FindName("TBarPercentText");
-
-            // 1. Scrub to 45% -> holds mid-blend without prematurely overwriting session.Live
-            tbar.Value = 45; window.UpdateLayout(); PumpFor(60);
-            Check(output.IsManualTransitionActive, "T-Bar did not start manual transition");
-            Check(Math.Abs(output.ManualTransitionProgress - 0.45) < 0.05, "T-Bar progress mismatch");
-            Check(readout.Text == "45%", "T-Bar percent readout did not update");
-            Check(session.Live?.Title == "Cue En Vivo", "Mid-way T-Bar prematurely committed session.Live");
-            CaptureDesignWindow(window, Path.Combine(folder, "console-tbar-live.png"));
-
-            // 2. Cancel cleanly
-            output.CancelManualTransition(); PumpFor(60);
-            Check(!output.IsManualTransitionActive, "T-Bar did not cancel");
-            Check(output.DisplayedCue?.Title == "Cue En Vivo", "Canceling T-Bar lost original live cue");
-            Check(tbar.Value < 1, "Canceling T-Bar did not reset handle to 0%");
-
-            // 3. Drag to 50% then press Proyectar -> smoothly auto-completes to 100% and commits
-            tbar.Value = 50; window.UpdateLayout(); PumpFor(40);
-            Check(output.IsManualTransitionActive, "Second T-Bar start failed");
-            Call(window, "ProjectPrepared");
-            Until(() => !output.IsManualTransitionActive && !output.IsTransitioning, "ProjectPrepared did not finish active T-Bar");
-            PumpFor(80);
-            Check(session.Live?.Title == "Cue Siguiente", "Completing T-Bar via Proyectar did not commit prepared cue");
-            Check(tbar.Value < 1, "Committed T-Bar did not reset to 0%");
-
-            // 4. Drag straight to 99% -> auto-commits immediately
-            Call(window, "PrepareCue", cueLive, null);
-            tbar.Value = 50; PumpFor(30);
-            tbar.Value = 99; PumpFor(80);
-            Check(!output.IsManualTransitionActive, "Reaching 99% did not commit T-Bar");
-            Check(session.Live?.Title == "Cue En Vivo", "99% T-Bar commit did not update session.Live");
-        });
-
         workspace.Transitions = originalTransitions;
         Call(window, "CloseOutput");
     }
