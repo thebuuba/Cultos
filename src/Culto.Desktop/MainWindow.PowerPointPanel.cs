@@ -68,9 +68,11 @@ public partial class MainWindow
         if (PowerPointFiles.SelectedItem is Cue cue) PrepareCue(cue);
         UpdatePowerPointPanel();
     }
+    private bool SelectedPowerPointVisibleOnAir => SelectedPowerPointIsLive && !_session.IsBlackout && !_session.IsTextHidden;
+
     private void ProjectPowerPointClick(object sender, RoutedEventArgs e)
     {
-        if (SelectedPowerPointIsLive) StopPowerPointFromPanel(); else StartSelectedPowerPoint();
+        if (SelectedPowerPointVisibleOnAir) StopPowerPointFromPanel(); else StartSelectedPowerPoint();
     }
     private void PowerPointDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -89,14 +91,14 @@ public partial class MainWindow
     private void PowerPointNextClick(object sender, RoutedEventArgs e) => NavigatePowerPointCard(1);
     private void NavigatePowerPointCard(int direction)
     {
-        if (SelectedPowerPointIsLive) { AdvancePresentation(direction); return; }
+        if (SelectedPowerPointVisibleOnAir) { AdvancePresentation(direction); return; }
         if (_powerPointSlidePreviews.Count == 0) return;
         PowerPointSlides.SelectedIndex = Math.Clamp(_powerPointCursor - 1 + direction, 0, _powerPointSlidePreviews.Count - 1);
     }
     private void PowerPointPauseClick(object sender, RoutedEventArgs e)
     { if (_session.Live?.Kind == CueKind.PowerPoint) { TogglePause(); UpdatePowerPointPanel(); } }
     private void PowerPointRestartClick(object sender, RoutedEventArgs e)
-    { if (SelectedPowerPointIsLive) { RestartMedia(); UpdatePowerPointPosition(); } else if (_powerPointSlidePreviews.Count > 0) PowerPointSlides.SelectedIndex = 0; }
+    { if (SelectedPowerPointVisibleOnAir) { RestartMedia(); UpdatePowerPointPosition(); } else if (_powerPointSlidePreviews.Count > 0) PowerPointSlides.SelectedIndex = 0; }
     private void PowerPointUsbKeysChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _updatingPowerPointPanel || PowerPointUsbKeys.SelectedIndex < 0) return;
@@ -115,25 +117,26 @@ public partial class MainWindow
         if (!_ready) return;
         var running = _session.Live?.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true;
         var controllable = running && !_session.IsBlackout && !_session.IsTextHidden && !_pendingCuePlayback.IsPending;
+        var visibleOnAir = SelectedPowerPointVisibleOnAir;
         PowerPointPlaybackPanel.Visibility = Visibility.Visible;
         PowerPointPlaybackPanel.IsEnabled = true;
-        PowerPointPreviousButton.IsEnabled = SelectedPowerPointIsLive ? controllable : _powerPointCursor > 1;
-        PowerPointNextButton.IsEnabled = SelectedPowerPointIsLive ? controllable : _powerPointCursor < _powerPointSlidePreviews.Count;
-        PowerPointRestartButton.IsEnabled = SelectedPowerPointIsLive ? controllable : _powerPointSlidePreviews.Count > 0;
+        PowerPointPreviousButton.IsEnabled = visibleOnAir ? controllable : _powerPointCursor > 1;
+        PowerPointNextButton.IsEnabled = visibleOnAir ? controllable : _powerPointCursor < _powerPointSlidePreviews.Count;
+        PowerPointRestartButton.IsEnabled = visibleOnAir ? controllable : _powerPointSlidePreviews.Count > 0;
         PowerPointPauseButton.IsEnabled = running;
         PowerPointBlackoutButton.IsEnabled = running;
         PowerPointBlackoutButton.Foreground = (Brush)FindResource(_session.IsBlackout ? "AccentTextBrush" : "TextBrush");
         PowerPointModeratorButton.IsEnabled = running;
         PowerPointProjectButton.IsEnabled = _currentPowerPointFile is not null && PowerPointAvailable.Value;
-        PowerPointProjectButton.Content = SelectedPowerPointIsLive ? "Detener" : "Proyectar";
+        PowerPointProjectButton.Content = visibleOnAir ? "Detener" : "Proyectar";
         PowerPointAddToPlanButton.IsEnabled = _currentPowerPointFile is not null;
         PowerPointEmpty.Visibility = _powerPointFiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        PowerPointPositionText.Text = SelectedPowerPointIsLive ? $"{_powerPointSlideIndex} de {_powerPoint!.SlideCount}"
+        PowerPointPositionText.Text = visibleOnAir ? $"{_powerPointSlideIndex} de {_powerPoint!.SlideCount}"
             : _powerPointSlidePreviews.Count > 0 ? $"{_powerPointCursor} de {_powerPointSlidePreviews.Count}" : "—";
-        PowerPointSlides.IsEnabled = !SelectedPowerPointIsLive || controllable;
+        PowerPointSlides.IsEnabled = true;
         if (_powerPointSlidePreviews.Count > 0)
         {
-            var selected = SelectedPowerPointIsLive ? _powerPointSlideIndex : _powerPointCursor;
+            var selected = visibleOnAir ? _powerPointSlideIndex : _powerPointCursor;
             _updatingPowerPointSlides = true;
             try { PowerPointSlides.SelectedIndex = Math.Clamp(selected - 1, 0, _powerPointSlidePreviews.Count - 1); }
             finally { _updatingPowerPointSlides = false; }
@@ -162,6 +165,9 @@ public partial class MainWindow
             PowerPointUsbKeys.IsEnabled = enabled;
             PowerPointUsbSummary.Text = "Presentador USB · " + (enabled
                 ? PresenterKeyMapping.ModeSummary(mode) : "Solo en ventana");
+            PowerPointUsbDot.Fill = enabled
+                ? new SolidColorBrush(Color.FromRgb(56, 211, 153))
+                : new SolidColorBrush(Color.FromRgb(100, 116, 139));
             if (!probing)
             {
                 PowerPointUsbIndicator.Fill = enabled ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;

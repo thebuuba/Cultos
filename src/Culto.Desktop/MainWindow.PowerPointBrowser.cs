@@ -21,6 +21,7 @@ public partial class MainWindow
         && string.Equals(path, second?.FilePath, StringComparison.OrdinalIgnoreCase);
 
     private void PowerPointSearchChanged(object sender, TextChangedEventArgs e) => RefreshPowerPointFiles();
+    private void ClearPowerPointSearchClick(object sender, RoutedEventArgs e) { PowerPointSearch.Clear(); PowerPointSearch.Focus(); }
 
     private async void LoadPowerPointSlides(Cue cue, bool refresh = false)
     {
@@ -38,7 +39,10 @@ public partial class MainWindow
             _powerPointPreviewCancellation?.Cancel(); _powerPointPreviewCancellation?.Dispose();
             var cancellation = _powerPointPreviewCancellation = CancellationTokenSource.CreateLinkedTokenSource(_updateCancellation.Token);
             var metadata = PowerPointFileMetadata.Get(cue);
-            _powerPointCursor = 1;
+            var remembered = refresh && SamePowerPoint(cue, _currentPowerPointFile)
+                ? _powerPointCursor
+                : GetRememberedPowerPointSlide(cue);
+            _powerPointCursor = Math.Clamp(remembered, 1, Math.Max(1, metadata.Slides.Count));
             SetPowerPointSlideItems(metadata.Slides.Select(s => new PowerPointSlidePreview(s.Number, s.Title, null, null)).ToArray());
             if (!PowerPointPresentation.IsAvailable)
             {
@@ -93,15 +97,18 @@ public partial class MainWindow
     private void PowerPointSlideSelected(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || _updatingPowerPointSlides || PowerPointSlides.SelectedItem is not PowerPointSlidePreview slide) return;
-        if (SelectedPowerPointIsLive)
+        if (SelectedPowerPointVisibleOnAir)
         {
-            if (_session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.IsPending) return;
-            try { _powerPoint!.GoToSlide(slide.Number); UpdatePowerPointPosition(); }
+            if (_pendingCuePlayback.IsPending) return;
+            try { _powerPoint!.GoToSlide(slide.Number); RememberPowerPointSlide(_powerPointCue, slide.Number); UpdatePowerPointPosition(); }
             catch (Exception error) { SetStatus("PowerPoint: " + error.Message, true); }
         }
         else
         {
             _powerPointCursor = slide.Number;
+            RememberPowerPointSlide(_currentPowerPointFile, slide.Number);
+            if (SelectedPowerPointIsLive && !_pendingCuePlayback.IsPending)
+                try { _powerPoint!.GoToSlide(slide.Number); _powerPointSlideIndex = _powerPoint.SlideIndex; } catch { }
             if (_currentPowerPointFile is { } cue && !SamePowerPoint(cue, _session.Prepared)) PrepareCue(cue);
             else RenderPreparedPreview();
             UpdatePowerPointPanel();

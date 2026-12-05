@@ -14,6 +14,21 @@ public partial class MainWindow
     private Cue? _powerPointCue, _powerPointEntryFrame;
     private bool _powerPointOnAir, _powerPointWaitingForTransition, _powerPointResumePaused;
     private readonly List<string> _powerPointFrameFiles = [];
+    private readonly Dictionary<string, int> _powerPointLastSlideByPath = new(StringComparer.OrdinalIgnoreCase);
+
+    private void RememberPowerPointSlide(Cue? cue, int slideIndex)
+    {
+        if (slideIndex < 1) return;
+        if (cue?.FilePath is { Length: > 0 } path) _powerPointLastSlideByPath[path] = slideIndex;
+        if (SamePowerPoint(cue, _currentPowerPointFile)) _powerPointCursor = slideIndex;
+    }
+
+    private int GetRememberedPowerPointSlide(Cue? cue)
+    {
+        if (cue?.FilePath is { Length: > 0 } path && _powerPointLastSlideByPath.TryGetValue(path, out var saved) && saved >= 1)
+            return saved;
+        return 1;
+    }
 
     private bool PreparePowerPointOutput(Cue cue)
     {
@@ -24,11 +39,14 @@ public partial class MainWindow
             if (_powerPoint?.IsRunning == true && SamePowerPoint(cue, _powerPointCue))
             {
                 if (_powerPointOnAir) _powerPointResumePaused = _powerPoint.IsPaused;
+                RememberPowerPointSlide(_powerPointCue, _powerPoint.SlideIndex);
                 _pendingPowerPoint?.Dispose(); _pendingPowerPoint = null;
                 _powerPointEntryFrame = PowerPointFrame(_powerPoint, cue, _powerPoint.SlideIndex);
                 return true;
             }
-            _powerPointRequestedStart = SamePowerPoint(cue, _currentPowerPointFile) ? _powerPointCursor : 1;
+            _powerPointRequestedStart = SamePowerPoint(cue, _currentPowerPointFile)
+                ? Math.Max(1, _powerPointCursor)
+                : GetRememberedPowerPointSlide(cue);
             SetStatus("Abriendo PowerPoint…");
             prepared = new PowerPointPresentation();
             prepared.Open(cue.FilePath!);
@@ -135,7 +153,9 @@ public partial class MainWindow
                 // Seed the compositor before detaching the native HWND so the outgoing transition
                 // starts from the exact current slide pixels without revealing the Windows desktop.
                 _powerPointResumePaused = _powerPoint.IsPaused;
-                var frame = PowerPointFrame(_powerPoint, cue, _powerPoint.SlideIndex);
+                var currentSlide = _powerPoint.SlideIndex;
+                RememberPowerPointSlide(cue, currentSlide);
+                var frame = PowerPointFrame(_powerPoint, cue, currentSlide);
                 _output?.ShowCue(frame);
                 _output?.UpdateLayout();
                 if (_pendingPowerPoint is null) _powerPointEntryFrame = frame;
@@ -237,6 +257,8 @@ public partial class MainWindow
         _powerPointModerator?.Monitor.SetNativeSource(IntPtr.Zero);
         PreviewLiveMonitor.SetMirrorSource(null);
         PreviewLiveMonitor.SetNativeSource(IntPtr.Zero);
+        if (_powerPoint?.IsRunning == true)
+            try { RememberPowerPointSlide(_powerPointCue, _powerPoint.SlideIndex); } catch { }
         _powerPoint?.Dispose(); _powerPoint = null;
         _powerPointCue = null;
         if (!keepPending) _powerPointEntryFrame = null;
@@ -271,6 +293,7 @@ public partial class MainWindow
         if (_powerPoint?.IsRunning == true)
         {
             _powerPointSlideIndex = _powerPoint.SlideIndex;
+            RememberPowerPointSlide(_powerPointCue, _powerPointSlideIndex);
             NextLiveText.Text = $"Diapositiva {_powerPointSlideIndex} de {_powerPoint.SlideCount}";
         }
         UpdatePowerPointPanel();
