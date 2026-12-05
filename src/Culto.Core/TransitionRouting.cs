@@ -283,9 +283,11 @@ public static class TransitionResolver
         if (logo && !blackout && logoPlayback.IsAnimated)
         {
             var animOpts = baseOptions with { Kind = "Dissolve", DurationMilliseconds = logoPlayback.EntranceMilliseconds };
-            var animName = logoPlayback.IsJaPaperCraft
-                ? "Logo JA"
-                : logoPlayback.IsStopMotion ? "Logo Stop Motion" : "Logo animado";
+            var animName = logoPlayback.IsSabbathSchoolEditorial
+                ? "Escuela Sabática"
+                : logoPlayback.IsJaPaperCraft
+                    ? "Logo JA"
+                    : logoPlayback.IsStopMotion ? "Logo Stop Motion" : "Logo animado";
             return new ResolvedTransition(animOpts, animName, "Logo", IsBibleEntry: false, IsBibleVerseChange: false);
         }
 

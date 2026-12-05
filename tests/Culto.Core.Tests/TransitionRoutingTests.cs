@@ -176,6 +176,12 @@ public sealed class TransitionRoutingTests
         Assert.Equal("Dissolve", jaResolved.Options.Kind);
         Assert.Equal(2050, jaResolved.Options.DurationMilliseconds);
         Assert.Equal("Logo JA", jaResolved.EffectLabel);
+
+        var ssOpts = new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "SabbathSchoolEditorial", EntranceMilliseconds = 1900 };
+        var ssResolved = TransitionResolver.Resolve(SystemDefault, [], routing, logoOptions: ssOpts, logo: true);
+        Assert.Equal("Dissolve", ssResolved.Options.Kind);
+        Assert.Equal(1900, ssResolved.Options.DurationMilliseconds);
+        Assert.Equal("Escuela Sabática", ssResolved.EffectLabel);
     }
 
     [Fact]

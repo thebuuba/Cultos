@@ -209,7 +209,45 @@ public class LogoSlideshowTests
         var variedDefault = LogoPlaybackOptions.CreateDefaultVaried().Normalize();
         Assert.True(variedDefault.IsAnimated);
         Assert.True(variedDefault.IsJaPaperCraft);
+        Assert.False(variedDefault.IsSabbathSchoolEditorial);
+        Assert.True(variedDefault.IsVariedAnimatedStyle);
         Assert.False(variedDefault.JaShowText);
         Assert.Equal(20, variedDefault.JaMotionIntensity);
+    }
+
+    [Fact]
+    public void SabbathSchoolEditorialOptionsNormalizeCorrectly()
+    {
+        var raw = new LogoPlaybackOptions
+        {
+            Mode = "Animated",
+            AnimatedStyle = "SabbathSchoolEditorial",
+            SabbathSchoolTheme = "deepnavy",
+            SabbathSchoolUse24Hour = true,
+            SabbathSchoolShowSeconds = true,
+            SabbathSchoolTitle = "  " + new string('A', 100) + "  ",
+            SabbathSchoolSubtitle = "  División de Clases  "
+        }.Normalize();
+
+        Assert.True(raw.IsAnimated);
+        Assert.True(raw.IsSabbathSchoolEditorial);
+        Assert.True(raw.IsVariedAnimatedStyle);
+        Assert.False(raw.IsJaPaperCraft);
+        Assert.Equal("SabbathSchoolEditorial", raw.AnimatedStyle);
+        Assert.Equal("DeepNavy", raw.SabbathSchoolTheme);
+        Assert.True(raw.SabbathSchoolUse24Hour);
+        Assert.True(raw.SabbathSchoolShowSeconds);
+        Assert.Equal(80, raw.SabbathSchoolTitle.Length);
+        Assert.Equal("División de Clases", raw.SabbathSchoolSubtitle);
+
+        var fallbackTheme = (raw with { SabbathSchoolTheme = "Invalid" }).Normalize();
+        Assert.Equal("CreamNavy", fallbackTheme.SabbathSchoolTheme);
+
+        var defaults = new LogoPlaybackOptions().Normalize();
+        Assert.Equal("CreamNavy", defaults.SabbathSchoolTheme);
+        Assert.False(defaults.SabbathSchoolUse24Hour);
+        Assert.False(defaults.SabbathSchoolShowSeconds);
+        Assert.Equal("Programa de Escuela Sabática", defaults.SabbathSchoolTitle);
+        Assert.Equal("División de Clases", defaults.SabbathSchoolSubtitle);
     }
 }

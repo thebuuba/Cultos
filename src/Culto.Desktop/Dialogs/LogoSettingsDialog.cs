@@ -49,12 +49,18 @@ public sealed class LogoSettingsDialog : Window
     private readonly List<(string Id, Button Button)> _smSpinButtons = [];
     private readonly List<(int Fps, Button Button)> _smFpsButtons = [];
     private readonly List<(int Seconds, Button Button)> _smPauseButtons = [];
+    private readonly List<(string Id, Button Button)> _ssThemeButtons = [];
+    private readonly List<(bool Use24Hour, Button Button)> _ssClockFormatButtons = [];
     private readonly StackPanel _radiantSlamPanel = new();
     private readonly StackPanel _stopMotionPanel = new();
     private readonly StackPanel _jaPaperCraftPanel = new();
+    private readonly StackPanel _sabbathSchoolPanel = new();
     private readonly StackPanel _customSymbolSection = new();
     private readonly CheckBox _showTextCheck;
     private readonly CheckBox _jaShowTextCheck;
+    private readonly CheckBox _ssShowSecondsCheck;
+    private readonly TextBox _ssTitleBox;
+    private readonly TextBox _ssSubtitleBox;
     private readonly TextBox _churchNameBox;
     private readonly StackPanel _churchNamePanel;
     private readonly Slider _entranceSlider;
@@ -87,9 +93,9 @@ public sealed class LogoSettingsDialog : Window
         _images = images.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         SelectedPath = _images.FirstOrDefault(path => string.Equals(path, selectedPath, StringComparison.OrdinalIgnoreCase)) ?? _images.FirstOrDefault();
         _options = (options ?? new()).Normalize();
-        if (_catalogMode == LogoCatalogMode.Varied && !_options.IsJaPaperCraft)
+        if (_catalogMode == LogoCatalogMode.Varied && !_options.IsVariedAnimatedStyle)
             _options = (_options with { AnimatedStyle = "JaPaperCraft" }).Normalize();
-        else if (_catalogMode == LogoCatalogMode.Adventist && _options.IsJaPaperCraft)
+        else if (_catalogMode == LogoCatalogMode.Adventist && _options.IsVariedAnimatedStyle)
             _options = (_options with { AnimatedStyle = "RadiantSlam" }).Normalize();
 
         Style = (Style)Application.Current.FindResource(typeof(Window));
@@ -212,8 +218,16 @@ public sealed class LogoSettingsDialog : Window
             : "Estilo de logo animado"));
         var styleRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         var availableStyles = _catalogMode == LogoCatalogMode.Varied
-            ? new[] { ("JaPaperCraft", "Logo JA · Papel Recortado") }
-            : new[] { ("RadiantSlam", "Luz Radiante & Clavado"), ("StopMotionSpin", "3 Giros & Collage Stop-Motion") };
+            ? new[]
+            {
+                ("JaPaperCraft", "Logo JA · Papel Recortado"),
+                ("SabbathSchoolEditorial", "Escuela Sabática · Broadcast Editorial")
+            }
+            : new[]
+            {
+                ("RadiantSlam", "Luz Radiante & Clavado"),
+                ("StopMotionSpin", "3 Giros & Collage Stop-Motion")
+            };
         foreach (var (id, caption) in availableStyles)
         {
             var styleId = id;
@@ -294,6 +308,53 @@ public sealed class LogoSettingsDialog : Window
         _jaShowTextCheck.Unchecked += (_, _) => UpdateAnimatedOption(o => o with { JaShowText = false });
         _jaPaperCraftPanel.Children.Add(_jaShowTextCheck);
         animStack.Children.Add(_jaPaperCraftPanel);
+
+        // ---- STYLE 4 CONTROLS: ESCUELA SABÁTICA BROADCAST EDITORIAL ----
+        _sabbathSchoolPanel.Children.Add(SectionTitle("Escuela Sabática · Broadcast Editorial (entrada sin fondo + reloj en hora real)", 2));
+        var ssThemeRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        foreach (var (id, caption) in new[] { ("CreamNavy", "Crema & Marino"), ("DeepNavy", "Marino Profundo") })
+        {
+            var themeId = id;
+            var btn = ActionButton(caption, "LogoSsTheme_" + themeId, () => SetSabbathSchoolTheme(themeId));
+            _ssThemeButtons.Add((themeId, btn));
+            ssThemeRow.Children.Add(btn);
+        }
+        _sabbathSchoolPanel.Children.Add(ssThemeRow);
+
+        _sabbathSchoolPanel.Children.Add(SectionTitle("Reloj en hora real", 4));
+        var ssClockRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+        foreach (var (use24, caption) in new[] { (false, "12 horas (AM/PM)"), (true, "24 horas") })
+        {
+            var is24 = use24;
+            var btn = ActionButton(caption, is24 ? "LogoSsClock_24h" : "LogoSsClock_12h", () => SetSabbathSchoolClockFormat(is24));
+            _ssClockFormatButtons.Add((is24, btn));
+            ssClockRow.Children.Add(btn);
+        }
+        _sabbathSchoolPanel.Children.Add(ssClockRow);
+
+        _ssShowSecondsCheck = new CheckBox
+        {
+            Name = "LogoSsShowSeconds",
+            Content = "Mostrar segundos en el reloj",
+            IsChecked = _options.SabbathSchoolShowSeconds,
+            Margin = new Thickness(0, 2, 0, 10)
+        };
+        _ssShowSecondsCheck.Checked += (_, _) => UpdateAnimatedOption(o => o with { SabbathSchoolShowSeconds = true }, refreshLiveOnly: true);
+        _ssShowSecondsCheck.Unchecked += (_, _) => UpdateAnimatedOption(o => o with { SabbathSchoolShowSeconds = false }, refreshLiveOnly: true);
+        _sabbathSchoolPanel.Children.Add(_ssShowSecondsCheck);
+
+        _sabbathSchoolPanel.Children.Add(SectionTitle("Encabezado superior", 0));
+        _ssTitleBox = new TextBox { Name = "LogoSsTitle", Text = _options.SabbathSchoolTitle, MaxLength = 80, Margin = new Thickness(0, 0, 0, 8) };
+        AutomationProperties.SetName(_ssTitleBox, "Encabezado superior de Escuela Sabática");
+        _ssTitleBox.TextChanged += (_, _) => UpdateAnimatedOption(o => o with { SabbathSchoolTitle = _ssTitleBox.Text }, refreshLiveOnly: true);
+        _sabbathSchoolPanel.Children.Add(_ssTitleBox);
+
+        _sabbathSchoolPanel.Children.Add(SectionTitle("Título principal", 0));
+        _ssSubtitleBox = new TextBox { Name = "LogoSsSubtitle", Text = _options.SabbathSchoolSubtitle, MaxLength = 80, Margin = new Thickness(0, 0, 0, 10) };
+        AutomationProperties.SetName(_ssSubtitleBox, "Título principal de Escuela Sabática");
+        _ssSubtitleBox.TextChanged += (_, _) => UpdateAnimatedOption(o => o with { SabbathSchoolSubtitle = _ssSubtitleBox.Text }, refreshLiveOnly: true);
+        _sabbathSchoolPanel.Children.Add(_ssSubtitleBox);
+        animStack.Children.Add(_sabbathSchoolPanel);
 
         // Official church wordmark + local church name ("Batey Ginebra" in Advent Sans, pure white)
         _showTextCheck = new CheckBox
@@ -510,17 +571,33 @@ public sealed class LogoSettingsDialog : Window
         _animatedPreview.Configure(_options);
     }
 
+    private void SetSabbathSchoolTheme(string themeId)
+    {
+        _options = (_options with { SabbathSchoolTheme = themeId }).Normalize();
+        UpdateThemeButtons();
+        _animatedPreview.Configure(_options);
+    }
+
+    private void SetSabbathSchoolClockFormat(bool use24Hour)
+    {
+        _options = (_options with { SabbathSchoolUse24Hour = use24Hour }).Normalize();
+        UpdateThemeButtons();
+        _animatedPreview.Configure(_options);
+    }
+
     private void UpdateThemeButtons()
     {
         var primaryStyle = (Style)FindResource("PrimaryButton");
         var defaultStyle = (Style)FindResource(typeof(Button));
         bool stopMotion = _options.IsStopMotion;
         bool jaPaper = _options.IsJaPaperCraft;
-        _radiantSlamPanel.Visibility = (!stopMotion && !jaPaper) ? Visibility.Visible : Visibility.Collapsed;
+        bool sabbathSchool = _options.IsSabbathSchoolEditorial;
+        _radiantSlamPanel.Visibility = (!stopMotion && !jaPaper && !sabbathSchool) ? Visibility.Visible : Visibility.Collapsed;
         _stopMotionPanel.Visibility = stopMotion ? Visibility.Visible : Visibility.Collapsed;
         _jaPaperCraftPanel.Visibility = jaPaper ? Visibility.Visible : Visibility.Collapsed;
-        _customSymbolSection.Visibility = jaPaper ? Visibility.Collapsed : Visibility.Visible;
-        _showTextCheck.Visibility = jaPaper ? Visibility.Collapsed : Visibility.Visible;
+        _sabbathSchoolPanel.Visibility = sabbathSchool ? Visibility.Visible : Visibility.Collapsed;
+        _customSymbolSection.Visibility = (jaPaper || sabbathSchool) ? Visibility.Collapsed : Visibility.Visible;
+        _showTextCheck.Visibility = (jaPaper || sabbathSchool) ? Visibility.Collapsed : Visibility.Visible;
         _churchNamePanel.Visibility = ShouldShowChurchNameBox() ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var (id, btn) in _styleButtons)
@@ -559,9 +636,22 @@ public sealed class LogoSettingsDialog : Window
             btn.Style = selected ? primaryStyle : defaultStyle;
             AutomationProperties.SetItemStatus(btn, selected ? "Seleccionado" : "");
         }
+        foreach (var (id, btn) in _ssThemeButtons)
+        {
+            bool selected = string.Equals(id, _options.SabbathSchoolTheme, StringComparison.OrdinalIgnoreCase);
+            btn.Style = selected ? primaryStyle : defaultStyle;
+            AutomationProperties.SetItemStatus(btn, selected ? "Seleccionado" : "");
+        }
+        foreach (var (use24, btn) in _ssClockFormatButtons)
+        {
+            bool selected = use24 == _options.SabbathSchoolUse24Hour;
+            btn.Style = selected ? primaryStyle : defaultStyle;
+            AutomationProperties.SetItemStatus(btn, selected ? "Seleccionado" : "");
+        }
     }
 
-    private bool ShouldShowChurchNameBox() => _options.IsJaPaperCraft ? _options.JaShowText : _options.ShowChurchText;
+    private bool ShouldShowChurchNameBox() =>
+        !_options.IsSabbathSchoolEditorial && (_options.IsJaPaperCraft ? _options.JaShowText : _options.ShowChurchText);
 
     private void UpdateAnimatedOption(Func<LogoPlaybackOptions, LogoPlaybackOptions> update, bool refreshLiveOnly = false)
     {
@@ -819,7 +909,9 @@ public sealed class LogoSettingsDialog : Window
         {
             IntervalSeconds = interval,
             TransitionMilliseconds = transition,
-            ChurchName = _churchNameBox.Text
+            ChurchName = _churchNameBox.Text,
+            SabbathSchoolTitle = _ssTitleBox.Text,
+            SabbathSchoolSubtitle = _ssSubtitleBox.Text
         }).Normalize();
         DialogResult = true;
     }

@@ -571,6 +571,92 @@ internal static partial class Program
                     workspace.VariedLogoPlayback = oldVaried;
                 }
             });
+
+            Test("Escuela Sabatica Broadcast Editorial lives in Logos variados, renders clean real-time clock, and exits cleanly", () =>
+            {
+                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                Directory.CreateDirectory(captureDir);
+
+                var advEditor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }, LogoCatalogMode.Adventist) { Owner = window };
+                Check(Descendants(advEditor).OfType<Button>().All(b => b.Name != "LogoStyle_SabbathSchoolEditorial"),
+                    "Adventist Logo dialog should not include Sabbath School varied style");
+
+                var editor = new LogoSettingsDialog([], null, LogoPlaybackOptions.CreateDefaultVaried(), LogoCatalogMode.Varied) { Owner = window };
+                Exception? dlgError = null;
+                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_SabbathSchoolEditorial")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Call(editor, "StopAnimatedPreview");
+                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
+                        preview.SeekForCapture(editor.Options, 1.0, 2.5);
+                        editor.UpdateLayout(); PumpFor(40);
+                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-sabbathschool.png"));
+                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    catch (Exception ex) { dlgError = ex; }
+                    finally { if (editor.IsVisible) editor.DialogResult = false; }
+                }));
+                var saved = editor.ShowDialog();
+                if (dlgError is not null) throw dlgError;
+                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsSabbathSchoolEditorial
+                    && editor.Options.SabbathSchoolTheme == "CreamNavy"
+                    && editor.Options.SabbathSchoolTitle == "Programa de Escuela Sabática"
+                    && editor.Options.SabbathSchoolSubtitle == "División de Clases",
+                    "Logos variados SabbathSchoolEditorial did not save defaults cleanly");
+
+                var oldVaried = workspace.VariedLogoPlayback;
+                workspace.VariedLogoPlayback = editor.Options with { EntranceMilliseconds = 1800, UseAnimatedExit = true, ExitMilliseconds = 1050 };
+                try
+                {
+                    Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
+                    var outputWindow = Field<Window?>(window, "_outputWindow");
+                    Check(outputWindow is not null, "Sabbath School test failed to open ProjectionWindow");
+                    outputWindow!.WindowState = WindowState.Normal;
+                    outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
+
+                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Salmos 119:105", Body = "Lámpara es a mis pies tu palabra..." }, null);
+                    Call(window, "ProjectPrepared");
+                    var output = Field<ProjectionSurface>(window, "_output");
+                    Until(() => !output.IsTransitioning, "Live cue before Sabbath School did not settle");
+
+                    Check((bool)Call(window, "ShowVariedLogo")!, "Sabbath School animated logo failed to start");
+                    Until(() => !output.IsTransitioning, "Sabbath School entrance did not complete");
+                    var liveView = output.ActiveAnimatedLogoView;
+                    Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating,
+                        "Sabbath School logo was not actively animating right after entrance");
+
+                    liveView!.SeekForCapture(workspace.VariedLogoPlayback, 0.35, 0.65);
+                    outputWindow.UpdateLayout(); PumpFor(40);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-entry.png"));
+
+                    liveView.SeekForCapture(workspace.VariedLogoPlayback, 1.0, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(40);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-cream.png"));
+
+                    liveView.SeekForCapture(workspace.VariedLogoPlayback with { SabbathSchoolTheme = "DeepNavy" }, 1.0, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(40);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-navy.png"));
+
+                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Escuela Sabática", Body = "Cierre limpio" }, null);
+                    Call(window, "ProjectPrepared");
+                    Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1050,
+                        "Sabbath School did not launch its dedicated exit animation");
+                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.50, 2.8);
+                    outputWindow.UpdateLayout(); PumpFor(30);
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-exit.png"));
+                    liveView.StartExit(workspace.VariedLogoPlayback, externalProgressSync: true);
+                    Until(() => session.Live?.Title == "Después de Escuela Sabática" && !output.IsTransitioning, "Next cue did not replace Sabbath School");
+                    Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Sabbath School stayed active after next cue");
+                }
+                finally
+                {
+                    workspace.VariedLogoPlayback = oldVaried;
+                }
+            });
         }
         finally
         {

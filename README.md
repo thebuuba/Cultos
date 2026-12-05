@@ -8,7 +8,7 @@ Consola nativa para Windows (WPF / .NET 10) diseñada para preparar, proyectar y
 - **Desde esta carpeta de desarrollo:** abre `Abrir CultoPro.cmd` (ejecuta la compilación publicada en `artifacts/CultoPro/CultoStudio.exe`).
 - **Datos personales:** tus cultos, ajustes, Biblias y biblioteca local se guardan por separado en `%LOCALAPPDATA%\CultoStudio` y se conservan al actualizar o desinstalar el programa.
 
-## Funciones principales (v0.47.0)
+## Funciones principales (v0.48.0)
 
 - **Proyección en vivo a 60 FPS y doble monitor:** Vista previa y Programa independientes, salidas HDMI/pantalla completa, fondos animados y modo Negro/Logo.
 - **Biblia completa y modo Biblia abierta:** búsqueda por libro/capítulo/verso o frase, múltiples versiones locales, estilos tipográficos y efecto fotorrealista de Biblia abierta con pase inteligente de hojas y zoom adaptativo.
@@ -52,10 +52,10 @@ Consola nativa para Windows (WPF / .NET 10) diseñada para preparar, proyectar y
 ./scripts/build.ps1 -Publish
 
 # Generar instalador EXE + SHA-256 + update.json (requiere Inno Setup 6)
-./scripts/package-release.ps1 -SourceDirectory artifacts/CultoPro -OutputDirectory artifacts/releases/v0.47.0 -Installer
+./scripts/package-release.ps1 -SourceDirectory artifacts/CultoPro -OutputDirectory artifacts/releases/v0.48.0 -Installer
 
 # Publicar release oficial en GitHub (requiere gh CLI autenticado)
-./scripts/publish-update.ps1 -InstallerPath artifacts/releases/v0.47.0/CultoPro-0.47.0.0-Windows-x64-Setup.exe -NotesFile docs/releases/0.47.0.md -Publish
+./scripts/publish-update.ps1 -InstallerPath artifacts/releases/v0.48.0/CultoPro-0.48.0.0-Windows-x64-Setup.exe -NotesFile docs/releases/0.48.0.md -Publish
 ```
 
 ## Documentación adicional
@@ -69,4 +69,4 @@ Consola nativa para Windows (WPF / .NET 10) diseñada para preparar, proyectar y
 - [YouTube en el orden del culto](docs/youtube-en-el-orden.md)
 - [Motor nativo OBS Move](docs/obs-move-native.md)
 - [Validación del sistema](docs/validacion.md)
-- [Notas de versión](docs/releases/0.47.0.md)
+- [Notas de versión](docs/releases/0.48.0.md)
