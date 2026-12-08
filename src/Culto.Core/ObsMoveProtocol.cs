@@ -58,7 +58,10 @@ public sealed class ObsMoveProtocol(Stream stream)
             throw new InvalidDataException("Invalid Move output map name.");
     }
 
-    public async ValueTask<ObsMoveMessage?> ReadAsync(CancellationToken cancellationToken = default)
+    public ValueTask<ObsMoveMessage?> ReadAsync(CancellationToken cancellationToken = default)
+        => ReadAsync(reusableFrameBuffer: null, cancellationToken);
+
+    public async ValueTask<ObsMoveMessage?> ReadAsync(byte[]? reusableFrameBuffer, CancellationToken cancellationToken = default)
     {
         var header = new byte[5];
         if (await stream.ReadAsync(header.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) == 0) return null;
@@ -66,7 +69,9 @@ public sealed class ObsMoveProtocol(Stream stream)
         var type = (ObsMoveMessageType)header[0];
         var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(1));
         ValidateFrame(type, length);
-        var payload = new byte[length];
+        var payload = type == ObsMoveMessageType.Frame && reusableFrameBuffer is not null && reusableFrameBuffer.Length == length
+            ? reusableFrameBuffer
+            : new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
         return new(type, payload);
     }

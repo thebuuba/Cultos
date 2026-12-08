@@ -14,11 +14,75 @@ public sealed record BibleResult(BibleVerse Verse, Cue Cue)
     public string Text => Verse.Text;
 }
 
+public sealed class LazyBibleReading : IReadOnlyList<Cue>
+{
+    private readonly BibleCatalog _catalog;
+    private readonly Cue?[] _cache;
+    private readonly Dictionary<Guid, int> _indexById = [];
+
+    public LazyBibleReading(BibleCatalog catalog)
+    {
+        _catalog = catalog;
+        _cache = new Cue?[catalog.Document.Verses.Count];
+    }
+
+    public int Count => _cache.Length;
+
+    public Cue this[int index] => _cache[index] ?? Materialize(index);
+
+    public Cue GetCue(BibleVerse verse)
+    {
+        var index = _catalog.GetVerseIndex(verse);
+        if (index >= 0) return this[index];
+        return _catalog.ToCue(verse);
+    }
+
+    public bool ContainsCueId(Guid id) => _indexById.ContainsKey(id);
+
+    public int IndexOfCueId(Guid id) => _indexById.TryGetValue(id, out var index) ? index : -1;
+
+    private Cue Materialize(int index)
+    {
+        var cue = _catalog.ToCue(_catalog.Document.Verses[index]);
+        _cache[index] = cue;
+        _indexById[cue.Id] = index;
+        return cue;
+    }
+
+    public IEnumerator<Cue> GetEnumerator()
+    {
+        for (var i = 0; i < _cache.Length; i++) yield return this[i];
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+internal sealed class SplicedBibleReading(IReadOnlyList<Cue> source, int first, int last, Cue combined) : IReadOnlyList<Cue>
+{
+    public int Count => source.Count - (last - first);
+
+    public Cue this[int index]
+    {
+        get
+        {
+            if (index < first) return source[index];
+            if (index == first) return combined;
+            return source[index + (last - first)];
+        }
+    }
+
+    public IEnumerator<Cue> GetEnumerator()
+    {
+        for (var i = 0; i < Count; i++) yield return this[i];
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 public partial class MainWindow
 {
     private List<BibleResult> _bibleResults = [];
-    private IReadOnlyList<Cue> _bibleReading = [];
-    private Dictionary<(string Book, int Chapter, int Verse), Cue> _bibleCuesByReference = [];
+    private LazyBibleReading? _bibleReading;
     private bool _referenceSearch;
     private bool _updatingBiblePickers;
     private DispatcherTimer? _bibleSearchTimer;
@@ -33,7 +97,7 @@ public partial class MainWindow
             if (document is not null)
             {
                 var catalog = new BibleCatalog(document);
-                BibleVersions.Add(catalog);
+                BibleVersions.Ensure(catalog);
                 InstallBibleCatalog(catalog);
             }
         }
@@ -106,13 +170,9 @@ public partial class MainWindow
     private void InstallBibleCatalog(BibleCatalog catalog)
     {
         _bibleSearchTimer?.Stop();
-        var reading = catalog.Document.Verses.Select(catalog.ToCue).ToArray();
-        var cuesByReference = catalog.Document.Verses.Select((verse, index) => (verse, index))
-            .ToDictionary(item => (item.verse.Book, item.verse.Chapter, item.verse.Verse), item => reading[item.index]);
         _bible = catalog;
-        // A live reading keeps its original array when a different Bible is imported.
-        _bibleReading = reading;
-        _bibleCuesByReference = cuesByReference;
+        // A live reading keeps its original lazy backing instance when a different Bible is imported.
+        _bibleReading = new LazyBibleReading(catalog);
         _bibleResults = [];
         _referenceSearch = false;
         BibleResults.ItemsSource = null;
@@ -121,7 +181,7 @@ public partial class MainWindow
         _updatingBiblePickers = true;
         try
         {
-            BibleBookPicker.ItemsSource = catalog.Document.Verses.Select(verse => verse.Book).Distinct().ToArray();
+            BibleBookPicker.ItemsSource = catalog.AvailableBooks;
             BibleBookPicker.SelectedIndex = -1;
             BibleChapterPicker.ItemsSource = Array.Empty<int>();
             BibleVersePicker.ItemsSource = Array.Empty<int>();
@@ -131,7 +191,7 @@ public partial class MainWindow
         }
         finally { _updatingBiblePickers = false; }
         var firstVerse = catalog.Document.Verses[0];
-        SetBibleResults(catalog.FindChapter($"{firstVerse.Book} {firstVerse.Chapter}"), referenceSearch: true, selectFirst: false);
+        SetBibleResults(catalog.GetChapterVerses(firstVerse.Book, firstVerse.Chapter), referenceSearch: true, selectFirst: false);
         SynchronizeBiblePickers(firstVerse);
         UpdateBibleStatus();
     }
@@ -235,8 +295,9 @@ public partial class MainWindow
     private void BibleBookChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_updatingBiblePickers || _bible is null || BibleBookPicker.SelectedItem is not string book) return;
-        var firstChapter = _bible.Document.Verses.First(verse => verse.Book == book).Chapter;
-        ShowBibleChapter(book, firstChapter);
+        var chapters = _bible.GetChapters(book);
+        if (chapters.Count == 0) return;
+        ShowBibleChapter(book, chapters[0]);
     }
     private void BibleChapterChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -253,7 +314,8 @@ public partial class MainWindow
     {
         if (_bible is null) return;
         _bibleSearchTimer?.Stop();
-        SetBibleResults(_bible.FindChapter($"{book} {chapter}"), referenceSearch: true, selectedVerse);
+        var verses = _bible.GetChapterVerses(book, chapter);
+        SetBibleResults(verses.Count > 0 ? verses : _bible.FindChapter($"{book} {chapter}"), referenceSearch: true, selectedVerse);
     }
     private void PreviousBibleChapterClick(object sender, RoutedEventArgs e) => MoveBibleChapter(-1);
     private void NextBibleChapterClick(object sender, RoutedEventArgs e) => MoveBibleChapter(1);
@@ -269,11 +331,13 @@ public partial class MainWindow
         try
         {
             BibleBookPicker.SelectedItem = verse.Book;
-            var chapters = _bible.Document.Verses.Where(item => item.Book == verse.Book).Select(item => item.Chapter).Distinct().ToArray();
-            if (!BibleChapterPicker.Items.Cast<int>().SequenceEqual(chapters)) BibleChapterPicker.ItemsSource = chapters;
+            var chapters = _bible.GetChapters(verse.Book);
+            if (!ReferenceEquals(BibleChapterPicker.ItemsSource, chapters)) BibleChapterPicker.ItemsSource = chapters;
             BibleChapterPicker.SelectedItem = verse.Chapter;
             BibleChapterPicker.IsEnabled = true;
-            var verses = _bible.FindChapter($"{verse.Book} {verse.Chapter}").Select(item => item.Verse).ToArray();
+            var chapterVerses = _bible.GetChapterVerses(verse.Book, verse.Chapter);
+            var verses = new int[chapterVerses.Count];
+            for (var i = 0; i < chapterVerses.Count; i++) verses[i] = chapterVerses[i].Verse;
             if (!BibleVersePicker.Items.Cast<int>().SequenceEqual(verses)) BibleVersePicker.ItemsSource = verses;
             BibleVersePicker.SelectedItem = verse.Verse;
             BibleVersePicker.IsEnabled = true;
@@ -285,7 +349,7 @@ public partial class MainWindow
     }
     private void SetBibleResults(IReadOnlyList<BibleVerse> verses, bool referenceSearch, int? selectedVerse = null, bool selectFirst = true, bool selectRange = false)
     {
-        var results = verses.Select(verse => new BibleResult(verse, _bibleCuesByReference[(verse.Book, verse.Chapter, verse.Verse)])
+        var results = verses.Select(verse => new BibleResult(verse, _bibleReading!.GetCue(verse))
             { ShowReference = !string.IsNullOrWhiteSpace(BibleQuery.Text) }).ToList();
         _referenceSearch = referenceSearch;
         _bibleResults = results;

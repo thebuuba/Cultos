@@ -36,6 +36,10 @@ internal sealed class BrowserAudioOutput : AudioHandler
             catch (Exception error) { LastError = error.Message; Stop(); }
         }
     }
+    private float[] _interleavedScratch = [];
+    private float[] _planeScratch = [];
+    private byte[] _bytesScratch = [];
+
     protected override void OnAudioStreamPacket(IWebBrowser chromiumWebBrowser, IBrowser browser, IntPtr data, int noOfFrames, long pts)
     {
         lock (_gate)
@@ -43,16 +47,21 @@ internal sealed class BrowserAudioOutput : AudioHandler
             if (_closed || _buffer is null || noOfFrames is <= 0 or > 65536 || _channels is <= 0 or > 32) return;
             try
             {
-                var interleaved = new float[noOfFrames * _channels];
-                var plane = new float[noOfFrames];
+                var sampleCount = noOfFrames * _channels;
+                if (_interleavedScratch.Length < sampleCount) _interleavedScratch = new float[sampleCount];
+                if (_planeScratch.Length < noOfFrames) _planeScratch = new float[noOfFrames];
+                var byteCount = sampleCount * sizeof(float);
+                if (_bytesScratch.Length < byteCount) _bytesScratch = new byte[byteCount];
+                var interleaved = _interleavedScratch;
+                var plane = _planeScratch;
                 var gain = _gain;
                 for (int channel = 0; channel < _channels; channel++)
                 {
                     Marshal.Copy(Marshal.ReadIntPtr(data, channel * IntPtr.Size), plane, 0, noOfFrames);
                     for (int frame = 0; frame < noOfFrames; frame++) interleaved[frame * _channels + channel] = plane[frame] * gain;
                 }
-                var bytes = new byte[interleaved.Length * sizeof(float)]; Buffer.BlockCopy(interleaved, 0, bytes, 0, bytes.Length);
-                _buffer.AddSamples(bytes, 0, bytes.Length); PacketsReceived++;
+                Buffer.BlockCopy(interleaved, 0, _bytesScratch, 0, byteCount);
+                _buffer.AddSamples(_bytesScratch, 0, byteCount); PacketsReceived++;
             }
             catch (Exception error) { LastError = error.Message; }
         }

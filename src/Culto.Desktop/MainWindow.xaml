@@ -1827,7 +1827,7 @@
         <ToggleButton Tag="recordatorio" Style="{StaticResource NotesFilterChip}" Click="NotesFilterClick" AutomationProperties.Name="Recordatorios"/>
       </WrapPanel>
       <Grid Grid.Row="2">
-        <ListBox x:Name="NotesList" SelectionChanged="NotesSelectionChanged" AutomationProperties.Name="Notas guardadas en esta PC" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox x:Name="NotesList" SelectionChanged="NotesSelectionChanged" AutomationProperties.Name="Notas guardadas en esta PC" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizingWhenGrouping="True">
           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="0"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="NoteFocus" BorderThickness="1" CornerRadius="16" BorderBrush="Transparent"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="NoteFocus" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
           <ListBox.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><TextBlock Text="{Binding Name}" Foreground="{StaticResource MutedBrush}" FontSize="10" FontWeight="SemiBold" Margin="3,10,0,8"/></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListBox.GroupStyle>
           <ListBox.ItemTemplate><DataTemplate>

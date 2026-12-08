@@ -12,7 +12,7 @@ public sealed class SharedVideoFrame : IDisposable
     private const uint Magic = 0x43564c31;
     private readonly MemoryMappedFile _map;
     private readonly MemoryMappedViewAccessor _view;
-    private readonly byte[]? _scratch;
+    private byte[]? _scratch;
     private readonly bool _canWrite;
     private readonly bool _canRead;
     private long _sequence;
@@ -38,7 +38,6 @@ public sealed class SharedVideoFrame : IDisposable
             {
                 throw new InvalidDataException("Invalid live frame map.");
             }
-            if (canRead) _scratch = new byte[ByteCount];
         }
         catch { _view?.Dispose(); _map.Dispose(); throw; }
     }
@@ -105,15 +104,16 @@ public sealed class SharedVideoFrame : IDisposable
     {
         if (!_canRead) throw new InvalidOperationException("Open a reader for this mailbox.");
         if (destination.Length != ByteCount) throw new ArgumentException("Expected one complete BGRA frame.", nameof(destination));
+        var scratch = _scratch ??= new byte[ByteCount];
         for (int attempt = 0; attempt < 3; attempt++)
         {
             long before = _view.ReadInt64(8); Thread.MemoryBarrier();
             if (before == 0 || (before & 1) != 0) continue;
             if (onlyIfNewer && before == _lastReadSequence) return false;
-            CopyPixels(_scratch!, write: false); Thread.MemoryBarrier();
+            CopyPixels(scratch, write: false); Thread.MemoryBarrier();
             if (before != _view.ReadInt64(8)) continue;
             _lastReadSequence = before;
-            Buffer.BlockCopy(_scratch!, 0, destination, 0, ByteCount);
+            Buffer.BlockCopy(scratch, 0, destination, 0, ByteCount);
             return true;
         }
         return false;

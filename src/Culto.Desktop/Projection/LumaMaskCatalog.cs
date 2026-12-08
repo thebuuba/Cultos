@@ -131,7 +131,12 @@ public static class LumaMaskCatalog
             gray.CopyPixels(pixels, w, 0);
 
             double thumbScale = Math.Min(72.0 / frame.PixelWidth, 42.0 / frame.PixelHeight);
-            BitmapSource thumb = new TransformedBitmap(frame, new ScaleTransform(thumbScale, thumbScale));
+            var scaledThumb = new TransformedBitmap(frame, new ScaleTransform(thumbScale, thumbScale));
+            var thumbBgra = new FormatConvertedBitmap(scaledThumb, PixelFormats.Bgra32, null, 0);
+            int tw = Math.Max(1, thumbBgra.PixelWidth), th = Math.Max(1, thumbBgra.PixelHeight);
+            var thumbPixels = new byte[tw * th * 4];
+            thumbBgra.CopyPixels(thumbPixels, tw * 4, 0);
+            BitmapSource thumb = BitmapSource.Create(tw, th, 96, 96, PixelFormats.Bgra32, null, thumbPixels, tw * 4);
             thumb.Freeze();
             return new LumaMaskData(w, h, pixels, thumb);
         }

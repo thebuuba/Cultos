@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)][string]$SourceDirectory,
     [string]$OutputDirectory = 'artifacts\releases',
     [string]$ContentDirectory,
@@ -104,7 +104,7 @@ try {
         $package = Join-Path $output ("CultoPro-$version-Windows-x64$edition.zip")
         if (Test-Path -LiteralPath $package) { throw "Ya existe $package. Usa otra carpeta de salida para conservar el paquete anterior." }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::CreateFromDirectory($staging, $package, [IO.Compression.CompressionLevel]::Fastest, $false)
+        [IO.Compression.ZipFile]::CreateFromDirectory($staging, $package, [IO.Compression.CompressionLevel]::Optimal, $false)
     }
     $digest = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
     "$digest  $([IO.Path]::GetFileName($package))" | Set-Content -LiteralPath ($package + '.sha256') -Encoding ASCII

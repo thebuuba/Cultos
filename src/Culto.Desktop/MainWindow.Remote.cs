@@ -50,7 +50,7 @@ public partial class MainWindow
                 if (cue is null) return new(false, "Busca de nuevo este contenido en el teléfono.");
                 if (cue.Kind == CueKind.Note) return new(false, "Las notas del culto son privadas y no se proyectan.");
                 if (!CheckMedia(cue)) return new(false, "El archivo no está disponible en la PC.");
-                PrepareCue(cue, cue.Kind == CueKind.Bible && _bibleReading.Any(item => item.Id == cue.Id) ? _bibleReading : null);
+                PrepareCue(cue, cue.Kind == CueKind.Bible && _bibleReading?.ContainsCueId(cue.Id) == true ? _bibleReading : null);
                 return new(true, "Contenido preparado.");
             }
             if (action == "scene") return ExecuteRemoteSceneMode(command.ButtonId, command.PreserveOther == true);
@@ -64,7 +64,7 @@ public partial class MainWindow
                 if (!Guid.TryParse(command.CueId, out var id) || !_remoteCatalog.TryGetValue(id, out var selected))
                     return new(false, "Busca de nuevo este contenido en el teléfono.");
                 if (!CheckMedia(selected)) return new(false, "El archivo no está disponible en la PC.");
-                PrepareCue(selected, selected.Kind == CueKind.Bible && _bibleReading.Any(item => item.Id == selected.Id) ? _bibleReading : null);
+                PrepareCue(selected, selected.Kind == CueKind.Bible && _bibleReading?.ContainsCueId(selected.Id) == true ? _bibleReading : null);
                 if (command.PreserveOther == true) return new(ProjectPreparedPreservingOther(), StatusText.Text);
                 ProjectPrepared();
                 return new(IsCueOnAir(selected), StatusText.Text);

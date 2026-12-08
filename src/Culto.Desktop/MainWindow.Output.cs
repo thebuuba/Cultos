@@ -358,6 +358,7 @@ public partial class MainWindow
         if (_session.IsBlackout || _session.IsTextHidden) { SetStatus("Restaura la imagen antes de reiniciar el video."); return; }
         _output.Restart(); _isPaused = false;
     }
+    private System.Windows.Threading.DispatcherTimer? _volumeSaveTimer;
     private void VolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (VolumeText is not null) VolumeText.Text = $"{(int)e.NewValue} %";
@@ -366,7 +367,16 @@ public partial class MainWindow
         if (_output is not null) _output.Volume = (int)e.NewValue;
         try { _powerPoint?.SetAudioMasterVolume((int)e.NewValue); }
         catch (Exception error) { SetStatus("PowerPoint: " + error.Message, true); }
-        if (_ready) SaveWorkspace();
+        if (_ready)
+        {
+            _volumeSaveTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(350), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+            {
+                _volumeSaveTimer?.Stop();
+                if (!_closing) SaveWorkspace();
+            }, Dispatcher);
+            _volumeSaveTimer.Stop();
+            _volumeSaveTimer.Start();
+        }
     }
     private void LoopChanged(object sender, RoutedEventArgs e)
     { if (_output is not null) _output.Loop = LoopCheck.IsChecked == true; if (_ready) SaveWorkspace(); }

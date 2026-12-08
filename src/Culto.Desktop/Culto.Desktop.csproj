@@ -10,13 +10,14 @@
     <RootNamespace>Culto.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/CultoStudio.ico</ApplicationIcon>
-    <Version>0.48.0-cultopro</Version>
+    <Version>0.49.0-cultopro</Version>
     <Authors>CultoPro</Authors>
     <Product>CultoPro</Product>
     <AssemblyTitle>CultoPro</AssemblyTitle>
     <Description>Consola local para preparar y proyectar cultos.</Description>
     <!-- WPF owns startup/DPI; WinForms is referenced only for display enumeration. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Dirkster.AvalonDock" Version="5.0.1" />

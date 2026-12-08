@@ -56,10 +56,22 @@ public sealed partial class PowerPointPresentation : IDisposable
                 try
                 {
                     _application.AutomationSecurity = 3;
-                    _presentation = _application.Presentations.Open(fullPath, -1, -1, 0);
+                    dynamic? presentations = null;
+                    try
+                    {
+                        presentations = _application.Presentations;
+                        _presentation = presentations.Open(fullPath, -1, -1, 0);
+                    }
+                    finally { Release(presentations); }
                 }
                 finally { _application.AutomationSecurity = security; }
-                SlideCount = (int)_presentation.Slides.Count;
+                dynamic? slides = null;
+                try
+                {
+                    slides = _presentation.Slides;
+                    SlideCount = (int)slides.Count;
+                }
+                finally { Release(slides); }
                 if (SlideCount == 0) throw new InvalidDataException("La presentación no contiene diapositivas.");
                 CaptureAudioChannels();
                 return;
@@ -318,7 +330,23 @@ public sealed partial class PowerPointPresentation : IDisposable
         }
         finally { Release(view); RestoreForeground(previousFocus, replayAsync: false); }
     }
-    public void ExportPreview(string path) => _presentation?.Slides[1].Export(path, "PNG", 1280, 720);
+    public void ExportPreview(string path)
+    {
+        if (_presentation is null) return;
+        dynamic? slides = null;
+        dynamic? firstSlide = null;
+        try
+        {
+            slides = _presentation.Slides;
+            firstSlide = slides[1];
+            firstSlide.Export(path, "PNG", 1280, 720);
+        }
+        finally
+        {
+            Release(firstSlide);
+            Release(slides);
+        }
+    }
 
     private int ReadSlidePosition(dynamic view)
     {
@@ -344,7 +372,16 @@ public sealed partial class PowerPointPresentation : IDisposable
         _toolbarSuppressor = null;
         _lastSlideIndex = 0;
         if (IsRunning) ShowWindow(Handle, 0);
-        try { if (_show is not null) _show.View.Exit(); } catch (COMException) { }
+        try
+        {
+            if (_show is not null)
+            {
+                dynamic? view = null;
+                try { view = _show.View; view?.Exit(); }
+                finally { Release(view); }
+            }
+        }
+        catch (COMException) { }
         try { DisposeAudioChannels(); } catch (Exception error) when (error is COMException or AggregateException) { }
         try { if (_presentation is not null) { _presentation.Saved = -1; _presentation.Close(); } } catch (COMException) { }
         Release(_show); Release(_presentation); Release(_application);

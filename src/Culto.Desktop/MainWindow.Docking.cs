@@ -17,9 +17,13 @@ namespace Culto.Desktop;
 public partial class MainWindow
 {
     private readonly Dictionary<string, object> _dockContents = new();
+    private readonly HashSet<object> _dockContentSet = new(ReferenceEqualityComparer.Instance);
     private string _defaultDockLayout = "";
     private readonly ConditionalWeakTable<LayoutAnchorablePaneControl, object> _roundedDockPanes = new();
     private readonly ConditionalWeakTable<LayoutPanelControl, object> _joinedMonitorCards = new();
+    private readonly ConditionalWeakTable<AnchorablePaneTitle, object> _styledDockTitles = new();
+    private readonly ConditionalWeakTable<LayoutAnchorableTabItem, object> _styledDockTabItems = new();
+    private readonly ConditionalWeakTable<TabItem, object> _styledSourceTabs = new();
     private bool _stylingWorkspace;
     private bool _adaptPrincipalWorkspace;
     private bool _changingWorkspacePreset;
@@ -28,6 +32,9 @@ public partial class MainWindow
     private string? _presetArrangement;
     private Brush _dockPanelBrush = Brushes.Transparent, _dockTextBrush = Brushes.White;
     private Brush _youtubePanelBrush = Brushes.Transparent, _hymnPanelBrush = Brushes.Transparent;
+    private Brush _panelBorderBrush = Brushes.Transparent, _selectedBrush = Brushes.Transparent;
+    private FontFamily? _consoleFont;
+    private ControlTemplate? _anchorablePaneTemplate, _sourceIconTemplate, _sourceTabTemplate;
     private Brush DockCardBrush(string? id) => id switch
     { "youtube" => _youtubePanelBrush, "sources" => _hymnPanelBrush, _ => _dockPanelBrush };
     private double _dockPanelRadius = 8;
@@ -39,17 +46,27 @@ public partial class MainWindow
         _youtubePanelBrush = (Brush)FindResource("YouTubePanelBrush");
         _hymnPanelBrush = (Brush)FindResource("HymnPanelBrush");
         _dockTextBrush = (Brush)FindResource("TextBrush");
+        _panelBorderBrush = (Brush)FindResource("PanelBorderBrush");
+        _selectedBrush = (Brush)FindResource("SelectedBrush");
+        _consoleFont = (FontFamily)FindResource("ConsoleFont");
+        _anchorablePaneTemplate = (ControlTemplate)FindResource("WorkspaceAnchorablePaneTemplate");
+        _sourceIconTemplate = (ControlTemplate)FindResource("WorkspaceSourceIconTemplate");
+        _sourceTabTemplate = (ControlTemplate)FindResource("WorkspaceSourceTabTemplate");
         _dockPanelRadius = ((CornerRadius)FindResource("WorkspacePanelRadius")).TopLeft;
         var resources = WorkspaceDock.Resources;
         resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ControlAccentBrushKey] = FindResource("AccentBrush");
-        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionActiveBackground] = FindResource("PanelBrush");
-        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionInactiveBackground] = FindResource("PanelBrush");
-        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionActiveText] = FindResource("TextBrush");
-        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionInactiveText] = FindResource("TextBrush");
+        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionActiveBackground] = _dockPanelBrush;
+        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionInactiveBackground] = _dockPanelBrush;
+        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionActiveText] = _dockTextBrush;
+        resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.ToolWindowCaptionInactiveText] = _dockTextBrush;
         resources[AvalonDock.Themes.Arc.Themes.ResourceKeys.PanelBorderBrush] = Brushes.Transparent;
         foreach (var pane in WorkspaceDock.Layout.Descendents().OfType<LayoutAnchorable>())
         {
-            _dockContents[pane.ContentId] = pane.Content;
+            if (pane.Content is { } content)
+            {
+                _dockContents[pane.ContentId] = content;
+                _dockContentSet.Add(content);
+            }
             if (pane.Content is Border body)
             {
                 if (pane.ContentId != "preview") body.CornerRadius = new CornerRadius(0, 0, _dockPanelRadius, _dockPanelRadius);
@@ -115,23 +132,28 @@ public partial class MainWindow
                 _roundedDockPanes.Add(pane, new object());
                 // Apply our wrapping-tab pane template while keeping AvalonDock's
                 // ArcDarkTheme ItemTemplate, ContentTemplate, selection and drag handlers.
-                pane.Template = (ControlTemplate)FindResource("WorkspaceAnchorablePaneTemplate");
-                pane.ApplyTemplate();
+                if (_anchorablePaneTemplate is not null && !ReferenceEquals(pane.Template, _anchorablePaneTemplate))
+                {
+                    pane.Template = _anchorablePaneTemplate;
+                    pane.ApplyTemplate();
+                }
                 pane.Margin = new Thickness(0);
                 pane.Background = _dockPanelBrush;
                 pane.BorderThickness = new Thickness(0);
                 pane.SizeChanged += DockPaneOutlineChanged;
                 DockPaneOutlineChanged(pane, new RoutedEventArgs());
             }
-            pane.Background = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
+            var cardBrush = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
             if (pane.Model is LayoutAnchorablePane fixedPane && fixedPane.Children.Any(p => p.ContentId == "preview"))
             {
-                pane.Background = Brushes.Transparent; pane.Effect = null; pane.Clip = null;
+                if (!ReferenceEquals(pane.Background, Brushes.Transparent)) pane.Background = Brushes.Transparent;
+                if (pane.Effect is not null) pane.Effect = null;
+                if (pane.Clip is not null) pane.Clip = null;
                 StyleWorkspaceTabs(pane); StyleDockCaption(pane); return;
             }
+            if (!ReferenceEquals(pane.Background, cardBrush)) pane.Background = cardBrush;
             var joined = IsMonitorPair(pane.Model.Parent);
-            pane.Margin = new Thickness(0);
-            pane.Effect = null;
+            if (pane.Effect is not null) pane.Effect = null;
             var shouldClip = !joined;
             if (shouldClip != (pane.Clip is not null)) DockPaneOutlineChanged(pane, new RoutedEventArgs());
             StyleWorkspaceTabs(pane);
@@ -147,60 +169,84 @@ public partial class MainWindow
     {
         if (root is AnchorablePaneTitle title)
         {
-            if (title.Model?.ContentId == "preview") { title.Visibility = Visibility.Collapsed; return; }
-            title.FontSize = 14;
-            title.FontFamily = (FontFamily)FindResource("ConsoleFont");
-            title.SnapsToDevicePixels = true;
-            TextOptions.SetTextFormattingMode(title, TextFormattingMode.Display);
-            title.FontWeight = FontWeights.SemiBold;
-            title.Padding = new Thickness(14, 6, 14, 6);
-            title.Background = DockCardBrush(title.Model?.ContentId);
-            RenderOptions.SetClearTypeHint(title, ClearTypeHint.Enabled);
-            title.Foreground = _dockTextBrush;
-            title.BorderThickness = new Thickness(0);
-            title.Tag = title.Model?.Parent is LayoutAnchorablePane { Children.Count: > 1 } ? "Grouped" : null;
-            title.Visibility = title.Tag as string == "Grouped" ? Visibility.Collapsed : Visibility.Visible;
-            InitializePanelPlacementMenu(title);
+            if (title.Model?.ContentId == "preview")
+            {
+                if (title.Visibility != Visibility.Collapsed) title.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if (!_styledDockTitles.TryGetValue(title, out _))
+            {
+                _styledDockTitles.Add(title, new object());
+                title.FontSize = 14;
+                if (_consoleFont is not null) title.FontFamily = _consoleFont;
+                title.SnapsToDevicePixels = true;
+                TextOptions.SetTextFormattingMode(title, TextFormattingMode.Display);
+                title.FontWeight = FontWeights.SemiBold;
+                title.Padding = new Thickness(14, 6, 14, 6);
+                RenderOptions.SetClearTypeHint(title, ClearTypeHint.Enabled);
+                title.Foreground = _dockTextBrush;
+                title.BorderThickness = new Thickness(0);
+                InitializePanelPlacementMenu(title);
+            }
+            var bg = DockCardBrush(title.Model?.ContentId);
+            if (!ReferenceEquals(title.Background, bg)) title.Background = bg;
+            var grouped = title.Model?.Parent is LayoutAnchorablePane { Children.Count: > 1 };
+            var expectedTag = grouped ? "Grouped" : null;
+            if (!Equals(title.Tag, expectedTag)) title.Tag = expectedTag;
+            var expectedVis = grouped ? Visibility.Collapsed : Visibility.Visible;
+            if (title.Visibility != expectedVis) title.Visibility = expectedVis;
             // Arc 5.0.1 hardcodes this margin rather than binding Padding.
             // Adjust the existing visual; retain its template and drag handlers.
             if (VisualTreeHelper.GetChildrenCount(title) > 0
                 && VisualTreeHelper.GetChild(title, 0) is Border { Child: Grid header } captionFrame)
             {
-                captionFrame.CornerRadius = title.Model?.Parent is LayoutAnchorablePane { Children.Count: > 1 }
+                var expectedRadius = grouped
                     ? new CornerRadius(0) : new CornerRadius(_dockPanelRadius, _dockPanelRadius, 0, 0);
-                header.Margin = title.Padding;
+                if (captionFrame.CornerRadius != expectedRadius) captionFrame.CornerRadius = expectedRadius;
+                if (header.Margin != title.Padding) header.Margin = title.Padding;
             }
             return;
         }
         if (root is LayoutAnchorableTabItem tab)
         {
             if (tab.Model?.ContentId is { } id)
+            {
                 for (var parent = VisualTreeHelper.GetParent(tab); parent is not null; parent = VisualTreeHelper.GetParent(parent))
                     if (parent is TabItem container)
                     {
                         var color = GetPanelTabColor(id);
                         if (!ReferenceEquals(container.Resources["PanelTabSelectionBrush"], color))
                             container.Resources["PanelTabSelectionBrush"] = color;
-                        tab.Tag = TryFindResource("SourceIcon_" + id) ?? FindResource("SourceIcon_default");
-                        container.ToolTip = tab.Model.Title;
-                        AutomationProperties.SetName(container, tab.Model.Title);
+                        if (tab.Tag is null)
+                            tab.Tag = TryFindResource("SourceIcon_" + id) ?? FindResource("SourceIcon_default");
+                        if (!Equals(container.ToolTip, tab.Model.Title))
+                        {
+                            container.ToolTip = tab.Model.Title;
+                            AutomationProperties.SetName(container, tab.Model.Title);
+                        }
                         break;
                     }
-            tab.Template = (ControlTemplate)FindResource("WorkspaceSourceIconTemplate");
-            // This is the label inside the native TabItem, not a card surface.
-            tab.FontSize = 13;
-            tab.FontFamily = (FontFamily)FindResource("ConsoleFont");
-            if (!BindingOperations.IsDataBound(tab, ForegroundProperty))
-                tab.SetBinding(ForegroundProperty, new Binding(nameof(Foreground))
-                { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(TabItem), 1) });
-            tab.Clip = null;
-            tab.UseLayoutRounding = true;
-            tab.SnapsToDevicePixels = true;
-            TextOptions.SetTextFormattingMode(tab, TextFormattingMode.Display);
-            RenderOptions.SetClearTypeHint(tab, ClearTypeHint.Enabled);
+            }
+            if (!_styledDockTabItems.TryGetValue(tab, out _))
+            {
+                _styledDockTabItems.Add(tab, new object());
+                if (_sourceIconTemplate is not null && !ReferenceEquals(tab.Template, _sourceIconTemplate))
+                    tab.Template = _sourceIconTemplate;
+                // This is the label inside the native TabItem, not a card surface.
+                tab.FontSize = 13;
+                if (_consoleFont is not null) tab.FontFamily = _consoleFont;
+                if (!BindingOperations.IsDataBound(tab, ForegroundProperty))
+                    tab.SetBinding(ForegroundProperty, new Binding(nameof(Foreground))
+                    { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(TabItem), 1) });
+                tab.Clip = null;
+                tab.UseLayoutRounding = true;
+                tab.SnapsToDevicePixels = true;
+                TextOptions.SetTextFormattingMode(tab, TextFormattingMode.Display);
+                RenderOptions.SetClearTypeHint(tab, ClearTypeHint.Enabled);
+            }
             return;
         }
-        if (_dockContents.Values.Contains(root)) return;
+        if (_dockContentSet.Contains(root)) return;
         for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
             StyleDockCaption(VisualTreeHelper.GetChild(root, index));
     }
@@ -228,11 +274,15 @@ public partial class MainWindow
         var grouped = pane.Model is LayoutAnchorablePane { Children.Count: > 1 };
         if (tabHost is not null)
         {
-            tabHost.Background = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
-            tabHost.BorderBrush = (Brush)FindResource("PanelBorderBrush");
-            tabHost.BorderThickness = grouped ? new Thickness(0, 0, 0, 1) : new Thickness(0);
-            tabHost.Padding = grouped ? new Thickness(8, 5, 36, 5) : new Thickness(0);
-            tabHost.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
+            var hostBg = DockCardBrush((pane.Model as LayoutAnchorablePane)?.SelectedContent?.ContentId);
+            if (!ReferenceEquals(tabHost.Background, hostBg)) tabHost.Background = hostBg;
+            if (!ReferenceEquals(tabHost.BorderBrush, _panelBorderBrush)) tabHost.BorderBrush = _panelBorderBrush;
+            var expectedBorder = grouped ? new Thickness(0, 0, 0, 1) : new Thickness(0);
+            if (tabHost.BorderThickness != expectedBorder) tabHost.BorderThickness = expectedBorder;
+            var expectedPadding = grouped ? new Thickness(8, 5, 36, 5) : new Thickness(0);
+            if (tabHost.Padding != expectedPadding) tabHost.Padding = expectedPadding;
+            var expectedHostVis = grouped ? Visibility.Visible : Visibility.Collapsed;
+            if (tabHost.Visibility != expectedHostVis) tabHost.Visibility = expectedHostVis;
         }
         var menuButton = grid.Children.OfType<Button>().FirstOrDefault(button => button.Name == "WorkspacePanelMenu");
         if (menuButton is null)
@@ -261,11 +311,15 @@ public partial class MainWindow
         }
         Grid.SetRow(menuButton, 0);
         Panel.SetZIndex(menuButton, 2);
-        menuButton.Visibility = grouped ? Visibility.Visible : Visibility.Collapsed;
+        var expectedBtnVis = grouped ? Visibility.Visible : Visibility.Collapsed;
+        if (menuButton.Visibility != expectedBtnVis) menuButton.Visibility = expectedBtnVis;
         foreach (var tab in tabs.Children.OfType<TabItem>())
         {
+            if (_styledSourceTabs.TryGetValue(tab, out _)) continue;
+            _styledSourceTabs.Add(tab, new object());
             tab.FontSize = 13; tab.MinHeight = 34; tab.Padding = new Thickness(7, 5, 7, 5);
-            tab.Template = (ControlTemplate)FindResource("WorkspaceSourceTabTemplate");
+            if (_sourceTabTemplate is not null && !ReferenceEquals(tab.Template, _sourceTabTemplate))
+                tab.Template = _sourceTabTemplate;
             tab.ClearValue(ForegroundProperty);
             tab.Background = Brushes.Transparent;
             tab.Clip = null;
@@ -275,7 +329,7 @@ public partial class MainWindow
             RenderOptions.SetClearTypeHint(tab, ClearTypeHint.Enabled);
             if (!tab.Resources.Contains(SystemColors.HighlightBrushKey))
             {
-                tab.Resources[SystemColors.HighlightBrushKey] = FindResource("SelectedBrush");
+                tab.Resources[SystemColors.HighlightBrushKey] = _selectedBrush;
                 tab.Resources[SystemColors.HighlightTextBrushKey] = _dockTextBrush;
             }
         }

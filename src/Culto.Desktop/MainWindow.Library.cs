@@ -60,14 +60,28 @@ public partial class MainWindow
                 ? $"Sin resultados para «{query}» en {category}."
                 : $"Sin contenido en {category}.";
     }
+    private System.Windows.Threading.DispatcherTimer? _librarySearchTimer;
     private void LibrarySearchChanged(object sender, TextChangedEventArgs e)
     {
         CancelSearchReset(LibrarySearch);
-        RefreshLibrary();
+        if (string.IsNullOrWhiteSpace(LibrarySearch.Text))
+        {
+            _librarySearchTimer?.Stop();
+            RefreshLibrary();
+            return;
+        }
+        _librarySearchTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(150), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+        {
+            _librarySearchTimer?.Stop();
+            RefreshLibrary();
+        }, Dispatcher);
+        _librarySearchTimer.Stop();
+        _librarySearchTimer.Start();
     }
     private void LibrarySearchKeyDown(object sender, KeyEventArgs e)
     {
         if (!_ready || e.Key != Key.Enter) return;
+        if (_librarySearchTimer?.IsEnabled == true) { _librarySearchTimer.Stop(); RefreshLibrary(); }
         e.Handled = true;
         var query = LibrarySearch.Text.Trim();
         var cue = _libraryView.FirstOrDefault(item => item.Title.Equals(query, StringComparison.CurrentCultureIgnoreCase))

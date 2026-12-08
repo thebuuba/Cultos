@@ -44,7 +44,8 @@ public sealed class ProjectionWindow : Window
         ShowActivated = false;
         Width = 960;
         Height = 600;
-        _topmostGuard = new DispatcherTimer(TimeSpan.FromMilliseconds(600), DispatcherPriority.Background, (_, _) => EnforceTopmostIfObscured(), Dispatcher);
+        _topmostGuard = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(600) };
+        _topmostGuard.Tick += (_, _) => EnforceTopmostIfObscured();
         IsVisibleChanged += (_, _) =>
         {
             if (_lockTopmost && IsVisible) { _topmostGuard.Start(); EnsureTopmost(); }

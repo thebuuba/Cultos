@@ -289,13 +289,28 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) throw new FileNotFoundException("El archivo ya no está disponible.");
     }
 
-    private static BitmapImage ReadImage(string? path)
+    private static BitmapImage ReadImage(string? path, int maxDecodeWidth = 2560)
     {
         RequireFile(path);
         using var stream = File.Open(path!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var shouldCap = false;
+        if (maxDecodeWidth > 0)
+        {
+            try
+            {
+                var probe = BitmapFrame.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                shouldCap = probe.PixelWidth > maxDecodeWidth;
+            }
+            catch (Exception) { }
+            stream.Position = 0;
+        }
         var bitmap = new BitmapImage();
-        bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = stream;
-        bitmap.EndInit(); bitmap.Freeze();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        if (shouldCap) bitmap.DecodePixelWidth = maxDecodeWidth;
+        bitmap.StreamSource = stream;
+        bitmap.EndInit();
+        bitmap.Freeze();
         return bitmap;
     }
 

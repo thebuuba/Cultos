@@ -285,11 +285,12 @@ internal sealed partial class TransitionVisualEngine
                 _stingerPlayer = new MediaPlayer(_stingerVlc);
                 _stingerPlayer.Volume = options.AudioEnabled ? options.AudioVolume : 0;
                 _stingerDecoder.Attach(_stingerPlayer);
-                _stingerDecoder.FramePresented += UpdateStingerVideoFrame;
+                _stingerDecoder.FramePresented += OnStingerFramePresented;
                 _stingerMedia = new Media(_stingerVlc, System.IO.Path.GetFullPath(path), FromType.FromPath);
                 _stingerPlayer.Media = _stingerMedia;
                 _activeStingerVideoPath = path;
                 _activeStingerMatteMode = options.MatteMode;
+                _stingerFrameDirty = true;
                 _stingerPlayer.Play();
             }
             catch (Exception)
@@ -299,7 +300,11 @@ internal sealed partial class TransitionVisualEngine
             }
         }
 
-        _activeStingerMatteMode = options.MatteMode;
+        if (_activeStingerMatteMode != options.MatteMode)
+        {
+            _activeStingerMatteMode = options.MatteMode;
+            _stingerFrameDirty = true;
+        }
         if (_stingerPlayer is not null)
         {
             _stingerPlayer.Volume = options.AudioEnabled ? options.AudioVolume : 0;
@@ -308,11 +313,23 @@ internal sealed partial class TransitionVisualEngine
             if (_stingerPlayer.Length > 0 && Math.Abs(_stingerPlayer.Position - target) > 0.08f)
                 _stingerPlayer.Position = target;
         }
+        if (_stingerFrameDirty) UpdateStingerVideoFrame();
+    }
+
+    private bool _stingerFrameDirty;
+    private static string? _lastLogoPath;
+    private static long _lastLogoCheckMs;
+    private static BitmapSource? _lastLogoBitmap;
+
+    private void OnStingerFramePresented()
+    {
+        _stingerFrameDirty = true;
         UpdateStingerVideoFrame();
     }
 
     private void UpdateStingerVideoFrame()
     {
+        _stingerFrameDirty = false;
         if (_stingerDecoder?.Source is not BitmapSource src) return;
         bool useLumaBlack = _activeStingerMatteMode == "LumaBlack"
             || (_activeStingerMatteMode == "Auto" && (_activeStingerVideoPath?.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) == true));
@@ -356,22 +373,26 @@ internal sealed partial class TransitionVisualEngine
 
     private void StopStingerVideo()
     {
-        if (_stingerDecoder is not null)
-        {
-            _stingerDecoder.FramePresented -= UpdateStingerVideoFrame;
-            _stingerDecoder.Dispose();
-            _stingerDecoder = null;
-        }
+        // Stop/dispose VLC player BEFORE disposing the pixel buffer so native callbacks cannot race.
         if (_stingerPlayer is not null)
         {
             try { _stingerPlayer.Stop(); } catch (Exception) { }
             _stingerPlayer.Dispose();
             _stingerPlayer = null;
         }
+        if (_stingerDecoder is not null)
+        {
+            _stingerDecoder.FramePresented -= OnStingerFramePresented;
+            _stingerDecoder.Dispose();
+            _stingerDecoder = null;
+        }
         _stingerMedia?.Dispose();
         _stingerMedia = null;
         _activeStingerVideoPath = null;
+        _stingerFrameDirty = false;
         _stingerVideoImage.Source = null;
+        _stingerMatteBitmap = null;
+        _stingerMatteBuffer = null;
     }
 
     private void DisposeStingerVideo()
@@ -383,11 +404,17 @@ internal sealed partial class TransitionVisualEngine
 
     private static BitmapSource? TryLoadLogo(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        var now = Environment.TickCount64;
+        if (string.Equals(_lastLogoPath, path, StringComparison.Ordinal) && now - _lastLogoCheckMs < 2000)
+            return _lastLogoBitmap;
+        _lastLogoPath = path;
+        _lastLogoCheckMs = now;
+        if (!File.Exists(path)) { _lastLogoBitmap = null; return null; }
         try
         {
             var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}";
-            return LogoCache.GetOrAdd(key, _ =>
+            _lastLogoBitmap = LogoCache.GetOrAdd(key, _ =>
             {
                 using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 var bmp = new BitmapImage();
@@ -399,9 +426,11 @@ internal sealed partial class TransitionVisualEngine
                 bmp.Freeze();
                 return bmp;
             });
+            return _lastLogoBitmap;
         }
         catch (Exception)
         {
+            _lastLogoBitmap = null;
             return null;
         }
     }

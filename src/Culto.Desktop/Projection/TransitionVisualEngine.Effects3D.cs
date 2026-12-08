@@ -52,9 +52,19 @@ internal sealed partial class TransitionVisualEngine
         OverlayRoot.Children.Add(_threeDHost);
     }
 
+    private FrameworkElement? _cached3DOutgoing;
+    private FrameworkElement? _cached3DIncoming;
+    private string? _cached3DStyle;
+    private bool _cached3DVertical;
+
     private void Hide3DOverlay()
     {
         if (_threeDHost is not null) _threeDHost.Visibility = Visibility.Collapsed;
+        if (_faceA3D is not null) { _faceA3D.Material = null; _faceA3D.BackMaterial = null; }
+        if (_faceB3D is not null) { _faceB3D.Material = null; _faceB3D.BackMaterial = null; }
+        _cached3DOutgoing = null;
+        _cached3DIncoming = null;
+        _cached3DStyle = null;
     }
 
     private void Apply3D(FrameworkElement outgoing, FrameworkElement incoming, double progress, double width, double height,
@@ -108,21 +118,57 @@ internal sealed partial class TransitionVisualEngine
             _lastDir3D = direction;
         }
 
-        var outBrush = new VisualBrush(outgoing) { Stretch = Stretch.Fill };
-        var inBrush = new VisualBrush(incoming) { Stretch = Stretch.Fill };
-        RenderOptions.SetCachingHint(outBrush, CachingHint.Cache);
-        RenderOptions.SetCachingHint(inBrush, CachingHint.Cache);
-
         var halfW = aspect * 0.5;
         var halfH = 0.5;
 
+        bool materialsDirty = !ReferenceEquals(_cached3DOutgoing, outgoing)
+            || !ReferenceEquals(_cached3DIncoming, incoming)
+            || _cached3DStyle != options.Style
+            || _cached3DVertical != vertical;
+
+        if (materialsDirty)
+        {
+            _cached3DOutgoing = outgoing;
+            _cached3DIncoming = incoming;
+            _cached3DStyle = options.Style;
+            _cached3DVertical = vertical;
+
+            if (options.Style is "Cube" or "Flip")
+            {
+                var outBrush = new VisualBrush(outgoing) { Stretch = Stretch.Fill };
+                var inBrush = new VisualBrush(incoming) { Stretch = Stretch.Fill };
+                RenderOptions.SetCachingHint(outBrush, CachingHint.Cache);
+                RenderOptions.SetCachingHint(inBrush, CachingHint.Cache);
+                _faceA3D.Material = new DiffuseMaterial(outBrush);
+                _faceA3D.BackMaterial = null;
+                _faceB3D.Material = new DiffuseMaterial(inBrush);
+                _faceB3D.BackMaterial = null;
+            }
+            else
+            {
+                var leftBrush = new VisualBrush(outgoing)
+                {
+                    Stretch = Stretch.Fill,
+                    Viewbox = vertical ? new Rect(0, 0, 1, 0.5) : new Rect(0, 0, 0.5, 1),
+                    ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
+                };
+                var rightBrush = new VisualBrush(outgoing)
+                {
+                    Stretch = Stretch.Fill,
+                    Viewbox = vertical ? new Rect(0, 0.5, 1, 0.5) : new Rect(0.5, 0, 0.5, 1),
+                    ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
+                };
+                RenderOptions.SetCachingHint(leftBrush, CachingHint.Cache);
+                RenderOptions.SetCachingHint(rightBrush, CachingHint.Cache);
+                var matA = new DiffuseMaterial(leftBrush);
+                var matB = new DiffuseMaterial(rightBrush);
+                _faceA3D.Material = matA; _faceA3D.BackMaterial = matA;
+                _faceB3D.Material = matB; _faceB3D.BackMaterial = matB;
+            }
+        }
+
         if (options.Style == "Cube")
         {
-            _faceA3D.Material = new DiffuseMaterial(outBrush);
-            _faceA3D.BackMaterial = null;
-            _faceB3D.Material = new DiffuseMaterial(inBrush);
-            _faceB3D.BackMaterial = null;
-
             double angle = 90.0 * eased * sign;
             double pivotDepth = vertical ? halfH : halfW;
             var axis = vertical ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
@@ -135,11 +181,6 @@ internal sealed partial class TransitionVisualEngine
         }
         else if (options.Style == "Flip")
         {
-            _faceA3D.Material = new DiffuseMaterial(outBrush);
-            _faceA3D.BackMaterial = null;
-            _faceB3D.Material = new DiffuseMaterial(inBrush);
-            _faceB3D.BackMaterial = null;
-
             double angle = 180.0 * eased * sign;
             var axis = vertical ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
             var rot = new RotateTransform3D(new AxisAngleRotation3D(axis, angle));
@@ -150,23 +191,6 @@ internal sealed partial class TransitionVisualEngine
         }
         else // Door
         {
-            var leftBrush = new VisualBrush(outgoing)
-            {
-                Stretch = Stretch.Fill,
-                Viewbox = vertical ? new Rect(0, 0, 1, 0.5) : new Rect(0, 0, 0.5, 1),
-                ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
-            };
-            var rightBrush = new VisualBrush(outgoing)
-            {
-                Stretch = Stretch.Fill,
-                Viewbox = vertical ? new Rect(0, 0.5, 1, 0.5) : new Rect(0.5, 0, 0.5, 1),
-                ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
-            };
-            var matA = new DiffuseMaterial(leftBrush);
-            var matB = new DiffuseMaterial(rightBrush);
-            _faceA3D.Material = matA; _faceA3D.BackMaterial = matA;
-            _faceB3D.Material = matB; _faceB3D.BackMaterial = matB;
-
             double openAngle = 96.0 * eased;
             _camera3D.Position = new Point3D(0, 0, baseDistance);
             if (vertical)

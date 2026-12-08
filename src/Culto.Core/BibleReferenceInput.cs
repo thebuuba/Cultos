@@ -11,8 +11,11 @@ public readonly record struct BibleReferenceSegment(BibleReferencePart Part, int
 }
 
 /// <summary>Editable spans in a citation. Phrase searches are deliberately not segmented.</summary>
-public sealed class BibleReferenceInput
+public sealed partial class BibleReferenceInput
 {
+    [GeneratedRegex(@"^\s*(?<book>.+?)\s*(?<chapter>[0-9]+)(?:(?:\s*[:.,]\s*|\s+)(?<verses>(?<start>[0-9]+)(?:\s*[-–—]\s*(?<end>[0-9]+))?))?\s*$",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
+    private static partial Regex ParseRegex();
     public IReadOnlyList<BibleReferenceSegment> Segments { get; }
     public int? Chapter { get; }
     public int? FirstVerse { get; }
@@ -35,9 +38,7 @@ public sealed class BibleReferenceInput
             reference = new([new(BibleReferencePart.Book, text.IndexOf(trimmed, StringComparison.Ordinal), trimmed.Length)]);
             return true;
         }
-        var match = Regex.Match(text,
-            @"^\s*(?<book>.+?)\s*(?<chapter>[0-9]+)(?:(?:\s*[:.,]\s*|\s+)(?<verses>(?<start>[0-9]+)(?:\s*[-–—]\s*(?<end>[0-9]+))?))?\s*$",
-            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        var match = ParseRegex().Match(text);
         if (!match.Success || !BibleCatalog.IsKnownBook(match.Groups["book"].Value)
             || !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0) return false;
         int? first = null, last = null;

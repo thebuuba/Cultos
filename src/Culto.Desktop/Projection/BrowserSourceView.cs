@@ -21,6 +21,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
     private readonly BrowserAudioOutput _audio = new();
     internal long AudioPacketsReceived => _audio.PacketsReceived;
     private volatile bool _cssReady;
+    private int _readyQueued;
     private readonly DispatcherTimer _timeout;
     public bool IsReady { get; private set; }
     public event Action? FrameReady;
@@ -39,7 +40,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         options = options.Normalize(); options.Validate();
         if (_browser is not null && _options == options) { SetMuted(muted); return; }
-        CloseBrowser(); _options = options; _muted = muted;
+        CloseBrowser(); _options = options; _muted = muted; _readyQueued = 0;
         try
         {
             BrowserSourceRuntime.EnsureInitialized();
@@ -72,7 +73,8 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
             browser.LoadError += (_, args) => { if (!_disposed && ReferenceEquals(browser, _browser) && args.Frame.IsMain && args.ErrorCode != CefErrorCode.Aborted) Fail(args.ErrorText); };
             browser.Paint += (_, args) =>
             {
-                if (args.IsPopup || !_cssReady || _disposed) return;
+                if (args.IsPopup || !_cssReady || _disposed || IsReady) return;
+                if (System.Threading.Interlocked.Exchange(ref _readyQueued, 1) != 0) return;
                 Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
                 {
                     if (_disposed || !ReferenceEquals(browser, _browser) || !_cssReady || IsReady) return;

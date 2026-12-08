@@ -607,25 +607,32 @@ public sealed partial class AnimatedLogoView
         {
             double titleSize = Math.Max(14.0, 62.0 * scaleY);
             double slideY = (1.0 - titleRev) * (28.0 * scaleY);
-            var titleBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255.0 * titleRev), 255, 255, 255));
-            titleBrush.Freeze();
-            var titleFt = new FormattedText("Jóvenes Adventistas", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                JaTitleTypeface, titleSize, titleBrush, dpi);
-            var shadowFt = new FormattedText("Jóvenes Adventistas", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                JaTitleTypeface, titleSize, JaTextShadowBrush, dpi);
+            if (_jaTitleFt is null || Math.Abs(_jaTitleSize - titleSize) > 0.05 || Math.Abs(_jaTitleDpi - dpi) > 0.001)
+            {
+                _jaTitleFt = new FormattedText("Jóvenes Adventistas", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    JaTitleTypeface, titleSize, Brushes.White, dpi);
+                _jaTitleShadowFt = new FormattedText("Jóvenes Adventistas", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    JaTitleTypeface, titleSize, JaTextShadowBrush, dpi);
+                _jaTitleSize = titleSize;
+                _jaTitleDpi = dpi;
+            }
+            var titleFt = _jaTitleFt;
+            var shadowFt = _jaTitleShadowFt!;
 
             double xPos = baseX - titleFt.Width * 0.5;
             double yPos = tyBase + slideY;
             var clipRect = new Rect(baseX - Math.Max(w * 0.42, titleFt.Width * 0.58), tyBase - 14.0 * scaleY,
                 Math.Max(w * 0.84, titleFt.Width * 1.16), titleFt.Height + 28.0 * scaleY);
+            var clipGeo = new RectangleGeometry(clipRect);
+            clipGeo.Freeze();
 
-            dc.PushClip(new RectangleGeometry(clipRect));
+            dc.PushClip(clipGeo);
             try
             {
                 dc.PushOpacity(titleRev);
                 dc.DrawText(shadowFt, new Point(xPos, yPos + 4.0 * scaleY));
-                dc.Pop();
                 dc.DrawText(titleFt, new Point(xPos, yPos));
+                dc.Pop();
             }
             finally
             {
@@ -639,26 +646,37 @@ public sealed partial class AnimatedLogoView
         {
             double localSize = Math.Max(12.0, 44.0 * scaleY);
             double slideY = (1.0 - localRev) * (18.0 * scaleY);
-            var localBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(242.0 * localRev), 255, 255, 255));
-            localBrush.Freeze();
-            var localFt = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                JaLocalTypeface, localSize, localBrush, dpi);
-            var localShadow = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                JaLocalTypeface, localSize, JaTextShadowBrush, dpi);
+            if (_jaLocalFt is null || !string.Equals(_jaLocalKey, localName, StringComparison.Ordinal)
+                || Math.Abs(_jaLocalSize - localSize) > 0.05 || Math.Abs(_jaLocalDpi - dpi) > 0.001)
+            {
+                _jaLocalFt = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    JaLocalTypeface, localSize, Brushes.White, dpi);
+                _jaLocalShadowFt = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    JaLocalTypeface, localSize, JaTextShadowBrush, dpi);
+                _jaLocalKey = localName;
+                _jaLocalSize = localSize;
+                _jaLocalDpi = dpi;
+            }
+            var localFt = _jaLocalFt;
+            var localShadow = _jaLocalShadowFt!;
 
             double topBand = tyBase + 76.0 * scaleY;
             double xPos = baseX - localFt.Width * 0.5;
             double yPos = topBand + slideY;
             var clipRect = new Rect(baseX - Math.Max(w * 0.38, localFt.Width * 0.58), topBand - 12.0 * scaleY,
                 Math.Max(w * 0.76, localFt.Width * 1.16), localFt.Height + 26.0 * scaleY);
+            var clipGeo = new RectangleGeometry(clipRect);
+            clipGeo.Freeze();
 
-            dc.PushClip(new RectangleGeometry(clipRect));
+            dc.PushClip(clipGeo);
             try
             {
                 dc.PushOpacity(localRev);
                 dc.DrawText(localShadow, new Point(xPos, yPos + 3.0 * scaleY));
                 dc.Pop();
+                dc.PushOpacity(0.95 * localRev);
                 dc.DrawText(localFt, new Point(xPos, yPos));
+                dc.Pop();
             }
             finally
             {
@@ -666,6 +684,10 @@ public sealed partial class AnimatedLogoView
             }
         }
     }
+
+    private FormattedText? _jaTitleFt, _jaTitleShadowFt, _jaLocalFt, _jaLocalShadowFt;
+    private string _jaLocalKey = "";
+    private double _jaTitleSize, _jaTitleDpi, _jaLocalSize, _jaLocalDpi;
 
     private static void DrawAngelWithOffset(DrawingContext dc, Geometry angelGeo, double ox)
     {

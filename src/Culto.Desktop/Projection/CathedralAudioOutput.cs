@@ -115,26 +115,41 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
                 if (Environment.TickCount64 >= waitUntil) throw new InvalidOperationException("El reloj de audio no avanzó a tiempo.");
                 Thread.Sleep((int)Math.Clamp((pts - _clock() - leadMicroseconds) / 1000, 1, 5));
             }
-            var pcm = new float[checked((int)count * Channels)];
-            var source = new short[pcm.Length];
-            Marshal.Copy(samples, source, 0, source.Length);
-            for (var i = 0; i < pcm.Length; i++) pcm[i] = source[i] / 32768f;
-            foreach (var value in pcm) if (float.IsFinite(value)) InputPeak = Math.Max(InputPeak, Math.Abs(value));
+            var sampleCount = checked((int)count * Channels);
+            if (_pcmScratch.Length < sampleCount) _pcmScratch = new float[sampleCount];
+            if (_shortScratch.Length < sampleCount) _shortScratch = new short[sampleCount];
+            var pcm = _pcmScratch;
+            var source = _shortScratch;
+            Marshal.Copy(samples, source, 0, sampleCount);
+            float peak = InputPeak;
+            for (var i = 0; i < sampleCount; i++)
+            {
+                var v = source[i] * (1f / 32768f);
+                pcm[i] = v;
+                var abs = Math.Abs(v);
+                if (abs > peak) peak = abs;
+            }
+            InputPeak = peak;
             lock (_gate)
             {
                 if (_closed || _ended || epoch != _epoch) return;
                 if (_length == 0) _queuePresentationTime = pts;
-                Enqueue(pcm);
+                Enqueue(pcm, sampleCount);
             }
         }
         catch (Exception error) { Error(error); }
     }
 
-    private void Enqueue(float[] samples)
+    private float[] _pcmScratch = [];
+    private short[] _shortScratch = [];
+
+    private void Enqueue(float[] samples) => Enqueue(samples, samples.Length);
+
+    private void Enqueue(float[] samples, int count)
     {
         // Keep a bounded mailbox even if a damaged timestamp floods callbacks.
-        var start = Math.Max(0, samples.Length - _queue.Length);
-        for (var i = start; i < samples.Length; i++)
+        var start = Math.Max(0, count - _queue.Length);
+        for (var i = start; i < count; i++)
         {
             if (_length == _queue.Length) { _head = (_head + 1) % _queue.Length; _length--; }
             _queue[(_head + _length) % _queue.Length] = float.IsFinite(samples[i]) ? samples[i] : 0;

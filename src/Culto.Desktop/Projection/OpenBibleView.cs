@@ -75,6 +75,7 @@ internal sealed class OpenBibleView : UserControl
     private readonly Border _flipCastShadow;
     private readonly Border _flipSheet;
     private readonly Border _flipPrintOverlay;
+    private readonly ScaleTransform _flipPrintCounterFlip;
     private readonly Border _flipEdgeGilt;
     private readonly ScaleTransform _flipScale;
     private readonly Border _themeScrim;
@@ -94,6 +95,8 @@ internal sealed class OpenBibleView : UserControl
     private BibleVisualStyle _style = new();
     private BiblePageContext? _context;
     private BitmapSource? _newSpreadBitmap;
+    private BitmapSource? _introSpreadBitmap;
+    private string? _introSpreadTheme;
     private Rect _targetVerseRect = new(890, 340, 224, 96);
     private int _pageBlockStart;
     private Dictionary<int, Rect> _verseRects = [];
@@ -176,12 +179,15 @@ internal sealed class OpenBibleView : UserControl
         _flipCastShadow = new Border { Height = LeftPageRect.Height, IsHitTestVisible = false };
         _flipScale = new ScaleTransform(1, 1);
         _flipEdgeGilt = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Right, Background = new SolidColorBrush(Color.FromRgb(210, 174, 96)) };
+        _flipPrintCounterFlip = new ScaleTransform(1, 1);
         _flipPrintOverlay = new Border
         {
             Margin = new Thickness(32, 36, 34, 40),
             Background = CreateFlipPagePrintBrush("SAGRADAS ESCRITURAS", 500),
             Opacity = 0.68,
-            IsHitTestVisible = false
+            IsHitTestVisible = false,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = _flipPrintCounterFlip
         };
         var flipContent = new Grid();
         flipContent.Children.Add(_flipPrintOverlay);
@@ -506,11 +512,21 @@ internal sealed class OpenBibleView : UserControl
         _flipLeafHeaders = new string[_flipCount];
         _flipLeafPages = new int[_flipCount];
         int targetBook = target.BookIndex >= 0 && target.BookIndex < books.Count ? target.BookIndex : 42;
+        if (targetBook <= 0)
+        {
+            for (int i = 0; i < _flipCount; i++)
+            {
+                _flipLeafHeaders[i] = "SAGRADAS ESCRITURAS";
+                _flipLeafPages[i] = i + 1;
+            }
+            return;
+        }
+        int lastPriorBook = targetBook - 1;
         int startBook = Math.Max(0, targetBook - _flipCount);
         for (int i = 0; i < _flipCount; i++)
         {
-            double t = _flipCount <= 1 ? 1.0 : (double)(i + 1) / _flipCount;
-            int idx = Math.Clamp((int)Math.Round(Lerp(startBook, targetBook, t)), 0, books.Count - 1);
+            double t = _flipCount <= 1 ? 1.0 : (double)i / (_flipCount - 1);
+            int idx = Math.Clamp((int)Math.Round(Lerp(startBook, lastPriorBook, t)), 0, lastPriorBook);
             _flipLeafHeaders[i] = books[idx].ToUpperInvariant();
             _flipLeafPages[i] = Math.Max(1, idx * 18 + Math.Max(1, target.Chapter) * 2);
         }
@@ -573,15 +589,23 @@ internal sealed class OpenBibleView : UserControl
     private void RenderOpenAndSearch(double p)
     {
         EnsureHeroText(showPrevious: false);
-        if (!ReferenceEquals(_spreadImage.Source, _newSpreadBitmap))
-            _spreadImage.Source = _newSpreadBitmap;
+        EnsureIntroSpreadRendered();
 
-        double flipT = Range(p, 0.06, 0.50);
-        UpdatePageFlipVisual(flipT, flipT > 0.001 && flipT < 0.999, singleTurn: false);
+        double flipT = Range(p, 0.04, 0.52);
+        bool flipping = flipT > 0.001 && flipT < 0.999;
+        // Reveal the target book underneath right as the final turning leaf crosses the spine,
+        // so the book name & verse emerge naturally from beneath the turning page.
+        double paced = EaseOutCubic(flipT) * Math.Max(1, _flipCount);
+        bool revealTarget = flipT >= 0.999 || paced >= Math.Max(1, _flipCount) - 0.52;
+        var activeSpread = revealTarget ? _newSpreadBitmap : (_introSpreadBitmap ?? _newSpreadBitmap);
+        if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
+            _spreadImage.Source = activeSpread;
 
-        double hlSweep = EaseOutCubic(Range(p, 0.46, 0.66));
-        double hlFade = Range(p, 0.44, 0.52);
-        double hlSoften = Range(p, 0.72, 0.96);
+        UpdatePageFlipVisual(flipT, flipping, singleTurn: false);
+
+        double hlSweep = EaseOutCubic(Range(p, 0.50, 0.68));
+        double hlFade = Range(p, 0.48, 0.56);
+        double hlSoften = Range(p, 0.74, 0.96);
         UpdateHighlightVisual(_targetVerseRect, hlSweep, hlFade, hlSoften);
 
         double searchDolly = EaseInOutSine(Range(p, 0.00, 0.58));
@@ -891,16 +915,35 @@ internal sealed class OpenBibleView : UserControl
         if (!visible)
         {
             _flipCanvas.Visibility = Visibility.Collapsed;
+            _flipCanvas.Opacity = 1.0;
             return;
         }
 
         _flipCanvas.Visibility = Visibility.Visible;
+        int totalLeaves = singleTurn ? 1 : Math.Max(1, _flipCount);
         double paced = singleTurn
             ? EaseInOutCubic(flipT)
-            : EaseOutCubic(flipT) * Math.Max(1, _flipCount);
-        int leafIdx = Math.Clamp((int)Math.Floor(paced), 0, Math.Max(0, _flipCount - 1));
+            : EaseOutCubic(flipT) * totalLeaves;
+        int leafIdx = Math.Clamp((int)Math.Floor(paced), 0, totalLeaves - 1);
         double local = paced - Math.Floor(paced);
-        if (local <= 0.0001 && paced >= _flipCount - 0.001) local = 0.999;
+        if (local <= 0.0001 && paced >= totalLeaves - 0.001) local = 0.999;
+
+        // Smooth fade-in on the first lift and smooth settle fade-out on the final landing leaf
+        // so the turning page never pops into or out of existence abruptly.
+        double entryFade = EaseOutCubic(Range(flipT, 0.00, 0.09));
+        double settleFade = leafIdx == totalLeaves - 1
+            ? 1.0 - EaseInOutCubic(Range(local, 0.68, 1.00))
+            : 1.0;
+        _flipCanvas.Opacity = Math.Clamp(entryFade * settleFade, 0.0, 1.0);
+
+        double theta = _flipDirection >= 0 ? local * Math.PI : (1.0 - local) * Math.PI;
+        double cos = Math.Cos(theta);
+        double sin = Math.Sin(theta);
+
+        // Counter-flip the printed overlay on the back face so book headers are never mirrored,
+        // and soften ink slightly while passing over the left page so it blends cleanly into the spread.
+        _flipPrintCounterFlip.ScaleX = cos >= 0 ? 1.0 : -1.0;
+        _flipPrintOverlay.Opacity = cos >= 0 ? 0.66 : 0.42;
 
         // Swap the real canonical intermediate book header printed on the turning leaf
         if (_renderedFlipLeafIndex != leafIdx && _flipLeafHeaders.Length > 0)
@@ -919,10 +962,6 @@ internal sealed class OpenBibleView : UserControl
             _flipPrintOverlay.Background = leafBrush;
         }
 
-        double theta = _flipDirection >= 0 ? local * Math.PI : (1.0 - local) * Math.PI;
-        double cos = Math.Cos(theta);
-        double sin = Math.Sin(theta);
-
         Canvas.SetLeft(_flipSheet, SpineX);
         Canvas.SetTop(_flipSheet, RightPageRect.Top);
         _flipScale.ScaleX = Math.Abs(cos) < 0.015 ? (cos >= 0 ? 0.015 : -0.015) : cos;
@@ -938,41 +977,78 @@ internal sealed class OpenBibleView : UserControl
         byte hiG = (byte)Math.Clamp(baseG + 10 * sin, 0, 255);
         byte hiB = (byte)Math.Clamp(baseB + 12 * sin, 0, 255);
 
-        _flipSheet.Background = new LinearGradientBrush
+        if (_flipSheetBrush is null)
         {
-            StartPoint = new Point(0, 0.5),
-            EndPoint = new Point(1, 0.5),
-            GradientStops = new GradientStopCollection
+            _flipSheetStop1 = new GradientStop(Color.FromRgb(shadeR, shadeG, shadeB), 0.14);
+            _flipSheetStop2 = new GradientStop(Color.FromRgb(hiR, hiG, hiB), 0.45);
+            _flipSheetStop3 = new GradientStop(Color.FromRgb(baseR, baseG, baseB), 0.86);
+            _flipSheetBrush = new LinearGradientBrush
             {
-                new GradientStop(Color.FromRgb(165, 140, 108), 0.00),
-                new GradientStop(Color.FromRgb(shadeR, shadeG, shadeB), 0.14),
-                new GradientStop(Color.FromRgb(hiR, hiG, hiB), 0.45),
-                new GradientStop(Color.FromRgb(baseR, baseG, baseB), 0.86),
-                new GradientStop(Color.FromRgb(208, 189, 152), 1.00)
-            }
-        };
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5),
+                GradientStops = new GradientStopCollection
+                {
+                    new GradientStop(Color.FromRgb(165, 140, 108), 0.00),
+                    _flipSheetStop1,
+                    _flipSheetStop2,
+                    _flipSheetStop3,
+                    new GradientStop(Color.FromRgb(208, 189, 152), 1.00)
+                }
+            };
+            _flipSheet.Background = _flipSheetBrush;
+        }
+        else
+        {
+            _flipSheetStop1!.Color = Color.FromRgb(shadeR, shadeG, shadeB);
+            _flipSheetStop2!.Color = Color.FromRgb(hiR, hiG, hiB);
+            _flipSheetStop3!.Color = Color.FromRgb(baseR, baseG, baseB);
+            if (!ReferenceEquals(_flipSheet.Background, _flipSheetBrush))
+                _flipSheet.Background = _flipSheetBrush;
+        }
         _flipEdgeGilt.Opacity = 0.85;
 
         double shadowWidth = Math.Max(18, RightPageRect.Width * (0.18 + 0.42 * sin));
         _flipCastShadow.Width = shadowWidth;
         Canvas.SetTop(_flipCastShadow, RightPageRect.Top);
+        var shadowAlpha = (byte)(125 * sin);
         if (cos >= 0)
         {
             Canvas.SetLeft(_flipCastShadow, SpineX);
-            _flipCastShadow.Background = new LinearGradientBrush(
-                Color.FromArgb((byte)(125 * sin), 18, 10, 4),
-                Color.FromArgb(0, 18, 10, 4),
-                new Point(0, 0.5), new Point(1, 0.5));
+            if (_flipShadowRightBrush is null)
+            {
+                _flipShadowRightStop = new GradientStop(Color.FromArgb(shadowAlpha, 18, 10, 4), 0.0);
+                _flipShadowRightBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0.5),
+                    EndPoint = new Point(1, 0.5),
+                    GradientStops = new GradientStopCollection { _flipShadowRightStop, new GradientStop(Color.FromArgb(0, 18, 10, 4), 1.0) }
+                };
+            }
+            else _flipShadowRightStop!.Color = Color.FromArgb(shadowAlpha, 18, 10, 4);
+            if (!ReferenceEquals(_flipCastShadow.Background, _flipShadowRightBrush))
+                _flipCastShadow.Background = _flipShadowRightBrush;
         }
         else
         {
             Canvas.SetLeft(_flipCastShadow, SpineX - shadowWidth);
-            _flipCastShadow.Background = new LinearGradientBrush(
-                Color.FromArgb(0, 18, 10, 4),
-                Color.FromArgb((byte)(125 * sin), 18, 10, 4),
-                new Point(0, 0.5), new Point(1, 0.5));
+            if (_flipShadowLeftBrush is null)
+            {
+                _flipShadowLeftStop = new GradientStop(Color.FromArgb(shadowAlpha, 18, 10, 4), 1.0);
+                _flipShadowLeftBrush = new LinearGradientBrush
+                {
+                    StartPoint = new Point(0, 0.5),
+                    EndPoint = new Point(1, 0.5),
+                    GradientStops = new GradientStopCollection { new GradientStop(Color.FromArgb(0, 18, 10, 4), 0.0), _flipShadowLeftStop }
+                };
+            }
+            else _flipShadowLeftStop!.Color = Color.FromArgb(shadowAlpha, 18, 10, 4);
+            if (!ReferenceEquals(_flipCastShadow.Background, _flipShadowLeftBrush))
+                _flipCastShadow.Background = _flipShadowLeftBrush;
         }
     }
+
+    private LinearGradientBrush? _flipSheetBrush, _flipShadowRightBrush, _flipShadowLeftBrush;
+    private GradientStop? _flipSheetStop1, _flipSheetStop2, _flipSheetStop3, _flipShadowRightStop, _flipShadowLeftStop;
 
     private void UpdateHighlightVisual(Rect rect, double sweep, double fadeIn, double soften)
     {
@@ -1170,6 +1246,47 @@ internal sealed class OpenBibleView : UserControl
             }
             SetSizes(small);
         }
+    }
+
+    private void EnsureIntroSpreadRendered()
+    {
+        if (_introSpreadBitmap is not null && _introSpreadTheme == _style.OpenBibleTheme) return;
+        _introSpreadTheme = _style.OpenBibleTheme;
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var artwork = LoadBaseArtwork();
+            if (artwork is not null)
+                dc.DrawImage(artwork, new Rect(0, 0, StageWidth, StageHeight));
+            else
+                DrawFallbackBookBackground(dc);
+
+            if (_style.OpenBibleTheme == "Ivory")
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(26, 255, 253, 245)), null, new Rect(0, 0, StageWidth, StageHeight));
+            else if (_style.OpenBibleTheme == "Parchment")
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, 184, 128, 52)), null, new Rect(0, 0, StageWidth, StageHeight));
+
+            dc.DrawRectangle(CreateFlipPagePrintBrush("SAGRADAS ESCRITURAS", 1), null, LeftPrintRect);
+            dc.DrawRectangle(CreateFlipPagePrintBrush("SAGRADAS ESCRITURAS", 2), null, RightPrintRect);
+
+            var leftGutterShadow = new LinearGradientBrush(
+                Color.FromArgb(0, 32, 20, 10),
+                Color.FromArgb(44, 26, 15, 7),
+                new Point(0, 0.5), new Point(1, 0.5));
+            dc.DrawRoundedRectangle(leftGutterShadow, null, new Rect(LeftPageRect.Right - 44, LeftPageRect.Top + 14, 44, LeftPageRect.Height - 28), 6, 6);
+
+            var rightGutterShadow = new LinearGradientBrush(
+                Color.FromArgb(48, 26, 15, 7),
+                Color.FromArgb(0, 32, 20, 10),
+                new Point(0, 0.5), new Point(1, 0.5));
+            dc.DrawRoundedRectangle(rightGutterShadow, null, new Rect(RightPageRect.Left, RightPageRect.Top + 14, 48, RightPageRect.Height - 28), 6, 6);
+        }
+
+        var rtb = new RenderTargetBitmap((int)StageWidth, (int)StageHeight, 96, 96, PixelFormats.Pbgra32);
+        rtb.Render(visual);
+        rtb.Freeze();
+        _introSpreadBitmap = rtb;
     }
 
     private void EnsureSpreadRendered()

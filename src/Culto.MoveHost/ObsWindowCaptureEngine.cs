@@ -98,9 +98,9 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
                 }
                 if(_source.YouTubeOnly)
                 {
-                    var title=new StringBuilder(4096);
-                    GetWindowText((nint)_source.WindowHandle,title,title.Capacity);
-                    if(!_source.AllowsWindowTitle(title.ToString()))
+                    _titleScratch.Clear();
+                    GetWindowText((nint)_source.WindowHandle,_titleScratch,_titleScratch.Capacity);
+                    if(!_source.AllowsWindowTitle(_titleScratch.ToString()))
                     {
                         if(_capture!=0){ObsWinrtNative.winrt_capture_free(_capture);_capture=0;}
                         // Keep sending black frames, so returning to YouTube needs no reconnect.
@@ -168,16 +168,19 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
         }
     }
 
-    private static void ValidateWindow(WindowCaptureOptions source, bool checkExecutable)
+    private readonly StringBuilder _titleScratch = new(4096);
+    private readonly StringBuilder _classScratch = new(1024);
+
+    private void ValidateWindow(WindowCaptureOptions source, bool checkExecutable)
     {
         source.ValidateTarget();
         var window = (nint)source.WindowHandle;
         GetWindowThreadProcessId(window, out var processId);
         if (!IsWindow(window) || processId != source.ProcessId)
             throw new InvalidOperationException("La ventana seleccionada se cerró. Elige nuevamente la ventana de YouTube.");
-        var windowClass = new StringBuilder(1024);
-        GetClassName(window, windowClass, windowClass.Capacity);
-        if (!string.Equals(windowClass.ToString(), source.WindowClass, StringComparison.Ordinal))
+        _classScratch.Clear();
+        GetClassName(window, _classScratch, _classScratch.Capacity);
+        if (!string.Equals(_classScratch.ToString(), source.WindowClass, StringComparison.Ordinal))
             throw new InvalidOperationException("La ventana seleccionada cambió. Vuelve a seleccionarla.");
         if (checkExecutable)
         {

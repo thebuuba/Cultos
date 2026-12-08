@@ -50,7 +50,7 @@ public partial class MainWindow
                 IReadOnlyList<BibleVerse> verses;
                 try { verses = _bible.Lookup(query, out _); }
                 catch (ArgumentException) { return []; }
-                cues = verses.Select(verse => _bibleCuesByReference[(verse.Book, verse.Chapter, verse.Verse)]);
+                cues = verses.Select(verse => _bibleReading!.GetCue(verse));
             }
             else
             {

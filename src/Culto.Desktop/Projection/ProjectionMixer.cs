@@ -463,7 +463,6 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             {
                 _visualEngine.Apply(_outgoing, _current, sample.VisualProgress, ActualWidth, ActualHeight, blend.Options, BackgroundImagePath);
             }
-            ApplyVolumes();
             if (sample.Complete && animatedEntranceDone && (_liveMove is null || _liveMove.Complete)) FinishBlend();
         }
         ApplyVolumes();
@@ -496,6 +495,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 ? request.Options.AudioFadeOutMilliseconds : 0,
             _current.HasLoadedMedia && !_desiredPause && !request.ReusedLiveMedia ? request.Options.AudioFadeInMilliseconds : 0);
     }
+    private HashSet<string>? _sharedLayersScratch;
     private void ApplyVolumes()
     {
         if (_disposed) return;
@@ -503,13 +503,25 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         // A source shared by two scenes is one decoder, not two signals to fade.
         // Preserve its gain before updating pool owners so volume never dips mid-transition.
         HashSet<string>? sharedLayers = null;
+        _sharedLayersScratch?.Clear();
         if (!_pauseImmediately && (_outgoing?.SceneCanvas ?? _background?.SceneCanvas) is { } from && _current.SceneCanvas is { } to)
         {
-            foreach (var source in from.GetLiveLayers().Where(l => !l.Layer.Muted))
+            var fromLayers = from.GetLiveLayers();
+            var toLayers = to.GetLiveLayers();
+            for (var i = 0; i < fromLayers.Count; i++)
             {
-                var target = to.GetLiveLayers().FirstOrDefault(l => l.SourceId == source.SourceId && !l.Layer.Muted);
-                if (target is not null && target.Layer.Volume == source.Layer.Volume)
-                    (sharedLayers ??= new HashSet<string>(StringComparer.Ordinal)).Add(source.SourceId);
+                var source = fromLayers[i];
+                if (source.Layer.Muted) continue;
+                for (var j = 0; j < toLayers.Count; j++)
+                {
+                    var target = toLayers[j];
+                    if (!target.Layer.Muted && target.SourceId == source.SourceId && target.Layer.Volume == source.Layer.Volume)
+                    {
+                        (_sharedLayersScratch ??= new HashSet<string>(StringComparer.Ordinal)).Add(source.SourceId);
+                        sharedLayers = _sharedLayersScratch;
+                        break;
+                    }
+                }
             }
         }
         if (_blend is { } blend && _outgoing is not null)

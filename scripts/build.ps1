@@ -1,4 +1,4 @@
-param([switch]$Publish, [switch]$Smoke, [string]$OutputDirectory = 'artifacts\CultoPro')
+﻿param([switch]$Publish, [switch]$Smoke, [string]$OutputDirectory = 'artifacts\CultoPro')
 # Keep the default installation path stable across releases so shortcuts remain valid.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -31,9 +31,20 @@ try {
         if (-not (Test-Path -LiteralPath (Join-Path $runtime 'manifest.json'))) {
             throw 'Prepara primero el motor con scripts\prepare-obs-move.ps1 (no ejecuta OBS ni instala programas).'
         }
-        & $sdk publish src/Culto.Desktop/Culto.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o $destination --nologo
+        & $sdk publish src/Culto.Desktop/Culto.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=true -p:DebugType=none -p:DebugSymbols=false -o $destination --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Falló la publicación local.' }
-        & $sdk publish src/Culto.MoveHost/Culto.MoveHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o (Join-Path $destination 'MoveHost') --nologo
+        # Strip non-x64 LibVLC binaries (~193 MB) and unused CefSharp locales (~47 MB) from the win-x64 publish.
+        foreach ($unusedArch in @('libvlc\win-x86', 'libvlc\win-arm64')) {
+            $unusedPath = Join-Path $destination $unusedArch
+            if (Test-Path -LiteralPath $unusedPath) { Remove-Item -LiteralPath $unusedPath -Recurse -Force }
+        }
+        $cefLocales = Join-Path $destination 'locales'
+        if (Test-Path -LiteralPath $cefLocales) {
+            Get-ChildItem -LiteralPath $cefLocales -Filter '*.pak' -File |
+                Where-Object { $_.Name -notmatch '^(es|en)([-_.].*)?\.pak$' } |
+                Remove-Item -Force
+        }
+        & $sdk publish src/Culto.MoveHost/Culto.MoveHost.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=true -p:DebugType=none -p:DebugSymbols=false -o (Join-Path $destination 'MoveHost') --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Falló la publicación del motor Move.' }
         $bundledRuntime = Join-Path $destination 'Runtime\ObsMove'
         New-Item -ItemType Directory -Path $bundledRuntime -Force | Out-Null

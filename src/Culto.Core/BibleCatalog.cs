@@ -7,8 +7,20 @@ using System.Xml.Linq;
 
 namespace Culto.Core;
 
-public sealed class BibleCatalog
+public sealed partial class BibleCatalog
 {
+    [GeneratedRegex(@"^(?<book>.+?)\s*(?<chapter>\d+)(?:\s*[:.,]\s*|\s+)(?<start>\d+)(?:\s*[-–—]\s*(?<end>\d+))?$", RegexOptions.CultureInvariant)]
+    private static partial Regex ReferenceRegex();
+    [GeneratedRegex(@"^(?<book>.+?)\s*(?<chapter>\d+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex ChapterRegex();
+    [GeneratedRegex(@"\p{L}.*\d|[:–—]|\d\s*-")]
+    private static partial Regex LookupHasDigitsRegex();
+    [GeneratedRegex(@"\d(?:\s*[:.,]\s*|\s+)\d|[:–—]|\d\s*-")]
+    private static partial Regex LookupRefRegex();
+    [GeneratedRegex(@"^(?<book>.+?)\s+(?<chapter>\d+)\s*[:.,]\s*(?<start>\d+)(?:\s*[-–—]\s*(?<end>\d+))?", RegexOptions.CultureInvariant)]
+    private static partial Regex PageContextRefRegex();
+    [GeneratedRegex(@"^(iii|ii|i|primera|primero|segunda|segundo|tercera|tercero)(?=[\s.])")]
+    private static partial Regex BookPrefixRegex();
     private static readonly string[] Books =
     [
         "Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut",
@@ -35,31 +47,109 @@ public sealed class BibleCatalog
     private readonly List<BibleVerse> verses;
     private readonly string[] normalizedTexts;
     private readonly Dictionary<(string Book, int Chapter), BiblePageVerse[]> _chapterPages;
+    private readonly Dictionary<(string Book, int Chapter), BibleVerse[]> _versesByChapter;
+    private readonly Dictionary<string, int[]> _chaptersByBook;
+    private readonly Dictionary<(string Book, int Chapter, int Verse), int> _verseOrder;
+    private readonly string[] _availableBooks;
     public BibleDocument Document { get; }
+    public IReadOnlyList<string> AvailableBooks => _availableBooks;
 
     public BibleCatalog(BibleDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.Verses is null || document.Verses.Count == 0)
             throw new InvalidDataException("La Biblia importada no contiene versículos.");
-        var seen = new HashSet<(int, int, int)>();
-        verses = [];
+        var seen = new HashSet<(int, int, int)>(document.Verses.Count);
+        var entries = new List<(int BookNumber, BibleVerse Verse)>(document.Verses.Count);
+        string? lastRawBook = null;
+        var lastBookNumber = -1;
         foreach (var verse in document.Verses)
         {
-            if (verse is null || !TryBook(verse.Book, out var number) || verse.Chapter <= 0 || verse.Verse <= 0
+            if (verse is null)
+                throw new InvalidDataException("La Biblia contiene un libro, capítulo, versículo o texto inválido.");
+            int number;
+            if (lastRawBook is not null && string.Equals(verse.Book, lastRawBook, StringComparison.Ordinal))
+            {
+                number = lastBookNumber;
+            }
+            else
+            {
+                if (!TryBook(verse.Book, out number))
+                    throw new InvalidDataException("La Biblia contiene un libro, capítulo, versículo o texto inválido.");
+                lastRawBook = verse.Book;
+                lastBookNumber = number;
+            }
+            if (verse.Chapter <= 0 || verse.Verse <= 0
                 || verse.LastVerse < verse.Verse || (long)verse.LastVerse - verse.Verse > 1000 || string.IsNullOrWhiteSpace(verse.Text))
                 throw new InvalidDataException("La Biblia contiene un libro, capítulo, versículo o texto inválido.");
             for (long covered = verse.Verse; covered <= verse.LastVerse; covered++)
                 if (!seen.Add((number, verse.Chapter, (int)covered)))
                     throw new InvalidDataException($"Versículo duplicado: {Books[number]} {verse.Chapter}:{covered}.");
-            verses.Add(verse with { Book = Books[number] });
+            var canonicalBook = Books[number];
+            entries.Add((number, ReferenceEquals(verse.Book, canonicalBook) || verse.Book == canonicalBook
+                ? verse : verse with { Book = canonicalBook }));
         }
-        verses = verses.OrderBy(v => BookNumbers[BookKey(v.Book)]).ThenBy(v => v.Chapter).ThenBy(v => v.Verse).ToList();
-        normalizedTexts = verses.Select(verse => Normalize(verse.Text)).ToArray();
-        _chapterPages = verses.GroupBy(v => (v.Book, v.Chapter))
-            .ToDictionary(g => g.Key, g => g.Select(v => new BiblePageVerse(v.Verse, v.LastVerse, v.Text)).ToArray());
-        Document = new BibleDocument { Name = document.Name ?? "", Attribution = document.Attribution ?? "", Verses = [.. verses] };
+        entries.Sort(static (a, b) =>
+        {
+            var cmp = a.BookNumber.CompareTo(b.BookNumber);
+            if (cmp != 0) return cmp;
+            cmp = a.Verse.Chapter.CompareTo(b.Verse.Chapter);
+            return cmp != 0 ? cmp : a.Verse.Verse.CompareTo(b.Verse.Verse);
+        });
+        verses = new List<BibleVerse>(entries.Count);
+        normalizedTexts = new string[entries.Count];
+        _verseOrder = new Dictionary<(string Book, int Chapter, int Verse), int>(entries.Count);
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var v = entries[i].Verse;
+            verses.Add(v);
+            normalizedTexts[i] = Normalize(v.Text);
+            _verseOrder[(v.Book, v.Chapter, v.Verse)] = i;
+        }
+        _versesByChapter = new Dictionary<(string Book, int Chapter), BibleVerse[]>();
+        _chapterPages = new Dictionary<(string Book, int Chapter), BiblePageVerse[]>();
+        var chaptersByBookList = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var availableBooksList = new List<string>(66);
+        var idx = 0;
+        while (idx < verses.Count)
+        {
+            var book = verses[idx].Book;
+            var chapter = verses[idx].Chapter;
+            var start = idx;
+            while (idx < verses.Count && verses[idx].Book == book && verses[idx].Chapter == chapter) idx++;
+            var count = idx - start;
+            var chapterVerses = new BibleVerse[count];
+            var pageVerses = new BiblePageVerse[count];
+            for (var j = 0; j < count; j++)
+            {
+                var v = verses[start + j];
+                chapterVerses[j] = v;
+                pageVerses[j] = new BiblePageVerse(v.Verse, v.LastVerse, v.Text);
+            }
+            _versesByChapter[(book, chapter)] = chapterVerses;
+            _chapterPages[(book, chapter)] = pageVerses;
+            if (!chaptersByBookList.TryGetValue(book, out var chapList))
+            {
+                chapList = [];
+                chaptersByBookList[book] = chapList;
+                availableBooksList.Add(book);
+            }
+            chapList.Add(chapter);
+        }
+        _chaptersByBook = new Dictionary<string, int[]>(chaptersByBookList.Count, StringComparer.Ordinal);
+        foreach (var pair in chaptersByBookList) _chaptersByBook[pair.Key] = pair.Value.ToArray();
+        _availableBooks = availableBooksList.ToArray();
+        Document = new BibleDocument { Name = document.Name ?? "", Attribution = document.Attribution ?? "", Verses = verses };
     }
+
+    public IReadOnlyList<int> GetChapters(string book)
+        => _chaptersByBook.TryGetValue(book, out var chapters) ? chapters : [];
+
+    public IReadOnlyList<BibleVerse> GetChapterVerses(string book, int chapter)
+        => _versesByChapter.TryGetValue((book, chapter), out var result) ? result : [];
+
+    public int GetVerseIndex(BibleVerse verse)
+        => _verseOrder.TryGetValue((verse.Book, verse.Chapter, verse.Verse), out var index) ? index : -1;
 
     public static BibleCatalog Load(string path)
     {
@@ -106,7 +196,7 @@ public sealed class BibleCatalog
 
     public IReadOnlyList<BibleVerse> FindReference(string query)
     {
-        var match = Regex.Match(query?.Trim() ?? "", @"^(?<book>.+?)\s*(?<chapter>\d+)(?:\s*[:.,]\s*|\s+)(?<start>\d+)(?:\s*[-–—]\s*(?<end>\d+))?$", RegexOptions.CultureInvariant);
+        var match = ReferenceRegex().Match(query?.Trim() ?? "");
         if (!match.Success || !TrySearchBook(match.Groups["book"].Value, out var book) ||
             !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0 ||
             !int.TryParse(match.Groups["start"].Value, out var start) || start <= 0)
@@ -114,20 +204,30 @@ public sealed class BibleCatalog
         var end = start;
         if (match.Groups["end"].Success && !int.TryParse(match.Groups["end"].Value, out end)) throw InvalidReference();
         if (end < start) throw InvalidReference();
-        var result = verses.Where(v => v.Book == Books[book] && v.Chapter == chapter && v.LastVerse >= start && v.Verse <= end).ToArray();
-        var covered = result.Sum(verse => (long)Math.Min(end, verse.LastVerse) - Math.Max(start, verse.Verse) + 1);
+        if (!_versesByChapter.TryGetValue((Books[book], chapter), out var chapterVerses)) throw InvalidReference();
+        var result = new List<BibleVerse>();
+        long covered = 0;
+        foreach (var v in chapterVerses)
+        {
+            if (v.LastVerse >= start && v.Verse <= end)
+            {
+                result.Add(v);
+                covered += (long)Math.Min(end, v.LastVerse) - Math.Max(start, v.Verse) + 1;
+            }
+            else if (v.Verse > end) break;
+        }
         if (covered != (long)end - start + 1) throw InvalidReference();
-        return result;
+        return result.ToArray();
     }
 
     public IReadOnlyList<BibleVerse> FindChapter(string query)
     {
-        var match = Regex.Match(query?.Trim() ?? "", @"^(?<book>.+?)\s*(?<chapter>\d+)$", RegexOptions.CultureInvariant);
+        var match = ChapterRegex().Match(query?.Trim() ?? "");
         if (!match.Success || !TrySearchBook(match.Groups["book"].Value, out var book)
             || !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0)
             throw new ArgumentException("El capítulo bíblico es inválido. Escribe más letras del libro y su número, si corresponde. Ejemplo: Juan 3.", nameof(query));
-        var result = verses.Where(verse => verse.Book == Books[book] && verse.Chapter == chapter).ToArray();
-        if (result.Length == 0) throw new ArgumentException("El capítulo no está disponible en la Biblia importada.", nameof(query));
+        if (!_versesByChapter.TryGetValue((Books[book], chapter), out var result) || result.Length == 0)
+            throw new ArgumentException("El capítulo no está disponible en la Biblia importada.", nameof(query));
         return result;
     }
 
@@ -139,13 +239,14 @@ public sealed class BibleCatalog
             && (BookNumbers.ContainsKey(BookKey(query)) || SearchBookKeys[book].StartsWith(BookKey(query), StringComparison.Ordinal)
                 || Search(query, 1).Count == 0))
         {
-            var first = verses.FirstOrDefault(verse => verse.Book == Books[book]);
-            if (first is null) throw InvalidReference();
-            return FindChapter($"{first.Book} {first.Chapter}");
+            var canonicalBook = Books[book];
+            if (!_chaptersByBook.TryGetValue(canonicalBook, out var chapters) || chapters.Length == 0)
+                throw InvalidReference();
+            return _versesByChapter[(canonicalBook, chapters[0])];
         }
-        if (Regex.IsMatch(query, @"\p{L}.*\d|[:–—]|\d\s*-"))
+        if (LookupHasDigitsRegex().IsMatch(query))
         {
-            if (Regex.IsMatch(query, @"\d(?:\s*[:.,]\s*|\s+)\d|[:–—]|\d\s*-"))
+            if (LookupRefRegex().IsMatch(query))
                 return FindReference(query);
             return FindChapter(query);
         }
@@ -158,7 +259,16 @@ public sealed class BibleCatalog
         if (limit <= 0) throw new ArgumentOutOfRangeException(nameof(limit), "El límite de búsqueda debe ser mayor que cero.");
         if (string.IsNullOrWhiteSpace(query)) return [];
         var normalized = Normalize(query.Trim());
-        return verses.Where((_, index) => normalizedTexts[index].Contains(normalized, StringComparison.Ordinal)).Take(limit).ToArray();
+        var results = new List<BibleVerse>(Math.Min(limit, 64));
+        for (var i = 0; i < normalizedTexts.Length; i++)
+        {
+            if (normalizedTexts[i].Contains(normalized, StringComparison.Ordinal))
+            {
+                results.Add(verses[i]);
+                if (results.Count >= limit) break;
+            }
+        }
+        return results;
     }
 
     public Cue ToCue(BibleVerse verse)
@@ -187,9 +297,16 @@ public sealed class BibleCatalog
             throw new ArgumentException("Selecciona al menos un versículo.", nameof(selectedVerses));
         // Use the catalog's canonical order and stored text, never caller-supplied
         // text. Missing references must not silently yield a partial passage.
-        var passage = verses.Where(verse => selected.Contains((verse.Book, verse.Chapter, verse.Verse))).ToArray();
-        if (passage.Length != selected.Count)
-            throw new ArgumentException("La selección contiene versículos que no están en esta Biblia.", nameof(selectedVerses));
+        var ordered = new List<int>(selected.Count);
+        foreach (var key in selected)
+        {
+            if (!_verseOrder.TryGetValue(key, out var index))
+                throw new ArgumentException("La selección contiene versículos que no están en esta Biblia.", nameof(selectedVerses));
+            ordered.Add(index);
+        }
+        ordered.Sort();
+        var passage = new BibleVerse[ordered.Count];
+        for (var i = 0; i < ordered.Count; i++) passage[i] = verses[ordered[i]];
         if (passage.Length == 1) return ToCue(passage[0]);
 
         var chapters = passage.GroupBy(verse => (verse.Book, verse.Chapter)).ToArray();
@@ -224,7 +341,7 @@ public sealed class BibleCatalog
         if (string.IsNullOrWhiteSpace(reference)) return null;
         var firstPart = reference.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(firstPart)) return null;
-        var match = Regex.Match(firstPart, @"^(?<book>.+?)\s+(?<chapter>\d+)\s*[:.,]\s*(?<start>\d+)(?:\s*[-–—]\s*(?<end>\d+))?", RegexOptions.CultureInvariant);
+        var match = PageContextRefRegex().Match(firstPart);
         if (!match.Success || !TrySearchBook(match.Groups["book"].Value, out var bookIndex)
             || !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0
             || !int.TryParse(match.Groups["start"].Value, out var start) || start <= 0)
@@ -306,14 +423,20 @@ public sealed class BibleCatalog
     private static string BookKey(string value)
     {
         value = Normalize(value).Replace("ª", "").Replace("º", "").Trim();
-        value = Regex.Replace(value, @"^(iii|ii|i|primera|primero|segunda|segundo|tercera|tercero)(?=[\s.])", m => m.Value switch
+        value = BookPrefixRegex().Replace(value, static m => m.Value switch
         { "i" or "primera" or "primero" => "1", "ii" or "segunda" or "segundo" => "2", _ => "3" });
         return string.Concat(value.Where(char.IsLetterOrDigit));
     }
 
     private static string Normalize(string value)
     {
-        var builder = new StringBuilder();
+        var isAscii = true;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] >= 128) { isAscii = false; break; }
+        }
+        if (isAscii) return value.ToLowerInvariant();
+        var builder = new StringBuilder(value.Length);
         foreach (var character in value.Normalize(NormalizationForm.FormD))
             if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark) builder.Append(char.ToLowerInvariant(character));
         return builder.ToString().Normalize(NormalizationForm.FormC);

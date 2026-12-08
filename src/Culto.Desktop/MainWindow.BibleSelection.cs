@@ -24,16 +24,23 @@ public partial class MainWindow
         _selectedBibleResults = selected;
         _selectedBibleCue = cue;
         _selectedBibleReading = _bibleReading;
-        if (selected.Length > 1)
+        if (selected.Length > 1 && _bibleReading is { } reading)
         {
-            var ids = selected.Select(result => result.Cue.Id).ToHashSet();
-            var reading = _bibleReading.ToList();
-            var first = reading.FindIndex(item => ids.Contains(item.Id));
-            var last = reading.FindLastIndex(item => ids.Contains(item.Id));
+            var first = int.MaxValue;
+            var last = -1;
+            foreach (var item in selected)
+            {
+                var idx = reading.IndexOfCueId(item.Cue.Id);
+                if (idx >= 0)
+                {
+                    if (idx < first) first = idx;
+                    if (idx > last) last = idx;
+                }
+            }
             // Next starts after the selected passage; Previous before it. The
             // combined ID must belong to this reading, not the catalog's singles.
-            _selectedBibleReading = first >= 0
-                ? reading.Take(first).Append(cue).Concat(reading.Skip(last + 1)).ToArray() : [cue];
+            _selectedBibleReading = last >= first
+                ? new SplicedBibleReading(reading, first, last, cue) : [cue];
         }
         return cue;
     }

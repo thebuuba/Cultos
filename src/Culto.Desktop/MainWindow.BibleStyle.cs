@@ -40,7 +40,7 @@ public partial class MainWindow
     private void BibleStyleClick(object sender, RoutedEventArgs e)
     {
         var example = _session.Prepared?.Kind == CueKind.Bible ? _session.Prepared
-            : (BibleResults.SelectedItem as BibleResult)?.Cue ?? _bibleReading.FirstOrDefault()
+            : (BibleResults.SelectedItem as BibleResult)?.Cue ?? (_bibleReading is { Count: > 0 } ? _bibleReading[0] : null)
                 ?? new Cue { Kind = CueKind.Bible, Title = "Vista previa", Body = "Texto bíblico", Reference = "Referencia", Version = "Biblia" };
         EnrichBiblePageContext(example);
         var dialog = new BibleStyleDialog(_workspace.BibleStyle, example, _workspace.Transitions)

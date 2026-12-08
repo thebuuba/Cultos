@@ -48,7 +48,12 @@ public partial class MainWindow : Window
         InitializePlayerControls();
         InitializeUsabilityShortcuts();
         InitializeContentDragDrop();
-        _plan.CollectionChanged += (_, _) => { UpdateUsabilityState(); RefreshPowerPointFiles(); };
+        _plan.CollectionChanged += (_, _) =>
+        {
+            if (!_ready) return;
+            UpdateUsabilityState();
+            RefreshPowerPointFiles();
+        };
         Loaded += (_, _) => InitializeWorkspace();
         Closing += OnWindowClosing;
         _browserCaptureResizeTimer.Tick+=RefreshBrowserCaptureAfterResize;

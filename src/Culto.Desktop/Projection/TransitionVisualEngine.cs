@@ -170,12 +170,26 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         _lastIncoming = null;
     }
 
+    private static readonly SolidColorBrush SplitSeamBrush = CreateFrozenBrush(Color.FromArgb(140, 0, 0, 0));
+    private FrameworkElement? _cachedSplitTarget;
+    private bool _cachedSplitHorizontal;
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var b = new SolidColorBrush(color);
+        b.Freeze();
+        return b;
+    }
+
     private void HideAllOverlays()
     {
         OverlayRoot.Visibility = Visibility.Collapsed;
         _colorFadeOverlay.Visibility = Visibility.Collapsed;
         _lightLeakOverlay.Visibility = Visibility.Collapsed;
         _splitOverlay.Visibility = Visibility.Collapsed;
+        _splitFirstRect.Fill = null;
+        _splitSecondRect.Fill = null;
+        _cachedSplitTarget = null;
         Hide3DOverlay();
         HideStingerOverlay();
         HideStopMotionOverlay();
@@ -525,16 +539,33 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         underTarget.RenderTransform = new ScaleTransform(underScale, underScale);
 
         double openAmount = options.Reverse ? (1.0 - eased) : eased;
-        var seamBrush = new SolidColorBrush(Color.FromArgb(140, 0, 0, 0));
-        seamBrush.Freeze();
+        var seamBrush = SplitSeamBrush;
+
+        if (!ReferenceEquals(_cachedSplitTarget, splitTarget) || _cachedSplitHorizontal != horizontal)
+        {
+            _cachedSplitTarget = splitTarget;
+            _cachedSplitHorizontal = horizontal;
+            var firstBrush = new VisualBrush(splitTarget)
+            {
+                Stretch = Stretch.Fill,
+                Viewbox = horizontal ? new Rect(0, 0, 0.5, 1) : new Rect(0, 0, 1, 0.5),
+                ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
+            };
+            var secondBrush = new VisualBrush(splitTarget)
+            {
+                Stretch = Stretch.Fill,
+                Viewbox = horizontal ? new Rect(0.5, 0, 0.5, 1) : new Rect(0, 0.5, 1, 0.5),
+                ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
+            };
+            RenderOptions.SetCachingHint(firstBrush, CachingHint.Cache);
+            RenderOptions.SetCachingHint(secondBrush, CachingHint.Cache);
+            _splitFirstRect.Fill = firstBrush;
+            _splitSecondRect.Fill = secondBrush;
+        }
 
         if (horizontal)
         {
             double halfW = width / 2.0;
-            var leftBrush = new VisualBrush(splitTarget) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0, 0.5, 1), ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
-            var rightBrush = new VisualBrush(splitTarget) { Stretch = Stretch.Fill, Viewbox = new Rect(0.5, 0, 0.5, 1), ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
-            _splitFirstRect.Fill = leftBrush;
-            _splitSecondRect.Fill = rightBrush;
             _splitFirst.Width = halfW; _splitFirst.Height = height;
             _splitFirst.HorizontalAlignment = HorizontalAlignment.Left; _splitFirst.VerticalAlignment = VerticalAlignment.Top;
             _splitFirst.BorderBrush = seamBrush; _splitFirst.BorderThickness = new Thickness(0, 0, 2, 0);
@@ -548,10 +579,6 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         else
         {
             double halfH = height / 2.0;
-            var topBrush = new VisualBrush(splitTarget) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0, 1, 0.5), ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
-            var bottomBrush = new VisualBrush(splitTarget) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0.5, 1, 0.5), ViewboxUnits = BrushMappingMode.RelativeToBoundingBox };
-            _splitFirstRect.Fill = topBrush;
-            _splitSecondRect.Fill = bottomBrush;
             _splitFirst.Width = width; _splitFirst.Height = halfH;
             _splitFirst.HorizontalAlignment = HorizontalAlignment.Left; _splitFirst.VerticalAlignment = VerticalAlignment.Top;
             _splitFirst.BorderBrush = seamBrush; _splitFirst.BorderThickness = new Thickness(0, 0, 0, 2);

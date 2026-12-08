@@ -120,21 +120,36 @@ public partial class MainWindow
         AddMediaToPlanButton.IsEnabled = MediaList.SelectedItem is Cue;
     }
 
+    private DispatcherTimer? _mediaSearchTimer;
     private void ClearMediaSearchClick(object sender, RoutedEventArgs e)
     {
+        _mediaSearchTimer?.Stop();
         MediaSearch.Clear();
         MediaSearch.Focus();
     }
     private void MediaSearchChanged(object sender, TextChangedEventArgs e)
     {
         CancelSearchReset(MediaSearch);
-        RefreshMedia();
+        if (string.IsNullOrWhiteSpace(MediaSearch.Text))
+        {
+            _mediaSearchTimer?.Stop();
+            RefreshMedia();
+            return;
+        }
+        _mediaSearchTimer ??= new DispatcherTimer(TimeSpan.FromMilliseconds(150), DispatcherPriority.Background, (_, _) =>
+        {
+            _mediaSearchTimer?.Stop();
+            RefreshMedia();
+        }, Dispatcher);
+        _mediaSearchTimer.Stop();
+        _mediaSearchTimer.Start();
     }
     private void MediaSearchKeyDown(object sender, KeyEventArgs e)
     {
         if (!_ready) return;
-        if (e.Key == Key.Escape) { MediaSearch.Clear(); e.Handled = true; return; }
+        if (e.Key == Key.Escape) { _mediaSearchTimer?.Stop(); MediaSearch.Clear(); e.Handled = true; return; }
         if (e.Key is not (Key.Enter or Key.Down)) return;
+        if (_mediaSearchTimer?.IsEnabled == true) { _mediaSearchTimer.Stop(); RefreshMedia(); }
         e.Handled = true;
         if (_mediaView.Count == 0) return;
         MediaList.SelectedItem ??= _mediaView[0];

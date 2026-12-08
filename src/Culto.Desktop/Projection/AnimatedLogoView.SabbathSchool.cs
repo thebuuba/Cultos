@@ -580,29 +580,42 @@ public sealed partial class AnimatedLogoView
         }
     }
 
+    private readonly record struct SsSpacedTextKey(string Text, Typeface Typeface, double FontSize, Brush Brush, double Dpi);
+    private sealed record SsSpacedTextEntry(FormattedText[] Glyphs, double TotalWidth, double MaxHeight);
+    private static readonly Dictionary<SsSpacedTextKey, SsSpacedTextEntry> SsSpacedTextCache = new();
+
     private static void DrawSsSpacedCenteredText(DrawingContext dc, string text, Typeface typeface,
         double fontSize, Brush brush, double centerX, double centerY, double tracking, double dpi)
     {
-        var glyphs = new FormattedText[text.Length];
-        double totalW = 0.0;
-        double maxH = 0.0;
-        for (int i = 0; i < text.Length; i++)
+        var key = new SsSpacedTextKey(text, typeface, Math.Round(fontSize, 2), brush, Math.Round(dpi, 3));
+        if (!SsSpacedTextCache.TryGetValue(key, out var entry))
         {
-            var ft = new FormattedText(text[i].ToString(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                typeface, fontSize, brush, dpi);
-            glyphs[i] = ft;
-            totalW += ft.Width;
-            if (ft.Height > maxH) maxH = ft.Height;
+            if (SsSpacedTextCache.Count > 48) SsSpacedTextCache.Clear();
+            var glyphs = new FormattedText[text.Length];
+            double rawW = 0.0;
+            double maxH = 0.0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                var ft = new FormattedText(text[i].ToString(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    typeface, fontSize, brush, dpi);
+                glyphs[i] = ft;
+                rawW += ft.Width;
+                if (ft.Height > maxH) maxH = ft.Height;
+            }
+            entry = new SsSpacedTextEntry(glyphs, rawW, maxH);
+            SsSpacedTextCache[key] = entry;
         }
+
+        double totalW = entry.TotalWidth;
         if (text.Length > 1)
             totalW += tracking * (text.Length - 1);
 
         double x = centerX - totalW * 0.5;
-        double y = centerY - maxH * 0.5;
-        for (int i = 0; i < glyphs.Length; i++)
+        double y = centerY - entry.MaxHeight * 0.5;
+        for (int i = 0; i < entry.Glyphs.Length; i++)
         {
-            dc.DrawText(glyphs[i], new Point(x, y));
-            x += glyphs[i].Width + tracking;
+            dc.DrawText(entry.Glyphs[i], new Point(x, y));
+            x += entry.Glyphs[i].Width + tracking;
         }
     }
 }

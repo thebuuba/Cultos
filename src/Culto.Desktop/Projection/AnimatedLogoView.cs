@@ -105,11 +105,28 @@ public sealed partial class AnimatedLogoView : FrameworkElement
     private double _lastBgCamX = double.NaN;
     private double _lastBgCamY = double.NaN;
 
+    private FormattedText? _cachedLocalNameFt;
+    private string _cachedLocalNameKey = "";
+    private double _cachedLocalNameFontSize;
+    private double _cachedLocalNameDpi;
+
     public AnimatedLogoView()
     {
         IsHitTestVisible = false;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(20), DispatcherPriority.Background, (_, _) => OnTick(), Dispatcher);
+        _timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(20) };
+        _timer.Tick += (_, _) => OnTick();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                if (_running && !_manualCaptureMode && !_timer.IsEnabled) _timer.Start();
+            }
+            else
+            {
+                _timer.Stop();
+            }
+        };
         Unloaded += (_, _) => Stop();
     }
 
@@ -424,9 +441,9 @@ public sealed partial class AnimatedLogoView : FrameworkElement
 
     private void OnTick()
     {
-        if (!_running || _manualCaptureMode || Visibility != Visibility.Visible)
+        if (!_running || _manualCaptureMode || !IsVisible)
         {
-            if (Visibility != Visibility.Visible) Stop();
+            if (!_running || !IsVisible) _timer.Stop();
             return;
         }
 
@@ -842,10 +859,18 @@ public sealed partial class AnimatedLogoView : FrameworkElement
             double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             double fontSize = Math.Max(12.0, h * (46.0 / 720.0));
 
-            var textBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * localRev), 255, 255, 255));
-            textBrush.Freeze();
-            var mainFt = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                AdventTypeface, fontSize, textBrush, dpi);
+            if (_cachedLocalNameFt is null
+                || !string.Equals(_cachedLocalNameKey, localName, StringComparison.Ordinal)
+                || Math.Abs(_cachedLocalNameFontSize - fontSize) > 0.05
+                || Math.Abs(_cachedLocalNameDpi - dpi) > 0.001)
+            {
+                _cachedLocalNameFt = new FormattedText(localName, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                    AdventTypeface, fontSize, Brushes.White, dpi);
+                _cachedLocalNameKey = localName;
+                _cachedLocalNameFontSize = fontSize;
+                _cachedLocalNameDpi = dpi;
+            }
+            var mainFt = _cachedLocalNameFt;
 
             double yPos = tyBase + targetH + (4.0 / 720.0 * h) + (1.0 - localRev) * (14.0 / 720.0 * h);
             double xPos = baseX - mainFt.Width * 0.5;
@@ -860,7 +885,16 @@ public sealed partial class AnimatedLogoView : FrameworkElement
                 dc.DrawImage(_cachedLocalShadow, shRect);
                 dc.Pop();
             }
-            dc.DrawText(mainFt, new Point(xPos, yPos));
+            if (localRev < 0.999)
+            {
+                dc.PushOpacity(localRev);
+                dc.DrawText(mainFt, new Point(xPos, yPos));
+                dc.Pop();
+            }
+            else
+            {
+                dc.DrawText(mainFt, new Point(xPos, yPos));
+            }
         }
     }
 
@@ -899,8 +933,9 @@ public sealed partial class AnimatedLogoView : FrameworkElement
     private void RequestBackdropFrameAsync(double t, double zoom, double bgReveal, double camNormX, double camNormY, string theme, bool force)
     {
         if (_bgWorkerBusy) return;
+        double minStep = (_entranceProgress >= 1.0 && !_exiting) ? 0.050 : 0.030;
         if (!force
-            && Math.Abs(t - _lastBgRenderTime) < 0.030
+            && Math.Abs(t - _lastBgRenderTime) < minStep
             && Math.Abs(zoom - _lastBgRenderZoom) < 0.003
             && Math.Abs(camNormX - _lastBgCamX) < 0.001
             && Math.Abs(camNormY - _lastBgCamY) < 0.001
@@ -953,7 +988,9 @@ public sealed partial class AnimatedLogoView : FrameworkElement
         const float invH = 1f / (BgTexH - 1);
 
         // 1. Multi-core exact 4-octave Simplex FBM celestial silk-aurora + cathedral god-rays!
-        Parallel.For(0, BgTexH, py =>
+        // Cap parallelism to half the logical cores so live video/audio/OBS threads are never starved.
+        var parallelOpts = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+        Parallel.For(0, BgTexH, parallelOpts, py =>
         {
             float v = 1f - py * invH; // 1 = top, 0 = bottom (exact WebGL UV convention!)
             float zv = (v - 0.64f) * invZoom + 0.64f;
