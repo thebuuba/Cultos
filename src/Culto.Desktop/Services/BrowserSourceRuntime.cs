@@ -13,6 +13,7 @@ public static class BrowserSourceRuntime
         if (_shutdown) throw new InvalidOperationException("El motor navegador ya está cerrado.");
         if (_initialized) return;
         var settings = new CefSettings { BackgroundColor = 0, WindowlessRenderingEnabled = true };
+        settings.CefCommandLineArgs["autoplay-policy"] = "no-user-gesture-required";
         // Application owns shutdown after disposing every output and preview view.
         CefSharpSettings.ShutdownOnExit = false;
         if (!Cef.Initialize(settings, performDependencyCheck: true, browserProcessHandler: null))

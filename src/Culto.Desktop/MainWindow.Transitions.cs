@@ -146,11 +146,30 @@ public partial class MainWindow
     private string? _transitionPresetSignature;
     private void RefreshTransitionPresetChoices()
     {
-        var signature = System.Text.Json.JsonSerializer.Serialize(_workspace.TransitionPresets.Select(p => new { p.Id, p.Name }));
+        var activeKind = _workspace.ActiveTransitionPresetId is null ? _workspace.Transitions.Kind : null;
+        var hiddenKinds = TransitionCatalog.Effects
+            .Select(e => e.Kind)
+            .Where(CultoPackageManager.Instance.IsTransitionKindHidden)
+            .ToArray();
+        var signature = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Presets = _workspace.TransitionPresets.Select(p => new { p.Id, p.Name }),
+            Hidden = hiddenKinds,
+            Active = activeKind
+        });
         if (signature == _transitionPresetSignature) return;
         _transitionPresetSignature = signature;
         foreach (var item in SceneTransitionPicker.Items.OfType<ComboBoxItem>().Where(i => (i.Tag as string)?.StartsWith("preset:") == true).ToArray())
             SceneTransitionPicker.Items.Remove(item);
+        foreach (var item in SceneTransitionPicker.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is string tag && !tag.StartsWith("preset:", StringComparison.Ordinal))
+            {
+                bool visible = !CultoPackageManager.Instance.IsTransitionKindHidden(tag)
+                    || string.Equals(tag, activeKind, StringComparison.OrdinalIgnoreCase);
+                item.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
         foreach (var preset in _workspace.TransitionPresets)
             SceneTransitionPicker.Items.Add(new ComboBoxItem { Tag = "preset:" + preset.Id, Content = preset.Name });
     }
@@ -175,7 +194,11 @@ public partial class MainWindow
             _workspace.BackgroundImagePath,
             context) { Owner = this };
 
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+        {
+            RefreshTransitionPresetChoices();
+            return;
+        }
 
         var liveLogoMatchedBefore = DoesLiveLogoMatchConfigured();
         var previous = _workspace.Transitions;
@@ -252,6 +275,16 @@ public partial class MainWindow
         var currentOverride = TransitionBinding.Normalize(
             cue.TransitionOverride,
             _workspace.TransitionPresets.Select(p => p.Id).ToHashSet(StringComparer.Ordinal));
+
+        if (currentOverride is not null)
+        {
+            var removeOverrideItem = new MenuItem
+            {
+                Header = "✕ Quitar transición de este elemento"
+            };
+            removeOverrideItem.Click += (_, _) => SetOrderCueTransitionOverride(cue, null);
+            items.Add(removeOverrideItem);
+        }
 
         var autoItem = new MenuItem
         {

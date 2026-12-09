@@ -63,7 +63,7 @@ public sealed partial class ProjectionSurface
         _preservedLayers = preservedLayers;
         _preservedLayerGain = Math.Clamp(preservedLayerGain, 0, 1);
         _volume = Math.Clamp(volume, 0, 100);
-        ApplyAudioVolume(); ApplyBrowserAudioMute();
+        ApplyAudioVolume(); ApplyBrowserAudioMute(); ApplyAnimatedLogoAudio();
     }
     private void ApplyScenePlayback() => _sceneCanvas?.ApplyPlayback(_preview ? 0 : _volume, _pauseRequested || _suppressed, _loop, _mixGain, _preservedLayers, _preservedLayerGain);
     private void StopScene()

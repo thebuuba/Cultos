@@ -154,7 +154,7 @@ public partial class MainWindow
             list.UnselectAll();
             list.SelectedItem = releasedItem;
         }
-        if (_session.Prepared?.Id == cue.Id) return;
+        if (_session.Prepared?.Id == cue.Id && _preparedScene is null && !_session.IsTextHidden && !_session.IsBlackout) return;
         if (list == LibraryList || list == MediaList || list == YouTubeList) PrepareCue(releasedCue);
         else if (list == BibleResults) PrepareBibleSelection();
     }

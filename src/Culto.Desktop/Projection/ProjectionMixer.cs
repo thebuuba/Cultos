@@ -19,7 +19,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
 {
     private sealed record Request(Cue? Cue, bool Blackout, bool Hidden, bool PauseAfter,
         TransitionOptions Options, BibleVisualStyle Style, string? Background, LogoPlaybackOptions LogoOptions, bool ReusedLiveMedia = false, bool PreserveAudio = false, bool AudioOnly = false, string SystemTransition = "Dissolve", bool IsBibleEntry = false, LogoPlaybackOptions? ExitLogoOptions = null);
-    private readonly DispatcherTimer _timer;
+    private readonly VSyncFrameLoop _timer;
     private readonly Stopwatch _clock = new();
     private readonly Stopwatch _audioClock = new();
     private ProjectionSurface? _audioOutgoing;
@@ -52,8 +52,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         Panel.SetZIndex(_layerPool.Depot, -1000); Children.Add(_layerPool.Depot);
         _current = CreateSurface(); Children.Add(_current);
         Panel.SetZIndex(_visualEngine.OverlayRoot, 950); Children.Add(_visualEngine.OverlayRoot);
-        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) => Tick(), Dispatcher);
-        _timer.Stop();
+        _timer = new VSyncFrameLoop(Tick);
         Loaded += (_, _) => WarmLiveMove();
     }
 
@@ -117,7 +116,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         bool alreadyOnBible = _currentCue?.Kind == CueKind.Bible && !DisplayedBlackout && !DisplayedHidden;
         bool separateBibleEntry = UseSeparateBibleEntryTransition && !alreadyOnBible && !blackout && !hidden
             && cue?.Kind == CueKind.Bible && !pauseAfter;
-        LogoPlaybackOptions? exitLogoOptions = !_manualTransition && !hidden && options.Kind != "Cut"
+        LogoPlaybackOptions? exitLogoOptions = !_manualTransition && !hidden && !blackout && _blend is null && options.Kind != "Cut"
             && _visible is { Hidden: true, Blackout: false, AudioOnly: false } visibleLogo
             && visibleLogo.LogoOptions.IsAnimated && visibleLogo.LogoOptions.UseAnimatedExit
             && _current.ActiveAnimatedLogoView is not null
@@ -235,12 +234,12 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         }
         if (_blend is not null)
         {
-            if (!request.AudioOnly && request.Options.Kind == "Cut")
+            if (!request.AudioOnly && (request.Options.Kind == "Cut" || UsesAnimatedLogoEntrance(_blend)))
             {
-                // A cut, especially blackout, must not wait behind a long audio
-                // envelope. Discard older queued commands before finishing it.
+                // A cut (especially blackout) or interrupting an in-flight animated logo
+                // entrance must take effect immediately instead of waiting for the long intro.
                 _queued = null;
-                FinishBlend();
+                FinishBlend(completeAnimatedLogo: request.Options.Kind == "Cut");
             }
             else
             {
@@ -341,7 +340,15 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             Children.Insert(0, incoming);
         }
         if (request.AudioOnly) incoming.Opacity = 0;
-        else ResetVisual(incoming);
+        else
+        {
+            ResetVisual(incoming);
+            if (UsesAnimatedLogoEntrance(request))
+            {
+                incoming.SetMixVolume(_volume, 0, 0);
+                incoming.Opacity = 0;
+            }
+        }
         _clock.Restart(); _timer.Start();
         if (!request.ReusedLiveMedia) incoming.ShowCue(request.Cue, request.Blackout, request.Hidden);
         if (!ReferenceEquals(_incoming, incoming)) return; // Synchronous load error.
@@ -357,7 +364,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         // The mixer owns timing; child surfaces must not run sequential envelopes.
         surface.Transitions = request.Options with { Kind = "Cut", AudioFadeOutMilliseconds = 0, AudioFadeInMilliseconds = 0 };
     }
-    private bool IncomingReady(Request request, ProjectionSurface incoming) => request.Blackout || request.Hidden
+    private bool IncomingReady(Request request, ProjectionSurface incoming) => UsesAnimatedLogoEntrance(request)
+        ? incoming.IsAnimatedLogoReady
+        : request.Blackout || request.Hidden
         || request.Cue?.Kind is not (CueKind.Video or CueKind.Audio or CueKind.WindowCapture or CueKind.BrowserSource or CueKind.Scene)
         || (request.Cue.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource or CueKind.Scene ? incoming.HasVideoFrame : incoming.IsPlaying
             || request.PauseAfter && incoming.HasLoadedMedia);
@@ -401,6 +410,12 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 }
                 if (!KeepOutgoingMedia) _outgoing.BeginCathedralFade(loading.Options);
                 _clock.Restart();
+                if (UsesAnimatedLogoEntrance(loading))
+                {
+                    _current.Opacity = 1;
+                    ApplyVolumes();
+                    _current.BeginAnimatedLogoPlayback();
+                }
                 if (!loading.Blackout && !loading.Hidden && !loading.PauseAfter && loading.Cue?.Kind == CueKind.Bible)
                 {
                     if (loading.Style.OpenBibleMode)
@@ -561,7 +576,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         surface.RenderTransformOrigin = new Point();
     }
 
-    private void FinishBlend()
+    private void FinishBlend(bool completeAnimatedLogo = true)
     {
         if (_sceneAnimationsPending) StartLayerAnimations(false);
         EndLiveMove();
@@ -573,7 +588,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _blend = null; _outgoing = null; _timer.Stop();
         Panel.SetZIndex(_current, 0);
         ResetVisual(_current);
-        _current.CompleteAnimatedLogoEntrance();
+        if (completeAnimatedLogo) _current.CompleteAnimatedLogoEntrance();
         if (outgoing is not null)
         {
             Children.Remove(outgoing); ResetVisual(outgoing);

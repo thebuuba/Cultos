@@ -382,6 +382,46 @@ internal static partial class Program
                 Check(webStyle is not null && webStyle.IsWebPack && webStyle.DisplayName.Contains("HTML"),
                     "Starter HTML logo pack was not discovered by CultoPackageManager");
 
+                // Verify hiding CleanFade from LogoSettingsDialog & restoring it, and deleting standalone HTML pack directly
+                var dlg = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "CleanFade" })
+                {
+                    Owner = window
+                };
+                SetField(dlg, "_confirmPackageDeletion", false);
+                Exception? uiErr = null;
+                dlg.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                {
+                    try
+                    {
+                        dlg.UpdateLayout();
+                        var delClean = Descendants(dlg).OfType<Button>().Single(b => b.Name == "DeleteLogoStyle_CleanFade");
+                        delClean.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        dlg.UpdateLayout();
+                        Check(!Descendants(dlg).OfType<Button>().Any(b => b.Name == "LogoStyle_CleanFade"),
+                            "Hiding CleanFade did not remove it from visible styles list");
+                        var restoreBtn = Descendants(dlg).OfType<Button>().Single(b => b.Name == "RestoreHiddenLogoStyles");
+                        Check(restoreBtn.Visibility == Visibility.Visible, "RestoreHiddenLogoStyles button stayed collapsed");
+                        restoreBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        dlg.UpdateLayout();
+                        Check(Descendants(dlg).OfType<Button>().Any(b => b.Name == "LogoStyle_CleanFade"),
+                            "RestoreHiddenLogoStyles did not restore CleanFade");
+
+                        var delHtml = Descendants(dlg).OfType<Button>().Single(b => b.Name == "DeleteLogoStyle_web_mi_logo_html");
+                        delHtml.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        dlg.UpdateLayout();
+                        Check(CultoPackageManager.Instance.FindLogoStyle("web:mi-logo-html") is null,
+                            "Deleting standalone HTML pack from LogoSettingsDialog did not remove package");
+                    }
+                    catch (Exception ex) { uiErr = ex; }
+                    finally { if (dlg.IsVisible) dlg.DialogResult = false; }
+                }));
+                dlg.ShowDialog();
+                if (uiErr is not null) throw uiErr;
+
+                // Re-create starter for backup/restore check
+                starterDir = PackageManagerDialog.CreateStarterHtmlLogoPackage(CultoPackageManager.Instance.LogosDirectory);
+                CultoPackageManager.Instance.ReloadAll();
+
                 var backupFile = Path.Combine(Path.GetTempPath(), "CultoPackSmoke-" + Guid.NewGuid().ToString("N") + ".cultobackup");
                 try
                 {
@@ -398,6 +438,171 @@ internal static partial class Program
                 {
                     if (File.Exists(backupFile)) File.Delete(backupFile);
                     if (Directory.Exists(starterDir)) Directory.Delete(starterDir, recursive: true);
+                    CultoPackageManager.Instance.ReloadAll();
+                }
+            });
+
+            Test("HTML .cultopack stays muted in LogoSettingsDialog and renders live non-black pixels + unmuted audio in local output", () =>
+            {
+                var packZip = Path.Combine(Environment.CurrentDirectory, "Animaciones", "LogoAdventistaFrase", "FraseFelizSabadoDima.cultopack");
+                if (!File.Exists(packZip)) return;
+
+                var imported = CultoPackageManager.Instance.ImportPackage(packZip);
+                Check(imported.Package.Id == "frase-feliz-sabado-dima", "FraseFelizSabadoDima.cultopack did not import");
+                try
+                {
+                    var styleId = "web:frase-feliz-sabado-dima";
+                    var opts = new LogoPlaybackOptions
+                    {
+                        Mode = "Animated",
+                        AnimatedStyle = styleId,
+                        ChurchName = "Batey Ginebra",
+                        EntranceMilliseconds = 900,
+                        ExtensionSettings = new()
+                        {
+                            ["playMode"] = "logoOnly",
+                            ["audioFull"] = "true",
+                            ["audioLogoOnly"] = "false"
+                        }
+                    };
+
+                    // 1) Dialog preview MUST remain muted
+                    var dlg = new LogoSettingsDialog([], null, opts) { Owner = window };
+                    Exception? dlgErr = null;
+                    dlg.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                    {
+                        try
+                        {
+                            dlg.UpdateLayout();
+                            var preview = Field<AnimatedLogoView>(dlg, "_animatedPreview");
+                            Check(Field<bool>(preview, "_audioMuted"), "LogoSettingsDialog preview was not muted");
+                            var ext = Field<object?>(preview, "_activeExtension");
+                            if (ext is WebAnimatedLogoRenderer webPreview)
+                                Check(Field<bool>(webPreview, "_audioMuted"), "WebAnimatedLogoRenderer in LogoSettingsDialog was not muted");
+                        }
+                        catch (Exception ex) { dlgErr = ex; }
+                        finally { if (dlg.IsVisible) dlg.DialogResult = false; }
+                    }));
+                    dlg.ShowDialog();
+                    if (dlgErr is not null) throw dlgErr;
+
+                    // 2) Live projection in LOCAL mode (no HDMI window) MUST render real non-black pixels and be unmuted
+                    Call(window, "CloseOutput");
+                    ((Slider)window.FindName("VolumeSlider")).Value = 80;
+                    var ws = Field<WorkspaceData>(window, "_workspace");
+                    var prevLogo = ws.LogoPlayback;
+                    try
+                    {
+                        ws.LogoPlayback = opts;
+                        Check(Call(window, "ShowLogo") is true, "ShowLogo returned false for web:frase-feliz-sabado-dima");
+                        Check(Field<ProjectionWindow?>(window, "_outputWindow") is null, "Local projection unexpectedly opened an HDMI window");
+                        var output = Field<ProjectionSurface>(window, "_output");
+                        Until(() => !output.IsTransitioning, "Animated web logo entrance transition did not finish");
+                        PumpFor(400);
+
+                        var liveLogoView = output.ActiveAnimatedLogoView;
+                        Check(liveLogoView is not null, "Live output did not have an active AnimatedLogoView");
+                        Check(!Field<bool>(liveLogoView!, "_audioMuted"), "Live AnimatedLogoView remained muted on air");
+                        var liveExt = Field<object?>(liveLogoView!, "_activeExtension") as WebAnimatedLogoRenderer;
+                        Check(liveExt is not null, "Live output did not create WebAnimatedLogoRenderer");
+                        Check(!Field<bool>(liveExt!, "_audioMuted"), "Live WebAnimatedLogoRenderer remained muted on air");
+                        Check(Field<int>(liveExt!, "_audioVolume") == 80, "Live WebAnimatedLogoRenderer did not receive master volume 80");
+
+                        var bDiag = Field<CefSharp.Wpf.ChromiumWebBrowser?>(liveExt!, "_browser");
+                        if (bDiag is not null)
+                        {
+                            var monitor = (OutputMonitor)window.FindName("LiveMonitor");
+                            monitor.UpdateLayout();
+                            int w = Math.Max(160, (int)Math.Ceiling(monitor.ActualWidth));
+                            int h = Math.Max(90, (int)Math.Ceiling(monitor.ActualHeight));
+                            var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                            bmp.Render(monitor);
+                            var pixels = new byte[w * h * 4];
+                            bmp.CopyPixels(pixels, w * 4, 0);
+                            int brightPixels = 0;
+                            for (int i = 0; i < w * h; i++)
+                            {
+                                int r = pixels[i * 4 + 2], g = pixels[i * 4 + 1], b = pixels[i * 4];
+                                if (r > 180 && g > 170 && b > 150) brightPixels++;
+                            }
+                            double brightRatio = (double)brightPixels / (w * h);
+                            var captures = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                            Directory.CreateDirectory(captures);
+                            var snapPath = Path.Combine(captures, "local-live-frase-dima.png");
+                            using (var fs = File.Create(snapPath))
+                            {
+                                var enc = new PngBitmapEncoder();
+                                enc.Frames.Add(BitmapFrame.Create(bmp));
+                                enc.Save(fs);
+                            }
+                            Console.WriteLine($"CAPTURE {snapPath} (brightRatio={brightRatio:P1})");
+                            Check(brightRatio > 0.25, $"Local LiveMonitor rendered black/blank for HTML animated logo (brightRatio={brightRatio:P1})");
+
+                            int p0 = liveExt!.PaintCount;
+                            var fpsSw = System.Diagnostics.Stopwatch.StartNew();
+                            PumpFor(1000);
+                            fpsSw.Stop();
+                            int dp = liveExt!.PaintCount - p0;
+                            double measuredFps = dp / Math.Max(0.1, fpsSw.Elapsed.TotalSeconds);
+                            Console.WriteLine($"MEASURED-CHROMIUM-FPS: {measuredFps:F1} fps ({dp} paints in {fpsSw.ElapsedMilliseconds} ms, nativeRaf={Field<bool>(liveExt!, "_nativeRafActive")})");
+                        }
+
+                        // 3) Interrupting a long 7.3s full-phrase entrance with Blackout MUST take effect immediately (not wait 7.3s!)
+                        ws.LogoPlayback = opts with
+                        {
+                            ExtensionSettings = new()
+                            {
+                                ["playMode"] = "always",
+                                ["audioFull"] = "true",
+                                ["audioLogoOnly"] = "false"
+                            }
+                        };
+                        Check(Call(window, "ShowLogo") is true, "ShowLogo (full phrase) returned false");
+                        PumpFor(600);
+                        var interruptSw = System.Diagnostics.Stopwatch.StartNew();
+                        Call(window, "ToggleBlackout");
+                        Until(() => output.DisplayedBlackout && !output.IsTransitioning, "Blackout did not interrupt in-flight 7.3s animated logo entrance");
+                        interruptSw.Stop();
+                        Check(interruptSw.ElapsedMilliseconds < 3500, $"Blackout waited for full logo entrance ({interruptSw.ElapsedMilliseconds} ms)");
+
+                        // 4) Re-projecting the SAME cue after projecting Logo MUST show that cue, NOT re-project Logo!
+                        var sampleCue = new Cue { Title = "Mismo himno prueba", Kind = CueKind.Text, Body = "Prueba de retorno" };
+                        Call(window, "AddToPlan", sampleCue);
+                        var planList = (ListBox)window.FindName("PlanList");
+                        var addedCue = (Cue)planList.Items[planList.Items.Count - 1];
+                        Call(window, "PrepareCue", addedCue, null);
+                        Call(window, "ProjectPrepared");
+                        var session = Field<PresentationSession>(window, "_session");
+                        Check(!session.IsTextHidden && session.Live?.Id == addedCue.Id, "Initial cue did not go live");
+                        var logoTile = ws.SceneTiles.First(t => t.Action == "logo");
+                        Check(Call(window, "ShowLogo") is true, "ShowLogo failed before same-cue return check");
+                        Call(window, "SyncProjectedScene", logoTile);
+                        Check(session.IsTextHidden, "Logo did not activate before same-cue return check");
+                        // Simulate revisiting the exact same cue from the Order list (where _session.Prepared.Id == addedCue.Id)
+                        planList.SelectedItem = addedCue;
+                        planList.ScrollIntoView(addedCue);
+                        PumpFor(50);
+                        planList.UpdateLayout();
+                        var itemContainer = (ListBoxItem?)planList.ItemContainerGenerator.ContainerFromItem(addedCue);
+                        Check(itemContainer is not null, "Could not locate PlanList container for same-cue test");
+                        Call(window, "PlanDoubleClick", planList, new System.Windows.Input.MouseButtonEventArgs(
+                            System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left)
+                        {
+                            RoutedEvent = Control.MouseDoubleClickEvent,
+                            Source = itemContainer
+                        });
+                        Check(!session.IsTextHidden && !session.IsBlackout && session.Live?.Id == addedCue.Id,
+                            "Double-clicking the same cue after Logo re-projected Logo instead of returning to the cue");
+                    }
+                    finally
+                    {
+                        ws.LogoPlayback = prevLogo;
+                        Call(window, "CloseOutput");
+                    }
+                }
+                finally
+                {
+                    CultoPackageManager.Instance.RemovePackage("frase-feliz-sabado-dima");
                     CultoPackageManager.Instance.ReloadAll();
                 }
             });

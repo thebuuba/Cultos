@@ -164,12 +164,21 @@ public partial class MainWindow
             SetStatus(message, true);
         });
     }
+    private void DetachLocalOutput()
+    {
+        if (_output is not null && ReferenceEquals(_output.Parent, LocalOutputDepot))
+            LocalOutputDepot.Children.Remove(_output);
+    }
     private void AttachLocalOutput()
     {
         if (_output is null) return;
-        // No native window is needed: the monitor draws this same live visual.
+        // Host _output inside a zero-size clipped Canvas in MainWindow so Chromium-backed
+        // surfaces (HTML animated logos and browser sources) have a real HwndSource and
+        // Loaded lifecycle even without an external HDMI window.
         var size = MonitorOutputSize();
         _output.Width = size.Width; _output.Height = size.Height;
+        if (_output.Parent is null)
+            LocalOutputDepot.Children.Add(_output);
         _output.Measure(size);
         _output.Arrange(new Rect(size));
         _output.UpdateLayout();
@@ -181,6 +190,7 @@ public partial class MainWindow
     {
         CloseExternalOutput();
         if (!EnsureOutput()) return;
+        DetachLocalOutput();
         _output!.Width = _output.Height = double.NaN;
         _outputWindow = new ProjectionWindow(_output, pauseOnClose: false);
         _outputDisplay = display; _outputIsTest = test;
@@ -229,6 +239,7 @@ public partial class MainWindow
         LiveMonitor.SetLocalSource(null);
         PreviewLiveMonitor.SetLocalSource(null);
         _outputPlayerWindow?.Monitor.SetLocalSource(null);
+        DetachLocalOutput();
         _output?.SetPaused(true); _output?.Dispose(); _output = null;
         ClearPowerPointFrames();
         _standbyOutput?.Dispose(); _standbyOutput = null;

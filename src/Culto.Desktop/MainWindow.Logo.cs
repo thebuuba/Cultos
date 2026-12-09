@@ -31,10 +31,11 @@ public partial class MainWindow
     private LogoPlaybackOptions NextConfiguredLogoOptions(bool varied)
     {
         var configured = ConfiguredLogoOptions(varied);
-        if (!varied && configured.IsAnimated
-            && string.Equals(configured.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)
-            && configured.PhraseMorphPlayOnce && _phraseMorphPlayedOnce)
-            return configured with { PhraseMorphSkipPhrase = true };
+        if (!varied && configured.IsAnimated && CultoPackageManager.Instance.SupportsPhraseOnce(configured.AnimatedStyle))
+        {
+            bool skip = CultoPackageManager.Instance.ShouldSkipPhrase(configured, _phraseMorphPlayedOnce);
+            return configured with { PhraseMorphSkipPhrase = skip };
+        }
         return configured;
     }
     private LogoPlaybackOptions ActiveLiveLogoOptions => (_liveLogoOptions ?? ConfiguredLogoOptions(_liveLogoVaried)).Normalize();
@@ -73,18 +74,38 @@ public partial class MainWindow
 
     private void PackageManagerClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new PackageManagerDialog(preset =>
-        {
-            if (!_workspace.TransitionPresets.Any(p => string.Equals(p.Id, preset.Id, StringComparison.OrdinalIgnoreCase)))
+        var dlg = new PackageManagerDialog(
+            onTransitionPresetImported: preset =>
             {
-                _workspace.TransitionPresets.Add(preset);
-                SaveWorkspace();
-                RefreshTransitionPresetChoices();
-            }
-        }) { Owner = this };
+                if (!_workspace.TransitionPresets.Any(p => string.Equals(p.Id, preset.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _workspace.TransitionPresets.Add(preset);
+                    SaveWorkspace();
+                    RefreshTransitionPresetChoices();
+                }
+            },
+            onPackageRemoved: packId =>
+            {
+                var presetId = "pack-" + packId;
+                int removed = _workspace.TransitionPresets.RemoveAll(p => string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0)
+                {
+                    if (string.Equals(_workspace.ActiveTransitionPresetId, presetId, StringComparison.OrdinalIgnoreCase))
+                        _workspace.ActiveTransitionPresetId = null;
+                    _workspace.TransitionRouting = _workspace.TransitionRouting.Normalize(_workspace.TransitionPresets);
+                    var validIds = _workspace.TransitionPresets.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+                    foreach (var item in _plan)
+                        item.TransitionOverride = TransitionBinding.Normalize(item.TransitionOverride, validIds);
+                    _workspace.Plan.Items = _plan.ToList();
+                    SaveWorkspace();
+                    PlanList.Items.Refresh();
+                    RefreshSceneChoices();
+                }
+            }) { Owner = this };
         dlg.ShowDialog();
         if (dlg.Changed)
         {
+            RefreshTransitionPresetChoices();
             UpdateNextTransitionIndicator();
             UpdateSessionLabels();
             SetStatus("Paquetes actualizados.");
@@ -136,11 +157,14 @@ public partial class MainWindow
         if (!varied)
         {
             var saved = _workspace.LogoPlayback;
-            if (dialog.ResetPhraseOnceRequested
-                || !string.Equals(previousOptions.PhraseMorphLead, saved.PhraseMorphLead, StringComparison.Ordinal)
+            bool styleChanged = !string.Equals(previousOptions.AnimatedStyle, saved.AnimatedStyle, StringComparison.OrdinalIgnoreCase);
+            bool textChanged = !string.Equals(previousOptions.PhraseMorphLead, saved.PhraseMorphLead, StringComparison.Ordinal)
                 || !string.Equals(previousOptions.PhraseMorphPills, saved.PhraseMorphPills, StringComparison.Ordinal)
-                || (!string.Equals(previousOptions.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(saved.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)))
+                || !string.Equals(previousOptions.GetExtensionSetting("part1"), saved.GetExtensionSetting("part1"), StringComparison.Ordinal)
+                || !string.Equals(previousOptions.GetExtensionSetting("part2"), saved.GetExtensionSetting("part2"), StringComparison.Ordinal)
+                || !string.Equals(previousOptions.GetExtensionSetting("greeting"), saved.GetExtensionSetting("greeting"), StringComparison.Ordinal)
+                || !string.Equals(previousOptions.GetExtensionSetting("playMode"), saved.GetExtensionSetting("playMode"), StringComparison.Ordinal);
+            if (dialog.ResetPhraseOnceRequested || styleChanged || textChanged)
             {
                 _phraseMorphPlayedOnce = false;
             }
@@ -260,11 +284,12 @@ public partial class MainWindow
         var logoOptions = ConfiguredLogoOptions(varied);
         if (logoOptions.IsAnimated)
         {
-            if (!varied && string.Equals(logoOptions.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase))
+            if (!varied && CultoPackageManager.Instance.SupportsPhraseOnce(logoOptions.AnimatedStyle))
             {
-                bool skipPhrase = logoOptions.PhraseMorphPlayOnce && _phraseMorphPlayedOnce;
+                bool skipPhrase = CultoPackageManager.Instance.ShouldSkipPhrase(logoOptions, _phraseMorphPlayedOnce);
                 logoOptions = logoOptions with { PhraseMorphSkipPhrase = skipPhrase };
-                if (!skipPhrase && logoOptions.PhraseMorphPlayOnce)
+                var playMode = logoOptions.GetExtensionSetting("playMode", logoOptions.PhraseMorphPlayOnce ? "once" : "always");
+                if (!skipPhrase && string.Equals(playMode, "once", StringComparison.OrdinalIgnoreCase))
                     _phraseMorphPlayedOnce = true;
             }
             StopLogo();

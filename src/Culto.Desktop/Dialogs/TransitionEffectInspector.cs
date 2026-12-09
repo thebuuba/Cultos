@@ -295,6 +295,7 @@ internal sealed class TransitionEffectInspector : Border
         {
             panel.Children.Add(SectionLabel("Archivo de video Stinger", 14));
             var fileRow = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var fileButtons = new StackPanel { Orientation = Orientation.Horizontal };
             var choose = Button("Elegir video…", "ChooseStingerVideo", () =>
             {
                 var dlg = new OpenFileDialog
@@ -308,8 +309,20 @@ internal sealed class TransitionEffectInspector : Border
                 RebuildForKind();
                 NotifyChanged();
             });
-            DockPanel.SetDock(choose, Dock.Right);
-            fileRow.Children.Add(choose);
+            fileButtons.Children.Add(choose);
+            if (!string.IsNullOrWhiteSpace(_options.Stinger.VideoPath))
+            {
+                var clearVideo = Button("Quitar video", "ClearStingerVideo", () =>
+                {
+                    _options.Stinger = _options.Stinger with { VideoPath = null };
+                    RebuildForKind();
+                    NotifyChanged();
+                });
+                clearVideo.Margin = new Thickness(6, 0, 0, 0);
+                fileButtons.Children.Add(clearVideo);
+            }
+            DockPanel.SetDock(fileButtons, Dock.Right);
+            fileRow.Children.Add(fileButtons);
 
             var pathText = Text(string.IsNullOrWhiteSpace(_options.Stinger.VideoPath)
                 ? "Ningún video seleccionado (se usará el Logo integrado como respaldo)."
@@ -442,6 +455,7 @@ internal sealed class TransitionEffectInspector : Border
         if (_options.StopMotion.LogoStyle == "Custom")
         {
             var fileRow = new DockPanel { Margin = new Thickness(0, 8, 0, 4) };
+            var fileButtons = new StackPanel { Orientation = Orientation.Horizontal };
             var pick = Button("Elegir PNG…", "ChooseStopMotionLogo", () =>
             {
                 var dlg = new OpenFileDialog { Title = "Elegir logo PNG transparente", Filter = "Imágenes|*.png;*.jpg;*.jpeg;*.webp", CheckFileExists = true };
@@ -450,8 +464,20 @@ internal sealed class TransitionEffectInspector : Border
                 RebuildForKind();
                 NotifyChanged();
             });
-            DockPanel.SetDock(pick, Dock.Right);
-            fileRow.Children.Add(pick);
+            fileButtons.Children.Add(pick);
+            if (!string.IsNullOrWhiteSpace(_options.StopMotion.CustomLogoPath))
+            {
+                var clearLogo = Button("Quitar PNG", "ClearStopMotionLogo", () =>
+                {
+                    _options.StopMotion = _options.StopMotion with { CustomLogoPath = null };
+                    RebuildForKind();
+                    NotifyChanged();
+                });
+                clearLogo.Margin = new Thickness(6, 0, 0, 0);
+                fileButtons.Children.Add(clearLogo);
+            }
+            DockPanel.SetDock(fileButtons, Dock.Right);
+            fileRow.Children.Add(fileButtons);
             fileRow.Children.Add(Text(string.IsNullOrWhiteSpace(_options.StopMotion.CustomLogoPath)
                 ? "Usando el Logo configurado en Eleva (o elige un PNG propio)."
                 : Path.GetFileName(_options.StopMotion.CustomLogoPath), 12, Muted));

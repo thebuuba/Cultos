@@ -19,7 +19,7 @@ public partial class MainWindow
         while (source is FrameworkContentElement content) source = content.Parent;
         if (source is null || ItemsControl.ContainerFromElement(LibraryList, source) is not ListBoxItem { DataContext: Cue cue }) return;
         e.Handled = true;
-        if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
+        if (_session.Prepared?.Id != cue.Id || _preparedScene is not null || _session.IsTextHidden || _session.IsBlackout) PrepareCue(cue);
         PlayFileFromInput();
     }
     private void RefreshLibrary()

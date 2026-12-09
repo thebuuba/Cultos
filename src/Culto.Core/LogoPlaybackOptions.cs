@@ -35,6 +35,7 @@ public sealed record LogoPlaybackOptions
     public string PhraseMorphLead { get; set; } = "";
     public string PhraseMorphPills { get; set; } = "";
     public bool PhraseMorphPlayOnce { get; set; } = true;
+    [JsonIgnore]
     public bool PhraseMorphSkipPhrase { get; set; } = false;
     public int EntranceMilliseconds { get; set; } = 2200;
 

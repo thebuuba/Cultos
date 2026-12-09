@@ -11,6 +11,8 @@ public sealed partial class ProjectionSurface
 
     internal void BeginCathedralFade(TransitionOptions options)
     {
+        if (!_preview && _animatedLogoView is not null && _showingAnimatedLogo)
+            _animatedLogoView.BeginAudioFadeOut(options);
         if (options.AudioFadeEffect != "Cathedral" || options.CathedralIntensityPercent <= 0 || _preview || _cathedralAudio is null) return;
         _cathedralAudio.SetMasterGain(Math.Pow(_volume / 100d, 3) * _transportAudioGain);
         _cathedralAudio.BeginFadeOut(options.AudioFadeOutMilliseconds, options.CathedralTailMilliseconds, options.CathedralIntensityPercent);
@@ -18,8 +20,11 @@ public sealed partial class ProjectionSurface
 
     internal CathedralAudioOutput? DetachCathedralTail()
     {
-        if (_cathedralAudio is not { HasTail: true } tail) return null;
-        _cathedralAudio = null; tail.EndInput(); return tail;
+        if (_cathedralAudio is { HasTail: true } tail)
+        {
+            _cathedralAudio = null; tail.EndInput(); return tail;
+        }
+        return _animatedLogoView?.DetachAudioTail();
     }
 
     private void AttachCathedralAudio()

@@ -25,8 +25,8 @@ public partial class MainWindow
         if (!_ready || e.ChangedButton != MouseButton.Left || _orderDragPerformed
             || OrderCueAt(e.OriginalSource) is not Cue cue) return;
         PlanList.SelectedItem = cue;
-        // Revisit a selected row after browsing elsewhere, without projecting it.
-        if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
+        // Revisit a selected row after browsing elsewhere or projecting Logo/Blackout, without projecting it.
+        if (_session.Prepared?.Id != cue.Id || _preparedScene is not null || _session.IsTextHidden || _session.IsBlackout) PrepareCue(cue);
         ShowOrderActions(cue);
     }
 
@@ -37,7 +37,7 @@ public partial class MainWindow
         e.Handled = true;
         PlanList.SelectedItem = cue;
         if (cue.Kind == CueKind.Note) { EditOrderNote(cue); return; }
-        if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
+        if (_session.Prepared?.Id != cue.Id || _preparedScene is not null || _session.IsTextHidden || _session.IsBlackout) PrepareCue(cue);
         if (cue.YouTubeUrl is not null && Keyboard.Modifiers == ModifierKeys.Shift)
         {
             _ = ProjectYouTubeLinkAsync(cue, activate: false, preserve: false, prepareOnly: true);

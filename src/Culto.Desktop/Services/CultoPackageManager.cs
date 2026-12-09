@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using Culto.Core;
@@ -91,7 +92,17 @@ public sealed class CultoPackageManager
     private readonly List<LoadedWebLogoPack> _webLogoPacks = [];
     private readonly List<InstalledPackageInfo> _installed = [];
     private readonly List<string> _loadWarnings = [];
+    private readonly HashSet<string> _hiddenLogoStyles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _hiddenTransitionKinds = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _shadowRoot = Path.Combine(Path.GetTempPath(), "CultoStudio-ExtShadow", Environment.ProcessId.ToString());
+
+    private sealed class PackagePreferencesData
+    {
+        public List<string> HiddenLogoStyles { get; set; } = [];
+        public List<string> HiddenTransitionKinds { get; set; } = [];
+    }
+
+    private string PreferencesFilePath => Path.Combine(PackagesRootDirectory, "preferencias.json");
 
     public event Action? PackagesChanged;
 
@@ -257,6 +268,7 @@ public sealed class CultoPackageManager
             }
         }
 
+        var loadedPrefs = LoadPreferencesUnsafe();
         lock (_gate)
         {
             _nativePacks.Clear();
@@ -267,6 +279,15 @@ public sealed class CultoPackageManager
             _installed.AddRange(newInstalled);
             _loadWarnings.Clear();
             _loadWarnings.AddRange(newWarnings);
+            _hiddenLogoStyles.Clear();
+            foreach (var id in loadedPrefs.HiddenLogoStyles)
+                if (!string.IsNullOrWhiteSpace(id)) _hiddenLogoStyles.Add(id.Trim());
+            _hiddenTransitionKinds.Clear();
+            foreach (var kind in loadedPrefs.HiddenTransitionKinds)
+                if (!string.IsNullOrWhiteSpace(kind)
+                    && !string.Equals(kind, "Cut", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(kind, "Dissolve", StringComparison.OrdinalIgnoreCase))
+                    _hiddenTransitionKinds.Add(kind.Trim());
         }
 
         // Wire Culto.Core resolvers so labels & entrance durations resolve dynamically without hardcoded private styles
@@ -274,6 +295,40 @@ public sealed class CultoPackageManager
         LogoPlaybackOptions.EffectiveEntranceResolver = GetEffectiveEntranceMilliseconds;
 
         PackagesChanged?.Invoke();
+    }
+
+    private PackagePreferencesData LoadPreferencesUnsafe()
+    {
+        try
+        {
+            if (!File.Exists(PreferencesFilePath)) return new PackagePreferencesData();
+            var json = File.ReadAllText(PreferencesFilePath);
+            var data = JsonSerializer.Deserialize<PackagePreferencesData>(json, CultoPackageArchive.JsonOptions);
+            return data ?? new PackagePreferencesData();
+        }
+        catch
+        {
+            return new PackagePreferencesData();
+        }
+    }
+
+    private void SavePreferencesLocked()
+    {
+        try
+        {
+            EnsureDirectories();
+            var data = new PackagePreferencesData
+            {
+                HiddenLogoStyles = _hiddenLogoStyles.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList(),
+                HiddenTransitionKinds = _hiddenTransitionKinds.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList()
+            };
+            var json = JsonSerializer.Serialize(data, CultoPackageArchive.JsonOptions);
+            var target = PreferencesFilePath;
+            var tmp = target + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, target, overwrite: true);
+        }
+        catch { }
     }
 
     private bool TryLoadLooseNativeDll(
@@ -366,7 +421,7 @@ public sealed class CultoPackageManager
         }
     }
 
-    public IReadOnlyList<AnimatedLogoStyleDescriptor> GetLogoStyles(LogoCatalogGroup catalog)
+    public IReadOnlyList<AnimatedLogoStyleDescriptor> GetLogoStyles(LogoCatalogGroup catalog, bool includeHidden = false)
     {
         var result = new List<AnimatedLogoStyleDescriptor>();
         lock (_gate)
@@ -376,18 +431,127 @@ public sealed class CultoPackageManager
                 if (np.Pack.AnimatedLogos is not { } ext) continue;
                 foreach (var st in ext.Styles)
                 {
-                    if (st.Catalog == catalog) result.Add(st);
+                    if (st.Catalog == catalog && (includeHidden || !_hiddenLogoStyles.Contains(st.Id)))
+                        result.Add(st);
                 }
             }
             foreach (var wp in _webLogoPacks)
             {
-                if (wp.Descriptor.Catalog == catalog) result.Add(wp.Descriptor);
+                if (wp.Descriptor.Catalog == catalog && (includeHidden || !_hiddenLogoStyles.Contains(wp.Descriptor.Id)))
+                    result.Add(wp.Descriptor);
             }
+            // Built-in generic style is available in Primary (and as guaranteed fallback if filtering leaves 0)
+            bool builtInHidden = !includeHidden && _hiddenLogoStyles.Contains(BuiltInCleanFadeDescriptor.Id);
+            if ((catalog == LogoCatalogGroup.Primary && !builtInHidden) || result.Count == 0)
+                result.Add(BuiltInCleanFadeDescriptor);
         }
-        // Built-in generic style is always available in Primary (and as fallback in Varied if no packs installed)
-        if (catalog == LogoCatalogGroup.Primary || result.Count == 0)
-            result.Add(BuiltInCleanFadeDescriptor);
         return result;
+    }
+
+    public int HiddenLogoStyleCount
+    {
+        get { lock (_gate) return _hiddenLogoStyles.Count; }
+    }
+
+    public int GetHiddenLogoStyleCount(LogoCatalogGroup catalog)
+    {
+        var all = GetLogoStyles(catalog, includeHidden: true);
+        lock (_gate)
+        {
+            return all.Count(s => _hiddenLogoStyles.Contains(s.Id));
+        }
+    }
+
+    public bool IsLogoStyleHidden(string? styleId)
+    {
+        if (string.IsNullOrWhiteSpace(styleId)) return false;
+        lock (_gate) return _hiddenLogoStyles.Contains(styleId.Trim());
+    }
+
+    public bool HideLogoStyle(string? styleId)
+    {
+        if (string.IsNullOrWhiteSpace(styleId)) return false;
+        var clean = styleId.Trim();
+        lock (_gate)
+        {
+            if (!_hiddenLogoStyles.Add(clean)) return false;
+            SavePreferencesLocked();
+        }
+        PackagesChanged?.Invoke();
+        return true;
+    }
+
+    public int UnhideAllLogoStyles()
+    {
+        int count;
+        lock (_gate)
+        {
+            count = _hiddenLogoStyles.Count;
+            if (count == 0) return 0;
+            _hiddenLogoStyles.Clear();
+            SavePreferencesLocked();
+        }
+        PackagesChanged?.Invoke();
+        return count;
+    }
+
+    public int HiddenTransitionKindCount
+    {
+        get { lock (_gate) return _hiddenTransitionKinds.Count; }
+    }
+
+    public bool IsTransitionKindHidden(string? kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind)) return false;
+        lock (_gate) return _hiddenTransitionKinds.Contains(kind.Trim());
+    }
+
+    public bool HideTransitionKind(string? kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind)) return false;
+        var clean = kind.Trim();
+        if (string.Equals(clean, "Cut", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(clean, "Dissolve", StringComparison.OrdinalIgnoreCase))
+            return false;
+        lock (_gate)
+        {
+            if (!_hiddenTransitionKinds.Add(clean)) return false;
+            SavePreferencesLocked();
+        }
+        PackagesChanged?.Invoke();
+        return true;
+    }
+
+    public int UnhideAllTransitionKinds()
+    {
+        int count;
+        lock (_gate)
+        {
+            count = _hiddenTransitionKinds.Count;
+            if (count == 0) return 0;
+            _hiddenTransitionKinds.Clear();
+            SavePreferencesLocked();
+        }
+        PackagesChanged?.Invoke();
+        return count;
+    }
+
+    public bool IsStandaloneRemovableLogoPack(AnimatedLogoStyleDescriptor? desc)
+    {
+        if (desc is null || string.IsNullOrWhiteSpace(desc.SourcePackId)) return false;
+        lock (_gate)
+        {
+            var pkg = _installed.FirstOrDefault(p => string.Equals(p.Id, desc.SourcePackId, StringComparison.OrdinalIgnoreCase));
+            if (pkg is null || pkg.IsBuiltInOrAppBundled) return false;
+            int styleCount = 0;
+            foreach (var np in _nativePacks)
+            {
+                if (np.Pack.AnimatedLogos is not { } ext) continue;
+                styleCount += ext.Styles.Count(s => string.Equals(s.SourcePackId, desc.SourcePackId, StringComparison.OrdinalIgnoreCase));
+            }
+            styleCount += _webLogoPacks.Count(w => string.Equals(w.Descriptor.SourcePackId, desc.SourcePackId, StringComparison.OrdinalIgnoreCase));
+            return styleCount <= 1;
+        }
     }
 
     public AnimatedLogoStyleDescriptor? FindLogoStyle(string? styleId)
@@ -453,57 +617,233 @@ public sealed class CultoPackageManager
             }
             var web = _webLogoPacks.FirstOrDefault(w =>
                 string.Equals(w.Descriptor.Id, styleId, StringComparison.OrdinalIgnoreCase));
-            if (web is not null && web.Manifest.Themes.Count > 0)
-                return BuildWebThemeSelector(web.Manifest, current, updateOption);
+            if (web is not null && (web.Manifest.Themes.Count > 0 || web.Manifest.Options.Count > 0))
+                return BuildWebOptionsEditor(web.Manifest, current, updateOption, onRequestReplay);
         }
         return null;
     }
 
-    private static UIElement BuildWebThemeSelector(
+    private static UIElement BuildWebOptionsEditor(
         CultoPackageManifest manifest,
         LogoPlaybackOptions current,
-        Action<Func<LogoPlaybackOptions, LogoPlaybackOptions>, bool> updateOption)
+        Action<Func<LogoPlaybackOptions, LogoPlaybackOptions>, bool> updateOption,
+        Action? onRequestReplay)
     {
-        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-        panel.Children.Add(new TextBlock
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+
+        if (manifest.Themes.Count > 0)
         {
-            Text = "Tema del paquete HTML",
-            FontSize = 12,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 2, 0, 6)
-        });
-        var row = new WrapPanel();
-        var activeTheme = current.GetExtensionSetting("theme", manifest.Themes[0].Id);
-        var buttons = new List<(string Id, Button Btn)>();
-        void RefreshStyles(string selected)
-        {
-            foreach (var (id, btn) in buttons)
+            panel.Children.Add(new TextBlock
             {
-                btn.Style = string.Equals(id, selected, StringComparison.OrdinalIgnoreCase)
-                    ? (Style?)Application.Current?.TryFindResource("PrimaryButton")
-                    : (Style?)Application.Current?.TryFindResource(typeof(Button));
+                Text = "Tema visual",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 2, 0, 6)
+            });
+            var row = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var activeTheme = current.GetExtensionSetting("theme", manifest.Themes[0].Id);
+            var buttons = new List<(string Id, Button Btn)>();
+            void RefreshThemeStyles(string selected)
+            {
+                foreach (var (id, btn) in buttons)
+                {
+                    btn.Style = string.Equals(id, selected, StringComparison.OrdinalIgnoreCase)
+                        ? (Style?)Application.Current?.TryFindResource("PrimaryButton")
+                        : (Style?)Application.Current?.TryFindResource(typeof(Button));
+                }
+            }
+            foreach (var theme in manifest.Themes)
+            {
+                var tid = theme.Id;
+                var btn = new Button
+                {
+                    Content = theme.Label,
+                    Margin = new Thickness(0, 0, 8, 6),
+                    Padding = new Thickness(12, 6, 12, 6)
+                };
+                btn.Click += (_, _) =>
+                {
+                    RefreshThemeStyles(tid);
+                    updateOption(o => o.WithExtensionSetting("theme", tid), true);
+                };
+                buttons.Add((tid, btn));
+                row.Children.Add(btn);
+            }
+            RefreshThemeStyles(activeTheme);
+            panel.Children.Add(row);
+        }
+
+        foreach (var opt in manifest.Options)
+        {
+            var key = opt.Key;
+            var currentVal = current.GetExtensionSetting(key, opt.DefaultValue);
+
+            if (string.Equals(opt.Type, "choice", StringComparison.OrdinalIgnoreCase) && opt.Choices.Count > 0)
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = opt.Label,
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, 4, 0, 6)
+                });
+                var choiceRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+                var cButtons = new List<(string Id, Button Btn)>();
+                var selectedChoice = string.IsNullOrWhiteSpace(currentVal) ? opt.Choices[0].Id : currentVal;
+                void RefreshChoices(string sel)
+                {
+                    foreach (var (cid, cbtn) in cButtons)
+                    {
+                        cbtn.Style = string.Equals(cid, sel, StringComparison.OrdinalIgnoreCase)
+                            ? (Style?)Application.Current?.TryFindResource("PrimaryButton")
+                            : (Style?)Application.Current?.TryFindResource(typeof(Button));
+                    }
+                }
+                foreach (var ch in opt.Choices)
+                {
+                    var cid = ch.Id;
+                    var replays = opt.ReplaysEntrance;
+                    var btn = new Button
+                    {
+                        Content = ch.Label,
+                        Margin = new Thickness(0, 0, 8, 6),
+                        Padding = new Thickness(11, 5, 11, 5),
+                        FontSize = 12
+                    };
+                    btn.Click += (_, _) =>
+                    {
+                        RefreshChoices(cid);
+                        updateOption(o => o.WithExtensionSetting(key, cid), true);
+                        if (replays) onRequestReplay?.Invoke();
+                    };
+                    cButtons.Add((cid, btn));
+                    choiceRow.Children.Add(btn);
+                }
+                RefreshChoices(selectedChoice);
+                panel.Children.Add(choiceRow);
+            }
+            else if (string.Equals(opt.Type, "bool", StringComparison.OrdinalIgnoreCase))
+            {
+                var replays = opt.ReplaysEntrance;
+                var check = new CheckBox
+                {
+                    Content = opt.Label,
+                    IsChecked = string.Equals(currentVal, "true", StringComparison.OrdinalIgnoreCase),
+                    Margin = new Thickness(0, 4, 0, 6),
+                    ToolTip = string.IsNullOrWhiteSpace(opt.Description) ? null : opt.Description
+                };
+                check.Checked += (_, _) =>
+                {
+                    updateOption(o => o.WithExtensionSetting(key, "true"), true);
+                    if (replays) onRequestReplay?.Invoke();
+                };
+                check.Unchecked += (_, _) =>
+                {
+                    updateOption(o => o.WithExtensionSetting(key, "false"), true);
+                    if (replays) onRequestReplay?.Invoke();
+                };
+                panel.Children.Add(check);
+            }
+            else if (string.Equals(opt.Type, "audio", StringComparison.OrdinalIgnoreCase))
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = opt.Label,
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(0, 6, 0, 5)
+                });
+                var audioRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+                var fileLabel = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(currentVal) ? "Usando pista del paquete" : Path.GetFileName(currentVal),
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                var clearBtn = new Button
+                {
+                    Content = "Usar integrada",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(6, 0, 0, 0),
+                    FontSize = 11.5,
+                    Visibility = string.IsNullOrWhiteSpace(currentVal) ? Visibility.Collapsed : Visibility.Visible
+                };
+                var pickBtn = new Button
+                {
+                    Content = "♪ Elegir MP3/WAV…",
+                    Padding = new Thickness(10, 4, 10, 4),
+                    FontSize = 11.5
+                };
+                pickBtn.Click += (_, _) =>
+                {
+                    var dlg = new Microsoft.Win32.OpenFileDialog
+                    {
+                        Title = opt.Label,
+                        Filter = "Audio (*.mp3;*.wav;*.m4a;*.ogg)|*.mp3;*.wav;*.m4a;*.ogg|Todos los archivos|*.*",
+                        CheckFileExists = true
+                    };
+                    if (dlg.ShowDialog() != true) return;
+                    fileLabel.Text = Path.GetFileName(dlg.FileName);
+                    clearBtn.Visibility = Visibility.Visible;
+                    updateOption(o => o.WithExtensionSetting(key, dlg.FileName), true);
+                    onRequestReplay?.Invoke();
+                };
+                clearBtn.Click += (_, _) =>
+                {
+                    fileLabel.Text = "Usando pista del paquete";
+                    clearBtn.Visibility = Visibility.Collapsed;
+                    updateOption(o => o.WithExtensionSetting(key, ""), true);
+                    onRequestReplay?.Invoke();
+                };
+                DockPanel.SetDock(clearBtn, Dock.Right);
+                DockPanel.SetDock(pickBtn, Dock.Right);
+                audioRow.Children.Add(clearBtn);
+                audioRow.Children.Add(pickBtn);
+                audioRow.Children.Add(fileLabel);
+                panel.Children.Add(audioRow);
+            }
+            else
+            {
+                panel.Children.Add(new TextBlock
+                {
+                    Text = opt.Label,
+                    FontSize = 12,
+                    Margin = new Thickness(0, 4, 0, 4)
+                });
+                var box = new TextBox
+                {
+                    Text = currentVal,
+                    MaxLength = 90,
+                    Margin = new Thickness(0, 0, 0, 8)
+                };
+                box.TextChanged += (_, _) => updateOption(o => o.WithExtensionSetting(key, box.Text), true);
+                panel.Children.Add(box);
             }
         }
-        foreach (var theme in manifest.Themes)
-        {
-            var tid = theme.Id;
-            var btn = new Button
-            {
-                Content = theme.Label,
-                Margin = new Thickness(0, 0, 8, 6),
-                Padding = new Thickness(12, 6, 12, 6)
-            };
-            btn.Click += (_, _) =>
-            {
-                RefreshStyles(tid);
-                updateOption(o => o.WithExtensionSetting("theme", tid), true);
-            };
-            buttons.Add((tid, btn));
-            row.Children.Add(btn);
-        }
-        RefreshStyles(activeTheme);
-        panel.Children.Add(row);
         return panel;
+    }
+
+    public bool SupportsPhraseOnce(string? styleId)
+    {
+        if (string.IsNullOrWhiteSpace(styleId)) return false;
+        if (string.Equals(styleId, "PhraseMorph", StringComparison.OrdinalIgnoreCase)) return true;
+        lock (_gate)
+        {
+            var web = _webLogoPacks.FirstOrDefault(w =>
+                string.Equals(w.Descriptor.Id, styleId, StringComparison.OrdinalIgnoreCase));
+            return web?.Manifest.SupportsPhraseOnce == true;
+        }
+    }
+
+    public bool ShouldSkipPhrase(LogoPlaybackOptions options, bool alreadyPlayedOnce)
+    {
+        if (!SupportsPhraseOnce(options.AnimatedStyle)) return false;
+        var playMode = options.GetExtensionSetting("playMode", options.PhraseMorphPlayOnce ? "once" : "always");
+        if (string.Equals(playMode, "logoOnly", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(playMode, "always", StringComparison.OrdinalIgnoreCase)) return false;
+        return alreadyPlayedOnce;
     }
 
     public (double OutgoingOpacity, double OutgoingScale) ComputeOutgoingTransform(LogoPlaybackOptions options, double progress)
@@ -555,6 +895,15 @@ public sealed class CultoPackageManager
                         return custom;
                 }
             }
+            var web = _webLogoPacks.FirstOrDefault(w =>
+                string.Equals(w.Descriptor.Id, styleId, StringComparison.OrdinalIgnoreCase));
+            if (web is not null && web.Manifest.FullPhraseEntranceMilliseconds > 0)
+            {
+                var playMode = options.GetExtensionSetting("playMode", "once");
+                bool skip = options.PhraseMorphSkipPhrase
+                    || string.Equals(playMode, "logoOnly", StringComparison.OrdinalIgnoreCase);
+                return skip ? options.EntranceMilliseconds : web.Manifest.FullPhraseEntranceMilliseconds;
+            }
         }
         return options.EntranceMilliseconds;
     }
@@ -573,11 +922,14 @@ public sealed class CultoPackageManager
             var loaded = InstalledPackages.FirstOrDefault(p =>
                 string.Equals(p.InstallPath, destDll, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidDataException("La biblioteca DLL no contiene ningún paquete válido de CultoPro (ICultoExtensionPack).");
+            UnhideStylesForPackage(loaded.Id);
             return new PackageImportResult(loaded);
         }
 
         var installedDir = CultoPackageArchive.InstallFromZip(filePath, PackagesRootDirectory, out var manifest);
         ReloadAll();
+
+        UnhideStylesForPackage(manifest.Id);
 
         var info = InstalledPackages.FirstOrDefault(p =>
             string.Equals(p.Id, manifest.Id, StringComparison.OrdinalIgnoreCase))
@@ -585,6 +937,39 @@ public sealed class CultoPackageManager
 
         TransitionPreset? generatedPreset = BuildPresetFromTransitionPackage(manifest, installedDir);
         return new PackageImportResult(info, generatedPreset);
+    }
+
+    private void UnhideStylesForPackage(string packId)
+    {
+        if (string.IsNullOrWhiteSpace(packId)) return;
+        bool changed = false;
+        lock (_gate)
+        {
+            var ids = GetStyleIdsForPackageLocked(packId);
+            foreach (var id in ids)
+                changed |= _hiddenLogoStyles.Remove(id);
+            if (changed) SavePreferencesLocked();
+        }
+        if (changed) PackagesChanged?.Invoke();
+    }
+
+    private List<string> GetStyleIdsForPackageLocked(string packId)
+    {
+        var ids = new List<string>();
+        foreach (var np in _nativePacks)
+        {
+            if (np.Pack.AnimatedLogos is not { } ext) continue;
+            foreach (var s in ext.Styles)
+                if (string.Equals(s.SourcePackId, packId, StringComparison.OrdinalIgnoreCase))
+                    ids.Add(s.Id);
+        }
+        foreach (var wp in _webLogoPacks)
+        {
+            if (string.Equals(wp.Descriptor.SourcePackId, packId, StringComparison.OrdinalIgnoreCase))
+                ids.Add(wp.Descriptor.Id);
+        }
+        ids.Add(LogoPlaybackOptions.WebStylePrefix + packId);
+        return ids;
     }
 
     private static TransitionPreset? BuildPresetFromTransitionPackage(CultoPackageManifest manifest, string installedDir)
@@ -642,6 +1027,15 @@ public sealed class CultoPackageManager
         var pkg = InstalledPackages.FirstOrDefault(p =>
             string.Equals(p.Id, packId, StringComparison.OrdinalIgnoreCase));
         if (pkg is null || pkg.IsBuiltInOrAppBundled) return false;
+
+        lock (_gate)
+        {
+            var styleIds = GetStyleIdsForPackageLocked(packId);
+            bool prefChanged = false;
+            foreach (var id in styleIds)
+                prefChanged |= _hiddenLogoStyles.Remove(id);
+            if (prefChanged) SavePreferencesLocked();
+        }
 
         if (Directory.Exists(pkg.InstallPath))
             Directory.Delete(pkg.InstallPath, recursive: true);

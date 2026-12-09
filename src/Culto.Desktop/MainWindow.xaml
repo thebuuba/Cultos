@@ -534,6 +534,7 @@
   </Window.Resources>
 
   <Grid x:Name="WindowRoot">
+  <Canvas x:Name="LocalOutputDepot" Width="0" Height="0" ClipToBounds="True" IsHitTestVisible="False" Focusable="False" Panel.ZIndex="-1000"/>
   <Grid Margin="10,0,10,8">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/><RowDefinition Height="8"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>

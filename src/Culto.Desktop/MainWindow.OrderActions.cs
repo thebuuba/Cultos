@@ -113,7 +113,7 @@ public partial class MainWindow
         if (!_ready || _orderActionCue is not Cue cue || !_plan.Contains(cue)) return;
         PlanList.SelectedItem = cue;
         if (cue.Kind == CueKind.Note) { EditOrderNote(cue); return; }
-        if (_session.Prepared?.Id != cue.Id) PrepareCue(cue);
+        if (_session.Prepared?.Id != cue.Id || _preparedScene is not null || _session.IsTextHidden || _session.IsBlackout) PrepareCue(cue);
         ProjectPreparedFromInput();
     }
 

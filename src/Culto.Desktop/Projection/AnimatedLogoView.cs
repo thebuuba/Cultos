@@ -25,7 +25,34 @@ public sealed class AnimatedLogoView : Grid, IDisposable
     private IAnimatedLogoRenderer? _activeExtension;
     private string? _activeExtensionStyleId;
     private LogoPlaybackOptions _options = new();
+    private bool _audioMuted = true;
+    private int _audioVolume = 85;
     private bool _disposed;
+
+    public bool IsReady => _activeExtension is WebAnimatedLogoRenderer web ? web.IsReady : true;
+
+    public void SetAudioState(bool muted, int volume)
+    {
+        _audioMuted = muted;
+        _audioVolume = Math.Clamp(volume, 0, 100);
+        if (_activeExtension is WebAnimatedLogoRenderer web)
+            web.SetAudioState(_audioMuted, _audioVolume);
+    }
+
+    public void BeginEntrancePlayback()
+    {
+        if (_activeExtension is WebAnimatedLogoRenderer web)
+            web.BeginEntrancePlayback();
+    }
+
+    internal void BeginAudioFadeOut(TransitionOptions options)
+    {
+        if (_activeExtension is WebAnimatedLogoRenderer web)
+            web.BeginAudioFadeOut(options);
+    }
+
+    internal CathedralAudioOutput? DetachAudioTail() =>
+        _activeExtension is WebAnimatedLogoRenderer web ? web.DetachAudioTail() : null;
 
     public AnimatedLogoView()
     {
@@ -169,6 +196,8 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         ReleaseExtension();
         _activeExtension = renderer;
         _activeExtensionStyleId = normalized;
+        if (renderer is WebAnimatedLogoRenderer webRenderer)
+            webRenderer.SetAudioState(_audioMuted, _audioVolume);
         Children.Add(renderer.Visual);
     }
 
@@ -202,7 +231,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         private static readonly ConcurrentDictionary<string, BitmapSource> ImageCache = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Typeface TitleFace = new(new FontFamily("Poppins, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
-        private readonly DispatcherTimer _timer;
+        private readonly VSyncFrameLoop _timer;
         private readonly Stopwatch _clock = new();
         private LogoPlaybackOptions _options = new();
         private BitmapSource? _customLogo;
@@ -220,8 +249,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         public BuiltInCleanFadeCanvas()
         {
             IsHitTestVisible = false;
-            _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
-            _timer.Tick += OnTick;
+            _timer = new VSyncFrameLoop(OnTick);
         }
 
         public void Configure(LogoPlaybackOptions options)
@@ -326,7 +354,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
             _exiting = false;
         }
 
-        private void OnTick(object? sender, EventArgs e)
+        private void OnTick()
         {
             if (!_running) return;
             double elapsed = _clock.Elapsed.TotalSeconds;

@@ -21,7 +21,9 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
     private DefaultAudioWaveOutput? _output;
     private CathedralReverbProcessor? _reverb;
     private bool _closed, _paused, _ended, _hasTail, _tailComplete;
-    private bool _resetEffect;
+    private bool _resetEffect, _requirePrime, _autoDryFade;
+    private float[]? _memoryPcm;
+    private int _memoryPos;
     private long _fadeFrames, _fadePosition, _tailFrames, _tailPosition;
     private long _completeAfter;
     private int _tailMilliseconds;
@@ -58,6 +60,69 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
         // Keep VLC from additionally applying its software volume to the PCM.
         // The enclosing surface supplies the complete envelope through SetGain.
         player.SetVolumeCallback((_, _, _) => { });
+    }
+
+    internal void StartDirect()
+    {
+        lock (_gate) { _requirePrime = true; }
+        StartOutput();
+    }
+
+    internal void StartMemoryBuffer(float[] interleavedStereo48k)
+    {
+        lock (_gate)
+        {
+            _memoryPcm = interleavedStereo48k;
+            _memoryPos = 0;
+            _ended = false;
+            _paused = false;
+            _hasTail = false;
+            _tailComplete = false;
+            _autoDryFade = false;
+            _requirePrime = false;
+            _starved = false;
+            _head = _length = _historyHead = _historyLength = 0;
+            _resetEffect = true;
+            _renderGain = _gain;
+            _renderTarget = _gain;
+            _renderRampFrames = 0;
+            _renderMaster = _master;
+            _masterTarget = _master;
+            _masterRampFrames = 0;
+        }
+        StartOutput();
+    }
+
+    internal bool HasMemoryAudioRemaining
+    {
+        get { lock (_gate) return !_closed && _memoryPcm is not null && _memoryPos < _memoryPcm.Length; }
+    }
+
+    internal void PushPcm(float[] interleavedStereo48k, int sampleCount)
+    {
+        if (sampleCount <= 0) return;
+        lock (_gate)
+        {
+            if (_closed || _ended) return;
+            Enqueue(interleavedStereo48k, sampleCount);
+        }
+    }
+
+    internal void BeginAutoFadeOut(int fadeMilliseconds, int tailMilliseconds, int intensityPercent)
+    {
+        lock (_gate)
+        {
+            if (_closed || _hasTail) return;
+            _autoDryFade = true;
+            _hasTail = true; _tailComplete = false;
+            _fadeFrames = Math.Clamp(fadeMilliseconds, 60, 60000) * (long)Rate / 1000;
+            _tailMilliseconds = intensityPercent > 0 ? Math.Clamp(tailMilliseconds, 100, 20000) : 120;
+            _tailFrames = _tailMilliseconds * (long)Rate / 1000;
+            _fadePosition = _tailPosition = 0;
+            _sendGain = _master > 0 ? _gain > 0 ? Math.Clamp(_gain / _master, 0, 1) : _lastAudibleSend : 0;
+            _intensity = Math.Clamp(intensityPercent, 0, 100) / 100d;
+            _resetEffect = true;
+        }
     }
 
     private void StartOutput()
@@ -215,21 +280,41 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
                 if (_dry.Length < samples) { _dry = new float[samples]; _wet = new float[samples]; }
                 Array.Clear(_dry, 0, samples); Array.Clear(_wet, 0, samples);
                 var feeding = !_paused && (!_hasTail || _fadePosition < _fadeFrames);
-                // Prime a complete device request plus 40 ms jitter margin.
-                // A fixed 50 ms threshold cannot satisfy a 60 ms device pull.
-                var primeSamples = Math.Min(_queue.Length, samples + Rate * Channels / 25);
-                // Decoding ahead must not play ahead of video. The first queued
-                // PTS is due at the device after its 60 ms sink latency.
-                var due = _clock is null || _queuePresentationTime <= _clock() + 60_000;
-                var primed = !_starved || _clock is null || (_ended || _length >= primeSamples) && due;
-                var read = feeding && primed ? Math.Min(samples, _length) : 0;
-                for (var i = 0; i < read; i++) { _dry[i] = _queue[_head]; _head = (_head + 1) % _queue.Length; }
-                _length -= read;
-                _queuePresentationTime += read * 1_000_000d / (Rate * Channels);
+                int read;
+                if (_memoryPcm is not null)
+                {
+                    if (feeding && _memoryPos < _memoryPcm.Length)
+                    {
+                        read = Math.Min(samples, _memoryPcm.Length - _memoryPos);
+                        Array.Copy(_memoryPcm, _memoryPos, _dry, 0, read);
+                        _memoryPos += read;
+                        if (_memoryPos >= _memoryPcm.Length) _ended = true;
+                    }
+                    else
+                    {
+                        read = 0;
+                        if (_memoryPos >= _memoryPcm.Length) _ended = true;
+                    }
+                }
+                else
+                {
+                    // Prime a complete device request plus 40 ms jitter margin.
+                    // A fixed 50 ms threshold cannot satisfy a 60 ms device pull.
+                    var primeSamples = Math.Min(_queue.Length, samples + Rate * Channels / 25);
+                    // Decoding ahead must not play ahead of video. The first queued
+                    // PTS is due at the device after its 60 ms sink latency.
+                    var due = _clock is null || _queuePresentationTime <= _clock() + 60_000;
+                    var primed = !_starved || (!_requirePrime && _clock is null) || (_ended || _length >= primeSamples) && due;
+                    read = feeding && primed ? Math.Min(samples, _length) : 0;
+                    for (var i = 0; i < read; i++) { _dry[i] = _queue[_head]; _head = (_head + 1) % _queue.Length; }
+                    _length -= read;
+                    _queuePresentationTime += read * 1_000_000d / (Rate * Channels);
+                }
                 if (_resetEffect) { _reverb?.Dispose(); _reverb = null; _resetEffect = false; }
                 var tail = _hasTail && !_tailComplete;
-                var tailNow = tail && (!feeding || _ended && _length == 0);
-                if (tail)
+                var tailNow = tail && (!feeding || _ended && (_memoryPcm is not null ? _memoryPos >= _memoryPcm.Length : _length == 0));
+                var hasWet = tail && _intensity > 0.001;
+                if (hasWet)
                 {
                     if (_reverb is null)
                     {
@@ -241,10 +326,16 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
                             _reverb.Process(seed, 0, seed.Length);
                         }
                     }
-                    for (var i = 0; i < samples; i++) _wet[i] = (float)(_dry[i] * _sendGain);
+                    for (var i = 0; i < samples; i++)
+                    {
+                        var autoMul = _autoDryFade && _fadeFrames > 0
+                            ? Math.Clamp(1.0 - (_fadePosition + i / Channels) / (double)_fadeFrames, 0, 1)
+                            : 1.0;
+                        _wet[i] = (float)(_dry[i] * autoMul * _sendGain);
+                    }
                     _reverb.Process(_wet, 0, samples);
                 }
-                else
+                else if (!tail)
                 {
                     for (var i = 0; i < read; i++)
                     {
@@ -261,21 +352,24 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
                     if (!available && !_starved) { UnderrunCount++; BeginGapRelease(); }
                     if (available) _starved = false;
                     AdvanceRenderGains(available);
-                    var left = available ? (float)(rawLeft * _renderGain) : 0;
-                    var right = available ? (float)(rawRight * _renderGain) : 0;
+                    var autoDry = tail && _autoDryFade && _fadeFrames > 0
+                        ? Math.Clamp(1.0 - (_fadePosition + i / Channels) / (double)_fadeFrames, 0, 1)
+                        : 1.0;
+                    var left = available ? (float)(rawLeft * _renderGain * autoDry) : 0;
+                    var right = available ? (float)(rawRight * _renderGain * autoDry) : 0;
                     if (_gapFrames > 0)
                     {
                         var release = --_gapFrames / (float)DeClickFrames;
                         left += _gapLeft * release; right += _gapRight * release;
                     }
                     _lastDryLeft = left; _lastDryRight = right;
-                    if (tail)
+                    if (hasWet)
                     {
                         var tailFraction = tailNow ? (_tailPosition + i / Channels) / (double)_tailFrames : 0;
                         var wetGain = _renderMaster * _intensity * Math.Clamp((1 - tailFraction) * 10, 0, 1);
                         // The reverb processor returns direct plus reflected audio.
-                        left += (float)((_wet[i] - rawLeft * _sendGain) * wetGain);
-                        right += (float)((_wet[i + 1] - rawRight * _sendGain) * wetGain);
+                        left += (float)((_wet[i] - rawLeft * autoDry * _sendGain) * wetGain);
+                        right += (float)((_wet[i + 1] - rawRight * autoDry * _sendGain) * wetGain);
                     }
                     _dry[i] = _lastLeft = Math.Clamp(left, -1, 1);
                     _dry[i + 1] = _lastRight = Math.Clamp(right, -1, 1);
@@ -285,7 +379,7 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
                     if (tailNow) _tailPosition += samples / Channels;
                     else _fadePosition += samples / Channels;
                     if (_tailPosition >= _tailFrames)
-                    { _tailComplete = true; _completeAfter = Environment.TickCount64 + 120; _reverb!.Dispose(); _reverb = null; _head = _length = 0; }
+                    { _tailComplete = true; _completeAfter = Environment.TickCount64 + 120; _reverb?.Dispose(); _reverb = null; _head = _length = 0; }
                 }
                 Buffer.BlockCopy(_dry, 0, buffer, offset, samples * sizeof(float));
                 if (_ended && !_hasTail && !_tailComplete && _length == 0)

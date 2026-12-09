@@ -23,6 +23,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     private string? _backgroundImagePath;
     private LogoPlaybackOptions _logoOptions = new();
     private AnimatedLogoView? _animatedLogoView;
+    private bool _showingAnimatedLogo;
     private readonly Grid _root = new() { Background = BackgroundBrush, ClipToBounds = true };
     private readonly TextBlock _body = Text(72);
     private readonly TextBlock _reference = Text(40);
@@ -98,6 +99,7 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
             ApplyAudioVolume();
             ApplyBrowserAudioMute();
             ApplyScenePlayback();
+            ApplyAnimatedLogoAudio();
         }
     }
     public bool Loop { get => _mixer?.Loop ?? _loop; set { _loop = value; if (_mixer is not null) _mixer.Loop = value; ApplyScenePlayback(); } }
@@ -121,6 +123,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
     }
     public AnimatedLogoView? ActiveAnimatedLogoView => _mixer?.ActiveAnimatedLogoView ?? (_animatedLogoView is { Visibility: Visibility.Visible } ? _animatedLogoView : null);
     internal bool PrepareAnimatedLogoEntrance { get; set; }
+    internal bool IsAnimatedLogoReady => _animatedLogoView is null || _animatedLogoView.IsReady;
+    internal void BeginAnimatedLogoPlayback() { ApplyAnimatedLogoAudio(); _animatedLogoView?.BeginEntrancePlayback(); }
     internal void SyncAnimatedLogoEntrance(double progress) => _animatedLogoView?.SyncEntranceProgress(progress);
     internal void CompleteAnimatedLogoEntrance() => _animatedLogoView?.CompleteEntranceToLive();
     internal void StartAnimatedLogoExit(LogoPlaybackOptions options) => _animatedLogoView?.StartExit(options, externalProgressSync: true);
@@ -169,7 +173,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         _image.Visibility = _text.Visibility = _compositedVideo.Visibility = Visibility.Collapsed;
         if (_openBibleView is not null) { _openBibleView.StopAnimation(); _openBibleView.Visibility = Visibility.Collapsed; }
         if (_clockContentView is not null) _clockContentView.Visibility = Visibility.Collapsed;
-        if (_animatedLogoView is not null) { _animatedLogoView.Stop(); _animatedLogoView.Visibility = Visibility.Collapsed; }
+        _showingAnimatedLogo = false;
+        if (_animatedLogoView is not null) { _animatedLogoView.Stop(); ApplyAnimatedLogoAudio(); _animatedLogoView.Visibility = Visibility.Collapsed; }
         ResetVisualStyle();
         ApplyMediaView();
         if (_suppressed) SetPaused(true);
@@ -331,13 +336,22 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         }
     }
 
+    private void ApplyAnimatedLogoAudio()
+    {
+        if (_animatedLogoView is null) return;
+        bool muted = _preview || !_showingAnimatedLogo || _volume == 0;
+        _animatedLogoView.SetAudioState(muted, _volume);
+    }
+
     private void ShowAnimatedLogo()
     {
+        _showingAnimatedLogo = true;
         if (_animatedLogoView is null)
         {
             _animatedLogoView = new AnimatedLogoView { Visibility = Visibility.Collapsed };
             _root.Children.Add(_animatedLogoView);
         }
+        ApplyAnimatedLogoAudio();
         _animatedLogoView.Visibility = Visibility.Visible;
         if (PrepareAnimatedLogoEntrance)
         {
@@ -607,7 +621,8 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         CancelAudioFade(silence: true);
         CancelDissolve();
         _openBibleView?.StopAnimation();
-        _animatedLogoView?.Stop();
+        _showingAnimatedLogo = false;
+        _animatedLogoView?.Dispose();
         _disposed = true;
         DisposeClocks();
         if (_previewInitialization is { } initialization && _vlc is null)

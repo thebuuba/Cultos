@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Culto.Core;
+using Culto.Desktop.Services;
 using static Culto.Desktop.Dialogs.TransitionEditorUi;
 
 namespace Culto.Desktop.Dialogs;
@@ -21,6 +22,8 @@ public sealed partial class TransitionDialog : Window
     private TextBlock _advancedChevron = null!;
     private bool _advancedExpanded;
     private Button _editorTabButton = null!;
+    private Button _hideEffectButton = null!;
+    private Button _restoreEffectsButton = null!;
     private Action _refreshEditor = () => { };
     private string _savedSignature = "";
     public TransitionOptions Options => _draft.Normalize();
@@ -34,7 +37,7 @@ public sealed partial class TransitionDialog : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative) });
         Title = "Transiciones";
         Width = Math.Min(880, SystemParameters.WorkArea.Width - 40);
-        Height = Math.Min(650, SystemParameters.WorkArea.Height - 40);
+        Height = Math.Min(740, SystemParameters.WorkArea.Height - 40);
         MinWidth = Math.Min(760, SystemParameters.WorkArea.Width - 40);
         MinHeight = Math.Min(540, SystemParameters.WorkArea.Height - 40);
         MaxHeight = SystemParameters.WorkArea.Height - 24;
@@ -80,10 +83,15 @@ public sealed partial class TransitionDialog : Window
         _editorTabButton.Height = 34; _editorTabButton.Padding = new Thickness(16, 0, 16, 0);
         tabBar.Children.Add(_editorTabButton);
         BuildRoutingTabButton(tabBar);
+        var packsBtn = Button("Paquetes…", "ManageTransitionPackages", OpenTransitionPackagesDialog);
+        packsBtn.Height = 34; packsBtn.Padding = new Thickness(14, 0, 14, 0);
+        packsBtn.Margin = new Thickness(8, 0, 0, 0);
+        packsBtn.ToolTip = "Importar o eliminar paquetes de transiciones (.cultopack)";
+        tabBar.Children.Add(packsBtn);
         Grid.SetColumn(tabBar, 1);
         topBar.Children.Add(tabBar);
 
-        var topFrame = new Border { Background = PanelBg, Child = topBar };
+        var topFrame = new Border { Background = PanelBg, BorderBrush = LineBorder, BorderThickness = new Thickness(0, 0, 0, 1), Child = topBar };
         root.Children.Add(topFrame);
 
         var bodyHost = new Grid();
@@ -95,9 +103,42 @@ public sealed partial class TransitionDialog : Window
         bodyHost.Children.Add(_editorScroll);
         BuildRoutingPanel(bodyHost);
 
-        // Visual effect chips
-        fields.Children.Add(Text("Elige el efecto", 13.5, bold: true));
+        // Always-visible Saved Transitions (presets) management card at top of General tab
+        BuildPresetControls(fields, presets, activePresetId);
+        yield return null;
+
         var type = new ComboBox { Name = "TransitionKind", SelectedValuePath = "Tag", Visibility = Visibility.Collapsed };
+
+        // Visual effect chips header + hide/restore controls
+        var effectHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+        var effectActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        _restoreEffectsButton = Button("Restaurar ocultos", "RestoreHiddenTransitionEffects", () =>
+        {
+            CultoPackageManager.Instance.UnhideAllTransitionKinds();
+            RefreshVisuals();
+        });
+        _restoreEffectsButton.Height = 28; _restoreEffectsButton.MinHeight = 28;
+        _restoreEffectsButton.Padding = new Thickness(10, 0, 10, 0);
+        _restoreEffectsButton.FontSize = 11.5;
+        _restoreEffectsButton.Margin = new Thickness(0, 0, 6, 0);
+        _restoreEffectsButton.Visibility = Visibility.Collapsed;
+
+        _hideEffectButton = Button("Ocultar efecto", "HideTransitionEffect", () =>
+        {
+            if (_draft.Kind is "Cut" or "Dissolve") return;
+            CultoPackageManager.Instance.HideTransitionKind(_draft.Kind);
+            type.SelectedValue = "Dissolve";
+        });
+        _hideEffectButton.Height = 28; _hideEffectButton.MinHeight = 28;
+        _hideEffectButton.Padding = new Thickness(10, 0, 10, 0);
+        _hideEffectButton.FontSize = 11.5;
+        effectActions.Children.Add(_restoreEffectsButton);
+        effectActions.Children.Add(_hideEffectButton);
+        DockPanel.SetDock(effectActions, Dock.Right);
+        effectHeader.Children.Add(effectActions);
+        effectHeader.Children.Add(Text("Elige el efecto", 13.5, bold: true));
+        fields.Children.Add(effectHeader);
+
         var effectRow = new WrapPanel { Margin = new Thickness(0, 8, 0, 14) };
         foreach (var info in TransitionCatalog.Effects)
         {
@@ -139,10 +180,8 @@ public sealed partial class TransitionDialog : Window
         fields.Children.Add(stage);
         yield return null;
 
-        // Collapsible Advanced section (audio fades, presets, Cathedral, Timeline, Move) - closed by default!
+        // Collapsible Advanced section (audio fades, Timeline, Move) - closed by default!
         var advancedStack = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        BuildPresetControls(advancedStack, presets, activePresetId);
-        yield return null;
         var audioGrid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         audioGrid.ColumnDefinitions.Add(new ColumnDefinition());
         audioGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
@@ -188,7 +227,7 @@ public sealed partial class TransitionDialog : Window
         _advancedChevron = Text(_advancedExpanded ? "▾" : "▸", 13, Muted, bold: true);
         _advancedChevron.Width = 16;
         advancedHeaderRow.Children.Add(_advancedChevron);
-        advancedHeaderRow.Children.Add(Text("Opciones avanzadas (audio, presets y Move)", 12.5, Muted, bold: true));
+        advancedHeaderRow.Children.Add(Text("Opciones avanzadas (audio, línea de tiempo y Move)", 12.5, Muted, bold: true));
 
         _advancedToggleButton = new Button
         {
@@ -215,9 +254,25 @@ public sealed partial class TransitionDialog : Window
             foreach (var (kind, button) in _effects)
             {
                 var selected = kind == _draft.Kind;
+                bool visible = selected || !CultoPackageManager.Instance.IsTransitionKindHidden(kind);
+                button.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
                 button.Background = selected ? Primary : Brush("#2D3644");
                 button.Foreground = selected ? Brushes.White : TextInk;
                 System.Windows.Automation.AutomationProperties.SetItemStatus(button, selected ? "Seleccionado" : "");
+            }
+            if (_hideEffectButton is not null)
+            {
+                bool canHide = _draft.Kind is not ("Cut" or "Dissolve");
+                _hideEffectButton.IsEnabled = canHide;
+                _hideEffectButton.ToolTip = canHide
+                    ? "Ocultar este efecto de la lista de transición"
+                    : "Corte y Fundido son efectos básicos y permanecen siempre visibles.";
+            }
+            if (_restoreEffectsButton is not null)
+            {
+                int hiddenKinds = CultoPackageManager.Instance.HiddenTransitionKindCount;
+                _restoreEffectsButton.Visibility = hiddenKinds > 0 ? Visibility.Visible : Visibility.Collapsed;
+                _restoreEffectsButton.Content = $"Restaurar ocultos ({hiddenKinds})";
             }
             var total = Math.Max(cut ? 0 : _draft.DurationMilliseconds, Math.Max(_draft.AudioFadeOutMilliseconds, _draft.AudioFadeInMilliseconds));
             _total.Text = "Total " + (total / 1000d).ToString("0.00", CultureInfo.InvariantCulture) + " s";
@@ -276,6 +331,38 @@ public sealed partial class TransitionDialog : Window
         SetActiveView(_showingRoutingView);
         _savedSignature = DraftSignature(); RefreshDirtyState();
         root.IsHitTestVisible = true;
+    }
+
+    private void OpenTransitionPackagesDialog()
+    {
+        var dlg = new PackageManagerDialog(
+            onTransitionPresetImported: preset =>
+            {
+                if (!_presets.Any(p => string.Equals(p.Id, preset.Id, StringComparison.OrdinalIgnoreCase)))
+                    _presets.Add(preset);
+                _selectedPresetId = preset.Id;
+                _loadOptions(preset.Options.Normalize());
+                RefreshPresetPicker();
+                RefreshRoutingUi();
+                RefreshVisuals();
+            },
+            onPackageRemoved: packId =>
+            {
+                var presetId = "pack-" + packId;
+                int removed = _presets.RemoveAll(p => string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0)
+                {
+                    if (string.Equals(_selectedPresetId, presetId, StringComparison.OrdinalIgnoreCase))
+                        _selectedPresetId = null;
+                    RefreshPresetPicker();
+                    RefreshRoutingUi();
+                    RefreshVisuals();
+                }
+            })
+        { Owner = this };
+        dlg.ShowDialog();
+        if (dlg.Changed)
+            RefreshVisuals();
     }
 
     private void SetAdvancedExpanded(bool expanded)

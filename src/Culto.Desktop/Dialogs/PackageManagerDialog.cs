@@ -9,6 +9,7 @@ using System.Windows.Media;
 using Culto.Core;
 using Culto.Desktop.Services;
 using Microsoft.Win32;
+using static Culto.Desktop.Dialogs.TransitionEditorUi;
 
 namespace Culto.Desktop.Dialogs;
 
@@ -18,52 +19,84 @@ namespace Culto.Desktop.Dialogs;
 /// </summary>
 public sealed class PackageManagerDialog : Window
 {
-    private readonly ListBox _list = new() { Name = "InstalledPackagesList", HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly ListBox _list = new()
+    {
+        Name = "InstalledPackagesList",
+        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        Background = Brushes.Transparent,
+        BorderThickness = new Thickness(0)
+    };
     private readonly TextBlock _statusText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
     private readonly Button _removeButton;
+    private readonly Button _restoreHiddenButton;
     private readonly Action<TransitionPreset>? _onTransitionPresetImported;
+    private readonly Action<string>? _onPackageRemoved;
 
     public bool Changed { get; private set; }
 
-    public PackageManagerDialog(Action<TransitionPreset>? onTransitionPresetImported = null)
+    public PackageManagerDialog(
+        Action<TransitionPreset>? onTransitionPresetImported = null,
+        Action<string>? onPackageRemoved = null)
     {
         _onTransitionPresetImported = onTransitionPresetImported;
+        _onPackageRemoved = onPackageRemoved;
+
         Style = (Style)Application.Current.FindResource(typeof(Window));
+        Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative)
+        });
         Title = "Paquetes de logos y transiciones";
-        Width = 680;
-        Height = 520;
-        MinWidth = 560;
-        MinHeight = 420;
+        Width = Math.Min(760, SystemParameters.WorkArea.Width - 48);
+        Height = Math.Min(580, SystemParameters.WorkArea.Height - 48);
+        MinWidth = 600;
+        MinHeight = 440;
+        Background = CanvasBg;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
-        var root = new Grid { Margin = new Thickness(18) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // Body
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer
 
-        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        // Studio Header
+        var header = new StackPanel { Margin = new Thickness(22, 14, 22, 14) };
         header.Children.Add(new TextBlock
         {
             Text = "Paquetes personalizados (.cultopack)",
-            FontSize = 18,
-            FontWeight = FontWeights.SemiBold
+            FontSize = 19,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = TextInk
         });
         header.Children.Add(new TextBlock
         {
-            Text = "Los paquetes se guardan solo en esta PC (no se borran al actualizar CultoPro). Puedes importar logos animados HTML, videos Stinger, máscaras Luma o extensiones nativas, y crear un respaldo completo.",
+            Text = "Se guardan en tu PC (no se borran al actualizar CultoPro). Importa o elimina logos animados HTML, videos Stinger, máscaras Luma o extensiones, y crea respaldos.",
             FontSize = 12,
-            Foreground = (Brush)FindResource("MutedBrush"),
+            Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 0)
         });
-        root.Children.Add(header);
+        var headerFrame = new Border
+        {
+            Background = PanelBg,
+            BorderBrush = LineBorder,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = header
+        };
+        root.Children.Add(headerFrame);
+
+        // Body
+        var body = new Grid { Margin = new Thickness(22, 16, 22, 12) };
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         var importBtn = MakeButton("+ Importar paquete…", "ImportPackageButton", ImportPackageClick, primary: true);
-        var starterBtn = MakeButton("Crear plantilla HTML de ejemplo", "CreateStarterWebPackButton", CreateStarterPackClick);
-        _removeButton = MakeButton("Quitar", "RemovePackageButton", RemoveSelectedClick);
+        var starterBtn = MakeButton("Plantilla HTML de ejemplo", "CreateStarterWebPackButton", CreateStarterPackClick);
+        _removeButton = MakeButton("Eliminar", "RemovePackageButton", RemoveSelectedClick);
+        _removeButton.Background = Brush("#4A2028");
+        _removeButton.Foreground = Brush("#FCA5A5");
         var reloadBtn = MakeButton("Recargar", "ReloadPackagesButton", () =>
         {
             CultoPackageManager.Instance.ReloadAll();
@@ -72,28 +105,40 @@ public sealed class PackageManagerDialog : Window
             SetStatus("Paquetes recargados.");
         });
         var openFolderBtn = MakeButton("Abrir carpeta", "OpenPackagesFolderButton", OpenFolderClick);
+        _restoreHiddenButton = MakeButton("Restaurar ocultos", "RestoreAllHiddenButton", RestoreHiddenClick);
+        _restoreHiddenButton.Visibility = Visibility.Collapsed;
 
         actions.Children.Add(importBtn);
         actions.Children.Add(starterBtn);
         actions.Children.Add(_removeButton);
         actions.Children.Add(reloadBtn);
         actions.Children.Add(openFolderBtn);
-        Grid.SetRow(actions, 1);
-        root.Children.Add(actions);
+        actions.Children.Add(_restoreHiddenButton);
+        body.Children.Add(actions);
 
-        _list.Background = (Brush)FindResource("PanelBrush");
-        _list.BorderBrush = (Brush)FindResource("PanelBorderBrush");
-        _list.BorderThickness = new Thickness(1);
         _list.SelectionChanged += (_, _) => UpdateSelectionButtons();
-        Grid.SetRow(_list, 2);
-        root.Children.Add(_list);
+        var listCard = new Border
+        {
+            Background = PanelBg,
+            BorderBrush = LineBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(8),
+            Child = _list
+        };
+        Grid.SetRow(listCard, 1);
+        body.Children.Add(listCard);
 
-        _statusText.Foreground = (Brush)FindResource("MutedBrush");
-        _statusText.Margin = new Thickness(0, 10, 0, 8);
-        Grid.SetRow(_statusText, 3);
-        root.Children.Add(_statusText);
+        _statusText.Foreground = Muted;
+        _statusText.Margin = new Thickness(0, 10, 0, 0);
+        Grid.SetRow(_statusText, 2);
+        body.Children.Add(_statusText);
 
-        var footer = new DockPanel();
+        Grid.SetRow(body, 1);
+        root.Children.Add(body);
+
+        // Footer
+        var footer = new DockPanel { Margin = new Thickness(22, 12, 22, 12) };
         var backupGroup = new StackPanel { Orientation = Orientation.Horizontal };
         backupGroup.Children.Add(MakeButton("Exportar respaldo (.cultobackup)…", "ExportPackagesBackupButton", ExportBackupClick));
         backupGroup.Children.Add(MakeButton("Restaurar respaldo…", "RestorePackagesBackupButton", RestoreBackupClick));
@@ -104,23 +149,37 @@ public sealed class PackageManagerDialog : Window
         closeBtn.Margin = new Thickness(0);
         DockPanel.SetDock(closeBtn, Dock.Right);
         footer.Children.Add(closeBtn);
-        Grid.SetRow(footer, 4);
-        root.Children.Add(footer);
+
+        var footerFrame = new Border
+        {
+            Background = PanelBg,
+            BorderBrush = LineBorder,
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = footer
+        };
+        Grid.SetRow(footerFrame, 2);
+        root.Children.Add(footerFrame);
 
         Content = root;
         RefreshList();
     }
 
-    private Button MakeButton(string text, string name, Action onClick, bool primary = false)
+    private static Button MakeButton(string text, string name, Action onClick, bool primary = false)
     {
         var btn = new Button
         {
             Name = name,
             Content = text,
             Margin = new Thickness(0, 0, 8, 6),
-            Padding = new Thickness(12, 6, 12, 6),
-            Style = primary ? (Style)FindResource("PrimaryButton") : (Style)FindResource(typeof(Button))
+            Padding = new Thickness(12, 6, 12, 6)
         };
+        btn.SetResourceReference(StyleProperty, "EditorButton");
+        if (primary)
+        {
+            btn.Background = Primary;
+            btn.Foreground = Brushes.White;
+            btn.FontWeight = FontWeights.SemiBold;
+        }
         btn.Click += (_, _) => onClick();
         return btn;
     }
@@ -129,12 +188,17 @@ public sealed class PackageManagerDialog : Window
     {
         var items = CultoPackageManager.Instance.InstalledPackages;
         _list.Items.Clear();
+
+        int hiddenTotal = CultoPackageManager.Instance.HiddenLogoStyleCount + CultoPackageManager.Instance.HiddenTransitionKindCount;
+        _restoreHiddenButton.Visibility = hiddenTotal > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _restoreHiddenButton.Content = $"Restaurar estilos/efectos ocultos ({hiddenTotal})";
+
         if (items.Count == 0)
         {
             _list.Items.Add(new TextBlock
             {
-                Text = "Todavía no hay paquetes instalados en esta PC. Pulsa «+ Importar paquete…» o «Crear plantilla HTML de ejemplo».",
-                Foreground = (Brush)FindResource("MutedBrush"),
+                Text = "Todavía no hay paquetes instalados en esta PC. Pulsa «+ Importar paquete…» o «Plantilla HTML de ejemplo».",
+                Foreground = Muted,
                 Margin = new Thickness(12),
                 TextWrapping = TextWrapping.Wrap
             });
@@ -143,49 +207,95 @@ public sealed class PackageManagerDialog : Window
         {
             foreach (var pkg in items)
             {
+                var currentPkg = pkg;
                 var row = new Border
                 {
-                    Padding = new Thickness(10, 8, 10, 8),
-                    BorderBrush = (Brush)FindResource("PanelBorderBrush"),
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    Tag = pkg
+                    Background = InputBg,
+                    BorderBrush = LineBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(12, 10, 12, 10),
+                    Margin = new Thickness(0, 0, 0, 6),
+                    Tag = currentPkg
                 };
+
+                var rowGrid = new Grid();
+                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
                 var stack = new StackPanel();
                 var titleRow = new DockPanel();
-                var badge = new TextBlock
+                var badge = new Border
                 {
-                    Text = $"{CultoPackageKind.DisplayLabel(pkg.Kind)} · v{pkg.Version}",
-                    FontSize = 11,
-                    Foreground = (Brush)FindResource("AccentTextBrush"),
-                    VerticalAlignment = VerticalAlignment.Center
+                    Background = RaisedBg,
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(7, 2, 7, 2),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock
+                    {
+                        Text = $"{CultoPackageKind.DisplayLabel(currentPkg.Kind)} · v{currentPkg.Version}",
+                        FontSize = 11,
+                        Foreground = PrimaryText
+                    }
                 };
                 DockPanel.SetDock(badge, Dock.Right);
                 titleRow.Children.Add(badge);
                 titleRow.Children.Add(new TextBlock
                 {
-                    Text = pkg.Name,
+                    Text = currentPkg.Name,
                     FontSize = 13.5,
-                    FontWeight = FontWeights.SemiBold
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = TextInk
                 });
                 stack.Children.Add(titleRow);
 
-                var meta = string.IsNullOrWhiteSpace(pkg.Author)
-                    ? pkg.Description
-                    : string.IsNullOrWhiteSpace(pkg.Description)
-                        ? $"Autor: {pkg.Author}"
-                        : $"{pkg.Description} · Autor: {pkg.Author}";
+                var meta = string.IsNullOrWhiteSpace(currentPkg.Author)
+                    ? currentPkg.Description
+                    : string.IsNullOrWhiteSpace(currentPkg.Description)
+                        ? $"Autor: {currentPkg.Author}"
+                        : $"{currentPkg.Description} · Autor: {currentPkg.Author}";
                 if (!string.IsNullOrWhiteSpace(meta))
                 {
                     stack.Children.Add(new TextBlock
                     {
                         Text = meta,
                         FontSize = 11.5,
-                        Foreground = (Brush)FindResource("MutedBrush"),
+                        Foreground = Muted,
                         TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(0, 3, 0, 0)
+                        Margin = new Thickness(0, 4, 0, 0)
                     });
                 }
-                row.Child = stack;
+                rowGrid.Children.Add(stack);
+
+                if (!currentPkg.IsBuiltInOrAppBundled)
+                {
+                    var inlineDelete = new Button
+                    {
+                        Name = "DeletePackage_" + SanitizeName(currentPkg.Id),
+                        Content = "Eliminar",
+                        Height = 30,
+                        MinHeight = 30,
+                        Padding = new Thickness(10, 0, 10, 0),
+                        Margin = new Thickness(12, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Background = Brush("#4A2028"),
+                        BorderBrush = Brush("#5E2D36"),
+                        BorderThickness = new Thickness(1),
+                        Foreground = Brush("#FCA5A5"),
+                        ToolTip = $"Eliminar paquete «{currentPkg.Name}»"
+                    };
+                    inlineDelete.SetResourceReference(StyleProperty, "EditorButton");
+                    inlineDelete.Background = Brush("#4A2028");
+                    inlineDelete.BorderBrush = Brush("#5E2D36");
+                    inlineDelete.BorderThickness = new Thickness(1);
+                    inlineDelete.Foreground = Brush("#FCA5A5");
+                    inlineDelete.Click += (_, _) => RemovePackage(currentPkg);
+                    Grid.SetColumn(inlineDelete, 1);
+                    rowGrid.Children.Add(inlineDelete);
+                }
+
+                row.Child = rowGrid;
                 _list.Items.Add(row);
             }
         }
@@ -197,12 +307,21 @@ public sealed class PackageManagerDialog : Window
             SetStatus($"Carpeta local: {CultoPackageManager.Instance.PackagesRootDirectory}");
     }
 
+    private static string SanitizeName(string raw)
+    {
+        var chars = raw.Select(c => char.IsLetterOrDigit(c) || c == '_' ? c : '_').ToArray();
+        return new string(chars);
+    }
+
     private InstalledPackageInfo? SelectedPackage => (_list.SelectedItem as Border)?.Tag as InstalledPackageInfo;
 
     private void UpdateSelectionButtons()
     {
         var sel = SelectedPackage;
-        _removeButton.IsEnabled = sel is not null && !sel.IsBuiltInOrAppBundled;
+        bool canRemove = sel is not null && !sel.IsBuiltInOrAppBundled;
+        _removeButton.IsEnabled = canRemove;
+        _removeButton.Background = canRemove ? Brush("#4A2028") : RaisedBg;
+        _removeButton.Foreground = canRemove ? Brush("#FCA5A5") : Muted;
     }
 
     private void ImportPackageClick()
@@ -249,20 +368,36 @@ public sealed class PackageManagerDialog : Window
     {
         var sel = SelectedPackage;
         if (sel is null || sel.IsBuiltInOrAppBundled) return;
-        if (MessageBox.Show(this, $"¿Quitar el paquete «{sel.Name}» de esta PC?", "Quitar paquete",
+        RemovePackage(sel);
+    }
+
+    private void RemovePackage(InstalledPackageInfo sel)
+    {
+        if (sel.IsBuiltInOrAppBundled) return;
+        if (MessageBox.Show(this, $"¿Eliminar el paquete «{sel.Name}» de esta PC?", "Eliminar paquete",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return;
         try
         {
             CultoPackageManager.Instance.RemovePackage(sel.Id);
+            _onPackageRemoved?.Invoke(sel.Id);
             Changed = true;
             RefreshList();
             SetStatus($"Paquete «{sel.Name}» eliminado.");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo quitar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "No se pudo eliminar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void RestoreHiddenClick()
+    {
+        int logoCount = CultoPackageManager.Instance.UnhideAllLogoStyles();
+        int transitionCount = CultoPackageManager.Instance.UnhideAllTransitionKinds();
+        Changed = true;
+        RefreshList();
+        SetStatus($"Se restauraron {logoCount + transitionCount} elemento(s) oculto(s).");
     }
 
     private void ExportBackupClick()

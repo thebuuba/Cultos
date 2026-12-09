@@ -28,7 +28,7 @@ public sealed partial class TransitionDialog
     private string? _previewFolder;
     private bool _previewPlaying;
     private bool _scrubberUpdating;
-    private DispatcherTimer? _previewAnimTimer;
+    private VSyncFrameLoop? _previewAnimTimer;
     private readonly Stopwatch _previewClock = new();
     private BitmapSource _previewBitmapA = null!;
     private BitmapSource _previewBitmapB = null!;
@@ -184,7 +184,7 @@ public sealed partial class TransitionDialog
         _previewStatus.Text = $"Reproduciendo {TransitionCatalog.DisplayName(opt.Kind)}…";
         _previewClock.Restart();
 
-        _previewAnimTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
+        _previewAnimTimer = new VSyncFrameLoop(() =>
         {
             if (!IsVisible) { StopPreviewAnimation(); return; }
             var progress = Math.Clamp(_previewClock.Elapsed.TotalMilliseconds / durationMs, 0, 1);
@@ -202,7 +202,7 @@ public sealed partial class TransitionDialog
                 StopPreviewAnimation();
                 _previewStatus.Text = "Vista previa terminada";
             }
-        }, Dispatcher);
+        });
         _previewAnimTimer.Start();
     }
 

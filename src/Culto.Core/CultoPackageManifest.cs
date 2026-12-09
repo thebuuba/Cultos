@@ -46,6 +46,18 @@ public sealed record CultoPackageThemeOption
     public string Label { get; init; } = "Predeterminado";
 }
 
+public sealed record CultoPackageOptionDefinition
+{
+    public string Key { get; init; } = "";
+    public string Label { get; init; } = "";
+    /// <summary>"bool", "text", "choice", or "audio".</summary>
+    public string Type { get; init; } = "text";
+    public string DefaultValue { get; init; } = "";
+    public string Description { get; init; } = "";
+    public bool ReplaysEntrance { get; init; } = false;
+    public List<CultoPackageThemeOption> Choices { get; init; } = [];
+}
+
 public sealed record CultoPackageManifest
 {
     public int SchemaVersion { get; init; } = 1;
@@ -62,10 +74,16 @@ public sealed record CultoPackageManifest
     /// <summary>Relative entry file inside the package (e.g. index.html, stinger.webm, mask.png, MyPack.dll).</summary>
     public string Entry { get; init; } = "";
 
+    /// <summary>Optional relative bundled audio files (MP3/WAV) played natively via CultoPro's Cathedral audio engine.</summary>
+    public string? FullAudio { get; init; }
+    public string? LogoOnlyAudio { get; init; }
+
     public string? TransitionLabel { get; init; }
     public bool SupportsChurchText { get; init; } = true;
     public bool SupportsCustomSymbol { get; init; } = true;
+    public bool SupportsPhraseOnce { get; init; } = false;
     public int DefaultEntranceMilliseconds { get; init; } = 2400;
+    public int FullPhraseEntranceMilliseconds { get; init; } = 0;
     public int DefaultExitMilliseconds { get; init; } = 1150;
 
     /// <summary>Normalized 0..1 window during which the outgoing scene fades out behind an entering transparent logo.</summary>
@@ -78,6 +96,9 @@ public sealed record CultoPackageManifest
 
     /// <summary>Optional themes shown as selector pills for web packages.</summary>
     public List<CultoPackageThemeOption> Themes { get; init; } = [];
+
+    /// <summary>Optional declarative adaptable controls (bool/text/choice/audio) rendered in LogoSettingsDialog.</summary>
+    public List<CultoPackageOptionDefinition> Options { get; init; } = [];
 
     /// <summary>Transition-specific defaults (cut point 15..85%, duration ms, matte mode).</summary>
     public int CutPointPercent { get; init; } = 50;
@@ -92,6 +113,11 @@ public sealed record CultoPackageManifest
         var cleanName = (Name ?? "").Trim();
         if (cleanName.Length == 0) cleanName = cleanId;
         var cleanEntry = (Entry ?? "").Trim().Replace('\\', '/');
+        static string? CleanRelFile(string? p)
+        {
+            var s = (p ?? "").Trim().Replace('\\', '/');
+            return string.IsNullOrWhiteSpace(s) || Path.IsPathRooted(s) || s.Contains("..", StringComparison.Ordinal) ? null : s;
+        }
         return this with
         {
             SchemaVersion = Math.Max(1, SchemaVersion),
@@ -103,8 +129,11 @@ public sealed record CultoPackageManifest
             Description = (Description ?? "").Trim(),
             Catalog = string.Equals(Catalog, "Varied", StringComparison.OrdinalIgnoreCase) ? "Varied" : "Primary",
             Entry = cleanEntry,
+            FullAudio = CleanRelFile(FullAudio),
+            LogoOnlyAudio = CleanRelFile(LogoOnlyAudio),
             TransitionLabel = string.IsNullOrWhiteSpace(TransitionLabel) ? null : TransitionLabel.Trim(),
             DefaultEntranceMilliseconds = Math.Clamp(DefaultEntranceMilliseconds, 800, 5000),
+            FullPhraseEntranceMilliseconds = FullPhraseEntranceMilliseconds <= 0 ? 0 : Math.Clamp(FullPhraseEntranceMilliseconds, 1200, 12000),
             DefaultExitMilliseconds = Math.Clamp(DefaultExitMilliseconds, 400, 3000),
             OutgoingFadeStart = Math.Clamp(OutgoingFadeStart, 0.0, 0.95),
             OutgoingFadeEnd = Math.Clamp(Math.Max(OutgoingFadeStart + 0.05, OutgoingFadeEnd), 0.05, 1.0),
@@ -120,6 +149,28 @@ public sealed record CultoPackageManifest
                 {
                     Id = t.Id.Trim(),
                     Label = string.IsNullOrWhiteSpace(t.Label) ? t.Id.Trim() : t.Label.Trim()
+                })
+                .ToList(),
+            Options = (Options ?? [])
+                .Where(o => !string.IsNullOrWhiteSpace(o.Key))
+                .Select(o => new CultoPackageOptionDefinition
+                {
+                    Key = o.Key.Trim(),
+                    Label = string.IsNullOrWhiteSpace(o.Label) ? o.Key.Trim() : o.Label.Trim(),
+                    Type = o.Type?.Trim().ToLowerInvariant() is "bool" or "text" or "choice" or "audio"
+                        ? o.Type.Trim().ToLowerInvariant()
+                        : "text",
+                    DefaultValue = (o.DefaultValue ?? "").Trim(),
+                    Description = (o.Description ?? "").Trim(),
+                    ReplaysEntrance = o.ReplaysEntrance,
+                    Choices = (o.Choices ?? [])
+                        .Where(c => !string.IsNullOrWhiteSpace(c.Id))
+                        .Select(c => new CultoPackageThemeOption
+                        {
+                            Id = c.Id.Trim(),
+                            Label = string.IsNullOrWhiteSpace(c.Label) ? c.Id.Trim() : c.Label.Trim()
+                        })
+                        .ToList()
                 })
                 .ToList()
         };

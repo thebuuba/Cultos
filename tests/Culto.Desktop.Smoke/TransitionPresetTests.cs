@@ -17,13 +17,16 @@ internal static partial class Program
         void Press(TransitionDialog dialog, string name) => Control<Button>(dialog, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         void Editor(Action<TransitionDialog> act)
         {
+            Exception? error = null;
             window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
             {
                 var dialog = Application.Current.Windows.OfType<TransitionDialog>().Single();
                 try { act(dialog); }
-                catch { dialog.DialogResult = false; throw; }
+                catch (Exception ex) { error = ex; }
+                finally { if (dialog.IsVisible) dialog.DialogResult = false; }
             }));
             Call(window, "TransitionSettingsClick", window, new RoutedEventArgs());
+            if (error is not null) throw error;
         }
         Test("Custom Move profile keeps independent in/out controls and native values after restart", () =>
         {
@@ -99,6 +102,29 @@ internal static partial class Program
             Editor(dialog => { Press(dialog, "RemoveTransitionPreset"); Press(dialog, "SaveTransitions"); });
             Check(workspace.TransitionPresets.Count == 1 && workspace.ActiveTransitionPresetId is null, "Deleted active profile remains selected");
             Check(!selector.Items.OfType<ComboBoxItem>().Any(i => i.Tag as string == "preset:" + first.Id), "Deleted profile remains selectable");
+        });
+        Test("RemoveTransitionPreset is immediately visible and hiding/restoring transition effects works", () =>
+        {
+            Editor(dialog =>
+            {
+                dialog.UpdateLayout();
+                var removeBtn = Control<Button>(dialog, "RemoveTransitionPreset");
+                Check(removeBtn.IsVisible, "RemoveTransitionPreset must be visible without expanding Opciones avanzadas");
+
+                Control<ComboBox>(dialog, "TransitionKind").SelectedValue = "Blur";
+                dialog.UpdateLayout();
+                Control<Button>(dialog, "HideTransitionEffect").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                dialog.UpdateLayout();
+                Check(CultoPackageManager.Instance.IsTransitionKindHidden("Blur"), "Blur effect was not marked hidden");
+                Check(Control<Button>(dialog, "EffectBlur").Visibility == Visibility.Collapsed, "Hidden Blur chip stayed visible");
+                var restoreBtn = Control<Button>(dialog, "RestoreHiddenTransitionEffects");
+                Check(restoreBtn.Visibility == Visibility.Visible, "RestoreHiddenTransitionEffects stayed collapsed");
+                restoreBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                dialog.UpdateLayout();
+                Check(!CultoPackageManager.Instance.IsTransitionKindHidden("Blur"), "RestoreHiddenTransitionEffects did not unhide Blur");
+                Check(Control<Button>(dialog, "EffectBlur").Visibility == Visibility.Visible, "Restored Blur chip stayed collapsed");
+                dialog.DialogResult = false;
+            });
         });
         Test("Scene transition override applies from phone and desktop without replacing system settings", () =>
         {

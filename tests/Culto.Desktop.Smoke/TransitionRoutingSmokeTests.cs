@@ -73,6 +73,16 @@ internal static partial class Program
                     PumpFor(120);
                     CaptureDesignWindow(dialog, Path.Combine(captureDir, "mapa-por-escena.png"));
 
+                    // Verify inline clear button removes a routing rule and re-selecting restores it
+                    var clearVideoBtn = Control<Button>(dialog, "ClearRouteVideo");
+                    Check(clearVideoBtn.IsEnabled, "ClearRouteVideo should be enabled when Video rule is set");
+                    clearVideoBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    dialog.UpdateLayout();
+                    Check(string.IsNullOrEmpty(videoCombo.SelectedValue as string) && !clearVideoBtn.IsEnabled,
+                        "ClearRouteVideo did not clear the video routing rule");
+                    videoCombo.SelectedValue = TransitionBinding.ForPreset(videoPreset.Id);
+                    dialog.UpdateLayout();
+
                     Press(dialog, "SaveTransitions");
                 }
                 catch { dialog.DialogResult = false; throw; }

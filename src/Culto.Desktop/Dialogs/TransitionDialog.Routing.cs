@@ -34,7 +34,8 @@ public sealed partial class TransitionDialog
     private CheckBox _routingEnabledCheck = null!;
     private StackPanel _routingCardsHost = null!;
     private readonly Dictionary<TransitionRuleCategory, ComboBox> _categoryPickers = [];
-    private readonly List<(string SceneId, TransitionRuleCategory Category, ComboBox Combo)> _sceneTilePickers = [];
+    private readonly Dictionary<TransitionRuleCategory, Button> _categoryClearButtons = [];
+    private readonly List<(string SceneId, TransitionRuleCategory Category, ComboBox Combo, Button ClearButton)> _sceneTilePickers = [];
     private ComboBox? _bibleVerseCombo;
     private ComboBox? _bibleRefCombo;
     private Slider? _bibleDurationSlider;
@@ -122,7 +123,7 @@ public sealed partial class TransitionDialog
         _routingEnabledCheck.Unchecked += (_, _) => OnRoutingEnabledToggled(false);
         masterRow.Children.Add(_routingEnabledCheck);
 
-        var resetBtn = Button("Restablecer", "ResetRoutingRules", ResetRoutingRules);
+        var resetBtn = Button("Quitar todas", "ResetRoutingRules", ResetRoutingRules);
         resetBtn.Height = 32; resetBtn.MinHeight = 32; resetBtn.Padding = new Thickness(12, 0, 12, 0);
         Grid.SetColumn(resetBtn, 1);
         masterRow.Children.Add(resetBtn);
@@ -278,9 +279,12 @@ public sealed partial class TransitionDialog
         {
             var tile = relevantTiles[i];
             var category = TransitionRouting.CategoryForSceneAction(tile.Action, tile.Cue);
-            var combo = MakeRoutingCombo("RouteSceneTile_" + tile.Id, "Transición para escena " + tile.AccessibleName);
+            var controlName = "RouteSceneTile_" + tile.Id;
+            var combo = MakeRoutingCombo(controlName, "Transición para escena " + tile.AccessibleName);
+            var clearBtn = MakeClearRuleButton(controlName, combo);
             combo.SelectionChanged += (_, _) =>
             {
+                clearBtn.IsEnabled = !string.IsNullOrWhiteSpace(combo.SelectedValue as string);
                 if (_updatingRoutingUi || _sceneTilesDraft is null) return;
                 var idx = _sceneTilesDraft.FindIndex(s => s.Id == tile.Id);
                 if (idx < 0) return;
@@ -289,37 +293,64 @@ public sealed partial class TransitionDialog
                 _sceneTilesDraft[idx] = _sceneTilesDraft[idx] with { TransitionPresetId = presetId };
                 RefreshRoutingSummaryAndDirty();
             };
-            _sceneTilePickers.Add((tile.Id, category, combo));
-            AddRow(parent, "Escena: " + tile.AccessibleName, $"Tipo: {TransitionRouting.CategoryLabel(category)}", combo, isLast: i == relevantTiles.Length - 1);
+            _sceneTilePickers.Add((tile.Id, category, combo, clearBtn));
+
+            var host = new Grid();
+            host.ColumnDefinitions.Add(new ColumnDefinition());
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            host.Children.Add(combo);
+            Grid.SetColumn(clearBtn, 2);
+            host.Children.Add(clearBtn);
+
+            AddRow(parent, "Escena: " + tile.AccessibleName, $"Tipo: {TransitionRouting.CategoryLabel(category)}", host, isLast: i == relevantTiles.Length - 1);
         }
     }
 
     private void AddCategoryRow(Panel parent, TransitionRuleCategory category, string title, string subtitle, string name, bool isLast = false, Button? extraButton = null)
     {
         var combo = MakeRoutingCombo(name, "Transición para " + title);
+        var clearBtn = MakeClearRuleButton(name, combo);
         combo.SelectionChanged += (_, _) =>
         {
+            clearBtn.IsEnabled = !string.IsNullOrWhiteSpace(combo.SelectedValue as string);
             if (_updatingRoutingUi) return;
             var tag = combo.SelectedValue as string;
             _routingDraft = _routingDraft.WithBinding(category, string.IsNullOrWhiteSpace(tag) ? null : tag);
             RefreshRoutingSummaryAndDirty();
         };
         _categoryPickers[category] = combo;
+        _categoryClearButtons[category] = clearBtn;
 
-        UIElement rightControl = combo;
+        var g = new Grid();
+        g.ColumnDefinitions.Add(new ColumnDefinition());
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(combo);
+        Grid.SetColumn(clearBtn, 2);
+        g.Children.Add(clearBtn);
         if (extraButton is not null)
         {
             extraButton.Height = 34; extraButton.MinHeight = 34; extraButton.Padding = new Thickness(10, 0, 10, 0);
-            var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(combo);
-            Grid.SetColumn(extraButton, 2);
+            Grid.SetColumn(extraButton, 4);
             g.Children.Add(extraButton);
-            rightControl = g;
         }
-        AddRow(parent, title, subtitle, rightControl, isLast);
+        AddRow(parent, title, subtitle, g, isLast);
+    }
+
+    private static Button MakeClearRuleButton(string ruleControlName, ComboBox targetCombo)
+    {
+        var btn = Button("✕", "Clear" + SanitizeWpfName(ruleControlName), () => targetCombo.SelectedValue = "");
+        btn.Width = 32;
+        btn.Height = 34;
+        btn.MinHeight = 34;
+        btn.Padding = new Thickness(0);
+        btn.FontSize = 12;
+        btn.ToolTip = "Quitar regla y usar transición general";
+        AutomationProperties.SetName(btn, "Quitar regla de transición");
+        return btn;
     }
 
     private static string SanitizeWpfName(string raw)
@@ -468,13 +499,19 @@ public sealed partial class TransitionDialog
             }
 
             foreach (var (category, combo) in _categoryPickers)
-                PopulateBindingChoices(combo, "Usar principal", includeQuickKinds: true, _routingDraft.GetBinding(category));
+            {
+                var binding = _routingDraft.GetBinding(category);
+                PopulateBindingChoices(combo, "Usar principal", includeQuickKinds: true, binding);
+                if (_categoryClearButtons.TryGetValue(category, out var clearBtn))
+                    clearBtn.IsEnabled = !string.IsNullOrWhiteSpace(combo.SelectedValue as string);
+            }
 
-            foreach (var (sceneId, category, combo) in _sceneTilePickers)
+            foreach (var (sceneId, category, combo, clearBtn) in _sceneTilePickers)
             {
                 var tile = _sceneTilesDraft?.FirstOrDefault(s => s.Id == sceneId);
                 var tag = string.IsNullOrWhiteSpace(tile?.TransitionPresetId) ? "" : TransitionBinding.ForPreset(tile!.TransitionPresetId!);
                 PopulateBindingChoices(combo, $"Automático ({TransitionRouting.CategoryLabel(category)})", includeQuickKinds: false, tag);
+                clearBtn.IsEnabled = !string.IsNullOrWhiteSpace(combo.SelectedValue as string);
             }
 
             PopulateBibleVerseCombos();
