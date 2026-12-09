@@ -20,10 +20,23 @@ public partial class MainWindow
     private bool _liveLogoVaried;
     private string? _liveLogoStartingPath;
     private string[] _liveLogoPaths = [];
+    private bool _phraseMorphPlayedOnce;
+
+    internal bool PhraseMorphPlayedOnce => _phraseMorphPlayedOnce;
+    internal void ResetPhraseMorphPlayedOnce() => _phraseMorphPlayedOnce = false;
 
     private bool IsLogoCurrentlyLive => _output is not null && _session.IsTextHidden && !_session.IsBlackout;
     private LogoPlaybackOptions ConfiguredLogoOptions(bool varied) =>
         (varied ? _workspace.VariedLogoPlayback : _workspace.LogoPlayback).Normalize();
+    private LogoPlaybackOptions NextConfiguredLogoOptions(bool varied)
+    {
+        var configured = ConfiguredLogoOptions(varied);
+        if (!varied && configured.IsAnimated
+            && string.Equals(configured.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)
+            && configured.PhraseMorphPlayOnce && _phraseMorphPlayedOnce)
+            return configured with { PhraseMorphSkipPhrase = true };
+        return configured;
+    }
     private LogoPlaybackOptions ActiveLiveLogoOptions => (_liveLogoOptions ?? ConfiguredLogoOptions(_liveLogoVaried)).Normalize();
     private string? CurrentBackgroundPath => _logoSlides.IsRunning
         ? _logoCurrentPath
@@ -33,7 +46,7 @@ public partial class MainWindow
     {
         if (!IsLogoCurrentlyLive || _liveLogoVaried != varied) return false;
         var configured = ConfiguredLogoOptions(varied);
-        if (ActiveLiveLogoOptions != configured) return false;
+        if ((ActiveLiveLogoOptions with { PhraseMorphSkipPhrase = false }) != (configured with { PhraseMorphSkipPhrase = false })) return false;
         if (configured.IsAnimated) return true;
         if (!_logoSlides.IsRunning) return false;
         var available = AvailableLogoPaths(varied).ToArray();
@@ -58,6 +71,26 @@ public partial class MainWindow
 
     private void LogoSettingsClick(object sender, RoutedEventArgs e) => OpenLogoSettings(varied: false);
 
+    private void PackageManagerClick(object sender, RoutedEventArgs e)
+    {
+        var dlg = new PackageManagerDialog(preset =>
+        {
+            if (!_workspace.TransitionPresets.Any(p => string.Equals(p.Id, preset.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                _workspace.TransitionPresets.Add(preset);
+                SaveWorkspace();
+                RefreshTransitionPresetChoices();
+            }
+        }) { Owner = this };
+        dlg.ShowDialog();
+        if (dlg.Changed)
+        {
+            UpdateNextTransitionIndicator();
+            UpdateSessionLabels();
+            SetStatus("Paquetes actualizados.");
+        }
+    }
+
     private void OpenLogoSettings(bool varied)
     {
         var currentImages = varied ? _workspace.VariedLogoImages : _workspace.BackgroundImages;
@@ -65,7 +98,8 @@ public partial class MainWindow
         var images = currentImages.Concat(currentSelected is { } path ? [path] : Array.Empty<string>())
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var dialog = new LogoSettingsDialog(images, currentSelected, ConfiguredLogoOptions(varied),
-            varied ? LogoCatalogMode.Varied : LogoCatalogMode.Adventist) { Owner = this };
+            varied ? LogoCatalogMode.Varied : LogoCatalogMode.Adventist,
+            phraseAlreadyPlayed: !varied && _phraseMorphPlayedOnce) { Owner = this };
         if (dialog.ShowDialog() != true) return;
 
         var previousImages = varied ? _workspace.VariedLogoImages : _workspace.BackgroundImages;
@@ -98,6 +132,18 @@ public partial class MainWindow
                 _workspace.LogoPlayback = previousOptions;
             }
             return;
+        }
+        if (!varied)
+        {
+            var saved = _workspace.LogoPlayback;
+            if (dialog.ResetPhraseOnceRequested
+                || !string.Equals(previousOptions.PhraseMorphLead, saved.PhraseMorphLead, StringComparison.Ordinal)
+                || !string.Equals(previousOptions.PhraseMorphPills, saved.PhraseMorphPills, StringComparison.Ordinal)
+                || (!string.Equals(previousOptions.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(saved.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase)))
+            {
+                _phraseMorphPlayedOnce = false;
+            }
         }
         _logoUnavailable.Clear();
         var previewed = PreviewConfiguredLogo(varied: varied, activatePanel: false);
@@ -214,6 +260,13 @@ public partial class MainWindow
         var logoOptions = ConfiguredLogoOptions(varied);
         if (logoOptions.IsAnimated)
         {
+            if (!varied && string.Equals(logoOptions.AnimatedStyle, "PhraseMorph", StringComparison.OrdinalIgnoreCase))
+            {
+                bool skipPhrase = logoOptions.PhraseMorphPlayOnce && _phraseMorphPlayedOnce;
+                logoOptions = logoOptions with { PhraseMorphSkipPhrase = skipPhrase };
+                if (!skipPhrase && logoOptions.PhraseMorphPlayOnce)
+                    _phraseMorphPlayedOnce = true;
+            }
             StopLogo();
             if (!EnsureOutput()) return false;
             _liveLogoOptions = logoOptions;
@@ -226,6 +279,7 @@ public partial class MainWindow
             _logoAwaitingOutput = true;
             ApplyBackdropTransition();
             UpdateSessionLabels();
+            UpdateNextTransitionIndicator();
             SetStatus(varied ? "Logos variados" : "Logo animado");
             return true;
         }

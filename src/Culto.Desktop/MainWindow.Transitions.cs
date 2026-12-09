@@ -95,7 +95,7 @@ public partial class MainWindow
             sceneLabel = tile.AccessibleName;
             blackout = tile.Action == "blackout";
             logo = tile.Action is "logo" or "logos-variados";
-            if (logo) logoOptionsOverride = ConfiguredLogoOptions(tile.Action == "logos-variados");
+            if (logo) logoOptionsOverride = NextConfiguredLogoOptions(tile.Action == "logos-variados");
         }
 
         return ResolveTransitionFor(cue, blackout: blackout, logo: logo, explicitScenePresetId: scenePresetId, explicitSceneLabel: sceneLabel, logoOptionsOverride: logoOptionsOverride);
@@ -218,7 +218,11 @@ public partial class MainWindow
             _output.BibleStyle = _workspace.BibleStyle.Normalize();
             if (!IsLogoCurrentlyLive || liveLogoMatchedBefore)
             {
-                if (liveLogoMatchedBefore) _liveLogoOptions = _workspace.LogoPlayback.Normalize();
+                if (liveLogoMatchedBefore)
+                {
+                    bool keepSkip = _liveLogoOptions?.PhraseMorphSkipPhrase == true;
+                    _liveLogoOptions = _workspace.LogoPlayback.Normalize() with { PhraseMorphSkipPhrase = keepSkip };
+                }
                 _output.LogoOptions = ActiveLiveLogoOptions;
             }
         }

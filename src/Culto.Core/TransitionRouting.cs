@@ -260,6 +260,12 @@ public sealed record ResolvedTransition(
 
 public static class TransitionResolver
 {
+    /// <summary>
+    /// Optional hook populated by CultoPackageManager so extension/web animated logo packs
+    /// supply their own short label without hardcoding private pack names inside Culto.Core.
+    /// </summary>
+    public static Func<string, string?>? AnimatedLogoLabelResolver { get; set; }
+
     public static ResolvedTransition Resolve(
         TransitionOptions systemDefault,
         IReadOnlyList<TransitionPreset>? presets,
@@ -282,12 +288,9 @@ public static class TransitionResolver
         // Animated Logo always manages its own entrance transparently over the outgoing scene.
         if (logo && !blackout && logoPlayback.IsAnimated)
         {
-            var animOpts = baseOptions with { Kind = "Dissolve", DurationMilliseconds = logoPlayback.EntranceMilliseconds };
-            var animName = logoPlayback.IsSabbathSchoolEditorial
-                ? "Escuela Sabática"
-                : logoPlayback.IsJaPaperCraft
-                    ? "Logo JA"
-                    : logoPlayback.IsStopMotion ? "Logo Stop Motion" : "Logo animado";
+            var animOpts = baseOptions with { Kind = "Dissolve", DurationMilliseconds = logoPlayback.EffectiveEntranceMilliseconds };
+            var customLabel = AnimatedLogoLabelResolver?.Invoke(logoPlayback.AnimatedStyle);
+            var animName = !string.IsNullOrWhiteSpace(customLabel) ? customLabel : "Logo animado";
             return new ResolvedTransition(animOpts, animName, "Logo", IsBibleEntry: false, IsBibleVerseChange: false);
         }
 

@@ -124,8 +124,6 @@ public sealed class WorkspaceStore
             }
             data.VariedLogoImages ??= [];
             data.VariedLogoPlayback = (data.VariedLogoPlayback ?? LogoPlaybackOptions.CreateDefaultVaried()).Normalize();
-            if (data.LogoPlayback is { IsJaPaperCraft: true })
-                data.LogoPlayback = (data.LogoPlayback with { AnimatedStyle = "RadiantSlam" }).Normalize();
             data.Notes = (data.Notes ?? []).Where(note => note is not null).ToList();
             foreach (var note in data.Notes)
             {

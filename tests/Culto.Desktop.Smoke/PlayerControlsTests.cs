@@ -53,10 +53,29 @@ internal static partial class Program
 
             Test("Inline fullscreen mirrors the same output and volume popup changes its volume", () =>
             {
+                var volumePopup = (Popup)window.FindName("PlayerVolumePopup");
+                Check(volumePopup.StaysOpen, "Volume popup must use StaysOpen=True so it never captures global mouse input or swallows clicks on Logo/Proyectar");
                 Call(window,"PlayerVolumeMouseEnter",window.FindName("MuteButton"),new RoutedEventArgs());
-                Check(((Popup)window.FindName("PlayerVolumePopup")).IsOpen,"Volume popup did not open");
+                Check(volumePopup.IsOpen,"Volume popup did not open");
                 volume.Value=23; Check(output.Volume==23,"Popup volume did not control output");
-                ((Popup)window.FindName("PlayerVolumePopup")).IsOpen=false;
+
+                // Clicking Logo while the volume popup is open must dismiss it without swallowing the click.
+                var logoButton = (Button)window.FindName("ChurchBackgroundButton");
+                var clickOnLogo = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+                {
+                    RoutedEvent = UIElement.PreviewMouseDownEvent,
+                    Source = logoButton
+                };
+                logoButton.RaiseEvent(clickOnLogo);
+                Check(!volumePopup.IsOpen, "Clicking Logo did not dismiss the volume popup");
+                Check(!clickOnLogo.Handled, "Volume popup swallowed the click destined for Logo");
+
+                // Hover leave closes the popup cleanly after its short grace delay without looping open.
+                Call(window,"PlayerVolumeMouseEnter",window.FindName("MuteButton"),new RoutedEventArgs());
+                Check(volumePopup.IsOpen,"Volume popup did not reopen on hover");
+                Call(window,"PlayerVolumeMouseLeave",window.FindName("MuteButton"),new RoutedEventArgs());
+                Until(() => !volumePopup.IsOpen, "Volume popup stayed stuck open after pointer left MuteButton");
+
                 Call(window,"PlayerFullscreenClick",window,new RoutedEventArgs());
                 var fullscreen=Field<Window>(window,"_outputPlayerWindow");
                 Check(fullscreen.WindowStyle==WindowStyle.None && ReferenceEquals(output,Field<ProjectionSurface>(window,"_output")),"Fullscreen replaced playback or retained its title bar");

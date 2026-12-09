@@ -1,0 +1,464 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Culto.Core;
+using Culto.Desktop.Services;
+using Microsoft.Win32;
+
+namespace Culto.Desktop.Dialogs;
+
+/// <summary>
+/// Manages user-installed packages (.cultopack: HTML animated logos, Video Stingers, Luma masks,
+/// transition presets, and native WPF extensions) plus one-click .cultobackup export/restore.
+/// </summary>
+public sealed class PackageManagerDialog : Window
+{
+    private readonly ListBox _list = new() { Name = "InstalledPackagesList", HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly TextBlock _statusText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+    private readonly Button _removeButton;
+    private readonly Action<TransitionPreset>? _onTransitionPresetImported;
+
+    public bool Changed { get; private set; }
+
+    public PackageManagerDialog(Action<TransitionPreset>? onTransitionPresetImported = null)
+    {
+        _onTransitionPresetImported = onTransitionPresetImported;
+        Style = (Style)Application.Current.FindResource(typeof(Window));
+        Title = "Paquetes de logos y transiciones";
+        Width = 680;
+        Height = 520;
+        MinWidth = 560;
+        MinHeight = 420;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+
+        var root = new Grid { Margin = new Thickness(18) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+        header.Children.Add(new TextBlock
+        {
+            Text = "Paquetes personalizados (.cultopack)",
+            FontSize = 18,
+            FontWeight = FontWeights.SemiBold
+        });
+        header.Children.Add(new TextBlock
+        {
+            Text = "Los paquetes se guardan solo en esta PC (no se borran al actualizar CultoPro). Puedes importar logos animados HTML, videos Stinger, máscaras Luma o extensiones nativas, y crear un respaldo completo.",
+            FontSize = 12,
+            Foreground = (Brush)FindResource("MutedBrush"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+        root.Children.Add(header);
+
+        var actions = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var importBtn = MakeButton("+ Importar paquete…", "ImportPackageButton", ImportPackageClick, primary: true);
+        var starterBtn = MakeButton("Crear plantilla HTML de ejemplo", "CreateStarterWebPackButton", CreateStarterPackClick);
+        _removeButton = MakeButton("Quitar", "RemovePackageButton", RemoveSelectedClick);
+        var reloadBtn = MakeButton("Recargar", "ReloadPackagesButton", () =>
+        {
+            CultoPackageManager.Instance.ReloadAll();
+            RefreshList();
+            Changed = true;
+            SetStatus("Paquetes recargados.");
+        });
+        var openFolderBtn = MakeButton("Abrir carpeta", "OpenPackagesFolderButton", OpenFolderClick);
+
+        actions.Children.Add(importBtn);
+        actions.Children.Add(starterBtn);
+        actions.Children.Add(_removeButton);
+        actions.Children.Add(reloadBtn);
+        actions.Children.Add(openFolderBtn);
+        Grid.SetRow(actions, 1);
+        root.Children.Add(actions);
+
+        _list.Background = (Brush)FindResource("PanelBrush");
+        _list.BorderBrush = (Brush)FindResource("PanelBorderBrush");
+        _list.BorderThickness = new Thickness(1);
+        _list.SelectionChanged += (_, _) => UpdateSelectionButtons();
+        Grid.SetRow(_list, 2);
+        root.Children.Add(_list);
+
+        _statusText.Foreground = (Brush)FindResource("MutedBrush");
+        _statusText.Margin = new Thickness(0, 10, 0, 8);
+        Grid.SetRow(_statusText, 3);
+        root.Children.Add(_statusText);
+
+        var footer = new DockPanel();
+        var backupGroup = new StackPanel { Orientation = Orientation.Horizontal };
+        backupGroup.Children.Add(MakeButton("Exportar respaldo (.cultobackup)…", "ExportPackagesBackupButton", ExportBackupClick));
+        backupGroup.Children.Add(MakeButton("Restaurar respaldo…", "RestorePackagesBackupButton", RestoreBackupClick));
+        DockPanel.SetDock(backupGroup, Dock.Left);
+        footer.Children.Add(backupGroup);
+
+        var closeBtn = MakeButton("Cerrar", "ClosePackageManagerButton", () => DialogResult = true, primary: true);
+        closeBtn.Margin = new Thickness(0);
+        DockPanel.SetDock(closeBtn, Dock.Right);
+        footer.Children.Add(closeBtn);
+        Grid.SetRow(footer, 4);
+        root.Children.Add(footer);
+
+        Content = root;
+        RefreshList();
+    }
+
+    private Button MakeButton(string text, string name, Action onClick, bool primary = false)
+    {
+        var btn = new Button
+        {
+            Name = name,
+            Content = text,
+            Margin = new Thickness(0, 0, 8, 6),
+            Padding = new Thickness(12, 6, 12, 6),
+            Style = primary ? (Style)FindResource("PrimaryButton") : (Style)FindResource(typeof(Button))
+        };
+        btn.Click += (_, _) => onClick();
+        return btn;
+    }
+
+    private void RefreshList()
+    {
+        var items = CultoPackageManager.Instance.InstalledPackages;
+        _list.Items.Clear();
+        if (items.Count == 0)
+        {
+            _list.Items.Add(new TextBlock
+            {
+                Text = "Todavía no hay paquetes instalados en esta PC. Pulsa «+ Importar paquete…» o «Crear plantilla HTML de ejemplo».",
+                Foreground = (Brush)FindResource("MutedBrush"),
+                Margin = new Thickness(12),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+        else
+        {
+            foreach (var pkg in items)
+            {
+                var row = new Border
+                {
+                    Padding = new Thickness(10, 8, 10, 8),
+                    BorderBrush = (Brush)FindResource("PanelBorderBrush"),
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    Tag = pkg
+                };
+                var stack = new StackPanel();
+                var titleRow = new DockPanel();
+                var badge = new TextBlock
+                {
+                    Text = $"{CultoPackageKind.DisplayLabel(pkg.Kind)} · v{pkg.Version}",
+                    FontSize = 11,
+                    Foreground = (Brush)FindResource("AccentTextBrush"),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                DockPanel.SetDock(badge, Dock.Right);
+                titleRow.Children.Add(badge);
+                titleRow.Children.Add(new TextBlock
+                {
+                    Text = pkg.Name,
+                    FontSize = 13.5,
+                    FontWeight = FontWeights.SemiBold
+                });
+                stack.Children.Add(titleRow);
+
+                var meta = string.IsNullOrWhiteSpace(pkg.Author)
+                    ? pkg.Description
+                    : string.IsNullOrWhiteSpace(pkg.Description)
+                        ? $"Autor: {pkg.Author}"
+                        : $"{pkg.Description} · Autor: {pkg.Author}";
+                if (!string.IsNullOrWhiteSpace(meta))
+                {
+                    stack.Children.Add(new TextBlock
+                    {
+                        Text = meta,
+                        FontSize = 11.5,
+                        Foreground = (Brush)FindResource("MutedBrush"),
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 3, 0, 0)
+                    });
+                }
+                row.Child = stack;
+                _list.Items.Add(row);
+            }
+        }
+        UpdateSelectionButtons();
+        var warnings = CultoPackageManager.Instance.LoadWarnings;
+        if (warnings.Count > 0)
+            SetStatus("Avisos al cargar: " + string.Join(" | ", warnings));
+        else
+            SetStatus($"Carpeta local: {CultoPackageManager.Instance.PackagesRootDirectory}");
+    }
+
+    private InstalledPackageInfo? SelectedPackage => (_list.SelectedItem as Border)?.Tag as InstalledPackageInfo;
+
+    private void UpdateSelectionButtons()
+    {
+        var sel = SelectedPackage;
+        _removeButton.IsEnabled = sel is not null && !sel.IsBuiltInOrAppBundled;
+    }
+
+    private void ImportPackageClick()
+    {
+        var picker = new OpenFileDialog
+        {
+            Title = "Importar paquete de CultoPro",
+            Filter = "Paquetes CultoPro (*.cultopack;*.zip;*.dll)|*.cultopack;*.zip;*.dll|Todos los archivos (*.*)|*.*",
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            var result = CultoPackageManager.Instance.ImportPackage(picker.FileName);
+            if (result.GeneratedTransitionPreset is { } preset)
+                _onTransitionPresetImported?.Invoke(preset);
+            Changed = true;
+            RefreshList();
+            SetStatus($"Paquete instalado: «{result.Package.Name}».");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo importar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void CreateStarterPackClick()
+    {
+        try
+        {
+            var dir = CreateStarterHtmlLogoPackage(CultoPackageManager.Instance.LogosDirectory);
+            CultoPackageManager.Instance.ReloadAll();
+            Changed = true;
+            RefreshList();
+            SetStatus($"Plantilla HTML creada en: {dir}. Ya puedes probarla en Logo → Logo animado.");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo crear la plantilla:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void RemoveSelectedClick()
+    {
+        var sel = SelectedPackage;
+        if (sel is null || sel.IsBuiltInOrAppBundled) return;
+        if (MessageBox.Show(this, $"¿Quitar el paquete «{sel.Name}» de esta PC?", "Quitar paquete",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            CultoPackageManager.Instance.RemovePackage(sel.Id);
+            Changed = true;
+            RefreshList();
+            SetStatus($"Paquete «{sel.Name}» eliminado.");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo quitar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void ExportBackupClick()
+    {
+        var picker = new SaveFileDialog
+        {
+            Title = "Exportar respaldo completo de paquetes",
+            Filter = "Respaldo CultoPro (*.cultobackup)|*.cultobackup|ZIP (*.zip)|*.zip",
+            FileName = $"CultoPro-Paquetes-{DateTime.Now:yyyy-MM-dd}.cultobackup"
+        };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            CultoPackageManager.Instance.ExportBackup(picker.FileName);
+            SetStatus($"Respaldo guardado en: {picker.FileName}");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo crear el respaldo:\n" + ex.Message, "Respaldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void RestoreBackupClick()
+    {
+        var picker = new OpenFileDialog
+        {
+            Title = "Restaurar respaldo de paquetes",
+            Filter = "Respaldo CultoPro (*.cultobackup;*.zip)|*.cultobackup;*.zip",
+            CheckFileExists = true
+        };
+        if (picker.ShowDialog(this) != true) return;
+        try
+        {
+            int files = CultoPackageManager.Instance.RestoreBackup(picker.FileName);
+            Changed = true;
+            RefreshList();
+            SetStatus($"Respaldo restaurado ({files} archivo(s) recuperados).");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "No se pudo restaurar el respaldo:\n" + ex.Message, "Respaldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenFolderClick()
+    {
+        try
+        {
+            CultoPackageManager.Instance.EnsureDirectories();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = CultoPackageManager.Instance.PackagesRootDirectory,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            SetStatus("No se pudo abrir la carpeta: " + ex.Message);
+        }
+    }
+
+    private void SetStatus(string text) => _statusText.Text = text;
+
+    public static string CreateStarterHtmlLogoPackage(string logosDirectory)
+    {
+        var dir = Path.Combine(logosDirectory, "mi-logo-html");
+        Directory.CreateDirectory(dir);
+        var manifest = new CultoPackageManifest
+        {
+            Id = "mi-logo-html",
+            Name = "Mi Logo HTML (Plantilla)",
+            Kind = CultoPackageKind.LogoWeb,
+            Version = "1.0.0",
+            Author = "Plantilla CultoPro",
+            Description = "Ejemplo editable en HTML/CSS/JS con fondo transparente, entrada sobre la escena viva y salida suave.",
+            Catalog = "Primary",
+            Entry = "index.html",
+            TransitionLabel = "Mi Logo HTML",
+            SupportsChurchText = true,
+            SupportsCustomSymbol = true,
+            DefaultEntranceMilliseconds = 2400,
+            DefaultExitMilliseconds = 1100,
+            OutgoingFadeStart = 0.28,
+            OutgoingFadeEnd = 0.56,
+            IncomingRevealStart = 0.16,
+            IncomingRevealEnd = 0.58,
+            Themes =
+            [
+                new() { Id = "royal", Label = "Azul Real" },
+                new() { Id = "gold", Label = "Ámbar Dorado" },
+                new() { Id = "emerald", Label = "Esmeralda" }
+            ]
+        };
+        File.WriteAllText(
+            Path.Combine(dir, CultoPackageArchive.ManifestFileName),
+            System.Text.Json.JsonSerializer.Serialize(manifest, CultoPackageArchive.JsonOptions));
+
+        const string html = """
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Mi Logo HTML - CultoPro</title>
+<style>
+  html, body {
+    margin: 0; width: 100%; height: 100%; overflow: hidden;
+    background: transparent; font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+  #bg {
+    position: fixed; inset: 0; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, #1d4e89 0%, #091326 68%, #040812 100%);
+    transition: background 0.3s ease;
+  }
+  #stage {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 28px;
+  }
+  #emblem {
+    width: 240px; height: 240px; object-fit: contain;
+    filter: drop-shadow(0 18px 42px rgba(0,0,0,0.45));
+  }
+  #fallbackMark {
+    width: 170px; height: 170px; border-radius: 36px;
+    border: 4px solid rgba(255,255,255,0.88);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 64px; font-weight: 700; color: #fff;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 34px rgba(255,255,255,0.18);
+  }
+  #church {
+    color: #fff; font-size: 68px; font-weight: 600; letter-spacing: 0.02em;
+    text-shadow: 0 6px 24px rgba(0,0,0,0.48); text-align: center; max-width: 82vw;
+  }
+</style>
+</head>
+<body>
+  <div id="bg"></div>
+  <div id="stage">
+    <img id="emblem" style="display:none" alt="" />
+    <div id="fallbackMark">✦</div>
+    <div id="church"></div>
+  </div>
+<script>
+  const bg = document.getElementById('bg');
+  const stage = document.getElementById('stage');
+  const emblem = document.getElementById('emblem');
+  const fallback = document.getElementById('fallbackMark');
+  const church = document.getElementById('church');
+
+  const themes = {
+    royal:   'radial-gradient(circle at 50% 42%, #1d4e89 0%, #091326 68%, #040812 100%)',
+    gold:    'radial-gradient(circle at 50% 42%, #7a541d 0%, #24180b 68%, #0f0904 100%)',
+    emerald: 'radial-gradient(circle at 50% 42%, #155e4c 0%, #07221d 68%, #03100d 100%)'
+  };
+
+  function smooth(a, b, x) {
+    const t = Math.max(0, Math.min(1, (x - a) / Math.max(1e-5, b - a)));
+    return t * t * (3 - 2 * t);
+  }
+
+  window.CultoLogo = {
+    configure(cfg) {
+      bg.style.background = themes[cfg.theme] || themes.royal;
+      if (cfg.customLogoUrl) {
+        emblem.src = cfg.customLogoUrl;
+        emblem.style.display = 'block';
+        fallback.style.display = 'none';
+      } else {
+        emblem.style.display = 'none';
+        fallback.style.display = 'flex';
+      }
+      church.textContent = cfg.showText ? (cfg.churchName || '') : '';
+      church.style.display = (cfg.showText && cfg.churchName) ? 'block' : 'none';
+    },
+    onEnter(p) {
+      const fg = smooth(0.05, 0.55, p);
+      bg.style.opacity = smooth(0.28, 0.58, p);
+      stage.style.opacity = fg;
+      stage.style.transform = `translateY(${(1 - fg) * 34}px) scale(${0.92 + fg * 0.08})`;
+    },
+    onTick(sec) {
+      bg.style.opacity = 1;
+      stage.style.opacity = 1;
+      stage.style.transform = `translateY(${Math.sin(sec * 1.2) * 5}px) scale(1)`;
+    },
+    onExit(e) {
+      bg.style.opacity = 1 - smooth(0.14, 0.56, e);
+      const fgOut = 1 - smooth(0.38, 0.94, e);
+      stage.style.opacity = fgOut;
+      stage.style.transform = `translateY(${-(1 - fgOut) * 28}px) scale(${0.94 + fgOut * 0.06})`;
+    }
+  };
+</script>
+</body>
+</html>
+""";
+        File.WriteAllText(Path.Combine(dir, "index.html"), html);
+        return dir;
+    }
+}

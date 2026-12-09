@@ -124,7 +124,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             ? visibleLogo.LogoOptions.Normalize()
             : null;
         if (hidden && !blackout && logoOptions.IsAnimated)
-            options = options with { Kind = "Dissolve", DurationMilliseconds = logoOptions.EntranceMilliseconds };
+            options = options with { Kind = "Dissolve", DurationMilliseconds = logoOptions.EffectiveEntranceMilliseconds };
         else if (exitLogoOptions is not null)
             options = options with { Kind = "Dissolve", DurationMilliseconds = exitLogoOptions.ExitMilliseconds };
         else if (cue?.Kind == CueKind.Bible && !pauseAfter && _style.OpenBibleMode)
@@ -431,7 +431,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             bool animatedEntranceDone = true;
             if (UsesAnimatedLogoEntrance(blend))
             {
-                double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, blend.LogoOptions.EntranceMilliseconds), 0.0, 1.0);
+                double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, blend.LogoOptions.EffectiveEntranceMilliseconds), 0.0, 1.0);
                 var (outOpacity, outScale) = AnimatedLogoView.ComputeOutgoingTransform(blend.LogoOptions, p);
                 _outgoing.Opacity = outOpacity;
                 _outgoing.RenderTransformOrigin = new Point(0.5, 0.5);

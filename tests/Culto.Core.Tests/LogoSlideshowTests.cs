@@ -113,13 +113,13 @@ public class LogoSlideshowTests
     }
 
     [Fact]
-    public void AnimatedLogoOptionsNormalizeAndPreserveLegacyJsonCompatibility()
+    public void AnimatedLogoOptionsNormalizeWithNeutralPublicDefaultsAndOpenExtensionStyles()
     {
         var raw = new LogoPlaybackOptions
         {
             Mode = "animated",
-            AnimatedStyle = "Unknown",
-            AnimatedTheme = "InvalidTheme",
+            AnimatedStyle = "  web:mi-logo-custom  ",
+            AnimatedTheme = "Midnight",
             EntranceMilliseconds = 9000,
             ShowChurchText = true,
             ChurchName = "  " + new string('B', 80) + "  ",
@@ -130,124 +130,84 @@ public class LogoSlideshowTests
         var normalized = raw.Normalize();
         Assert.Equal("Animated", normalized.Mode);
         Assert.True(normalized.IsAnimated);
-        Assert.Equal("RadiantSlam", normalized.AnimatedStyle);
-        Assert.Equal("RoyalGold", normalized.AnimatedTheme);
-        Assert.Equal(4000, normalized.EntranceMilliseconds);
+        Assert.True(normalized.IsWebStyle);
+        Assert.Equal("web:mi-logo-custom", normalized.AnimatedStyle);
+        Assert.Equal(5000, normalized.EntranceMilliseconds);
         Assert.Equal(60, normalized.ChurchName.Length);
         Assert.Equal(20, normalized.GlowIntensity);
         Assert.Equal(100, normalized.ImpactStrength);
         Assert.Null(normalized.CustomSymbolPath);
 
+        var withExt = normalized.WithExtensionSetting("theme", "gold");
+        Assert.Equal("gold", withExt.GetExtensionSetting("theme"));
+        Assert.Equal("fallback", withExt.GetExtensionSetting("missing", "fallback"));
+
         var legacy = System.Text.Json.JsonSerializer.Deserialize<LogoPlaybackOptions>(
             """{"IntervalSeconds":12,"TransitionMilliseconds":400}""")!.Normalize();
         Assert.Equal("Images", legacy.Mode);
         Assert.False(legacy.IsAnimated);
-        Assert.False(legacy.IsStopMotion);
-        Assert.Equal("Batey Ginebra", legacy.ChurchName);
-        Assert.Equal(2700, legacy.EntranceMilliseconds);
-        Assert.Equal("RoyalPaper", legacy.StopMotionTheme);
-        Assert.Equal("3D", legacy.StopMotionSpinMode);
-        Assert.Equal(12, legacy.StopMotionFps);
-        Assert.Equal(60, legacy.StopMotionPauseAfterSeconds);
+        Assert.True(legacy.IsCleanFade);
+        Assert.Equal(LogoPlaybackOptions.BuiltInCleanFadeStyle, legacy.AnimatedStyle);
+        Assert.Equal("", legacy.ChurchName);
         Assert.True(legacy.UseAnimatedExit);
         Assert.Equal(1150, legacy.ExitMilliseconds);
 
         var clampedExit = new LogoPlaybackOptions { ExitMilliseconds = 100, UseAnimatedExit = false }.Normalize();
         Assert.False(clampedExit.UseAnimatedExit);
-        Assert.Equal(600, clampedExit.ExitMilliseconds);
+        Assert.Equal(400, clampedExit.ExitMilliseconds);
         var clampedExitHigh = new LogoPlaybackOptions { ExitMilliseconds = 9000 }.Normalize();
-        Assert.Equal(2500, clampedExitHigh.ExitMilliseconds);
+        Assert.Equal(3000, clampedExitHigh.ExitMilliseconds);
     }
 
     [Fact]
-    public void StopMotionAnimatedLogoOptionsNormalizeCorrectly()
+    public void CultoPackageArchivePackagesInstallsBacksUpAndBlocksZipSlip()
     {
-        var raw = new LogoPlaybackOptions
+        var root = Path.Combine(Path.GetTempPath(), "CultoPackTests-" + Guid.NewGuid().ToString("N"));
+        var srcDir = Path.Combine(root, "src-pack");
+        var packagesDir = Path.Combine(root, "Paquetes");
+        var restoredDir = Path.Combine(root, "Restored");
+        Directory.CreateDirectory(srcDir);
+        try
         {
-            Mode = "Animated",
-            AnimatedStyle = "StopMotionSpin",
-            StopMotionTheme = "CoralPop",
-            StopMotionSpinMode = "flat",
-            StopMotionFps = 99,
-            StopMotionPauseAfterSeconds = 5
-        }.Normalize();
+            var manifest = new CultoPackageManifest
+            {
+                Id = "mi-logo-prueba",
+                Name = "Logo HTML de Prueba",
+                Kind = CultoPackageKind.LogoWeb,
+                Entry = "index.html",
+                Themes = [new() { Id = "royal", Label = "Azul Real" }]
+            };
+            File.WriteAllText(Path.Combine(srcDir, CultoPackageArchive.ManifestFileName),
+                System.Text.Json.JsonSerializer.Serialize(manifest, CultoPackageArchive.JsonOptions));
+            File.WriteAllText(Path.Combine(srcDir, "index.html"), "<html><body>OK</body></html>");
 
-        Assert.True(raw.IsAnimated);
-        Assert.True(raw.IsStopMotion);
-        Assert.Equal("StopMotionSpin", raw.AnimatedStyle);
-        Assert.Equal("CoralPop", raw.StopMotionTheme);
-        Assert.Equal("Flat", raw.StopMotionSpinMode);
-        Assert.Equal(20, raw.StopMotionFps);
-        Assert.Equal(15, raw.StopMotionPauseAfterSeconds);
+            var packPath = Path.Combine(root, "mi-logo-prueba.cultopack");
+            CultoPackageArchive.CreatePackageZip(srcDir, packPath);
+            Assert.True(File.Exists(packPath));
 
-        var disabledPause = (raw with { StopMotionPauseAfterSeconds = 0, StopMotionTheme = "Unknown" }).Normalize();
-        Assert.Equal(0, disabledPause.StopMotionPauseAfterSeconds);
-        Assert.Equal("RoyalPaper", disabledPause.StopMotionTheme);
-    }
+            var installedDir = CultoPackageArchive.InstallFromZip(packPath, packagesDir, out var loadedManifest);
+            Assert.Equal("mi-logo-prueba", loadedManifest.Id);
+            Assert.True(File.Exists(Path.Combine(installedDir, "index.html")));
 
-    [Fact]
-    public void JaPaperCraftAnimatedLogoOptionsNormalizeCorrectly()
-    {
-        var raw = new LogoPlaybackOptions
+            var backupPath = Path.Combine(root, "respaldo.cultobackup");
+            CultoPackageArchive.CreateBackupZip(packagesDir, backupPath);
+            int restored = CultoPackageArchive.RestoreBackupZip(backupPath, restoredDir);
+            Assert.True(restored >= 2);
+            Assert.True(File.Exists(Path.Combine(restoredDir, "Logos", "mi-logo-prueba", "index.html")));
+
+            // Security: Zip-Slip traversal entry must be rejected cleanly
+            var maliciousZip = Path.Combine(root, "evil.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(maliciousZip, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var badEntry = zip.CreateEntry("../escape.txt");
+                using var w = new StreamWriter(badEntry.Open());
+                w.Write("nope");
+            }
+            Assert.Throws<InvalidDataException>(() => CultoPackageArchive.ExtractZipSafely(maliciousZip, restoredDir));
+        }
+        finally
         {
-            Mode = "Animated",
-            AnimatedStyle = "JaPaperCraft",
-            JaMotionIntensity = 150
-        }.Normalize();
-
-        Assert.True(raw.IsAnimated);
-        Assert.True(raw.IsJaPaperCraft);
-        Assert.False(raw.IsStopMotion);
-        Assert.Equal("JaPaperCraft", raw.AnimatedStyle);
-        Assert.Equal(100, raw.JaMotionIntensity);
-
-        var clampedLow = (raw with { JaMotionIntensity = -10 }).Normalize();
-        Assert.Equal(0, clampedLow.JaMotionIntensity);
-        Assert.Equal(20, new LogoPlaybackOptions().Normalize().JaMotionIntensity);
-        Assert.False(new LogoPlaybackOptions().Normalize().JaShowText);
-
-        var variedDefault = LogoPlaybackOptions.CreateDefaultVaried().Normalize();
-        Assert.True(variedDefault.IsAnimated);
-        Assert.True(variedDefault.IsJaPaperCraft);
-        Assert.False(variedDefault.IsSabbathSchoolEditorial);
-        Assert.True(variedDefault.IsVariedAnimatedStyle);
-        Assert.False(variedDefault.JaShowText);
-        Assert.Equal(20, variedDefault.JaMotionIntensity);
-    }
-
-    [Fact]
-    public void SabbathSchoolEditorialOptionsNormalizeCorrectly()
-    {
-        var raw = new LogoPlaybackOptions
-        {
-            Mode = "Animated",
-            AnimatedStyle = "SabbathSchoolEditorial",
-            SabbathSchoolTheme = "deepnavy",
-            SabbathSchoolUse24Hour = true,
-            SabbathSchoolShowSeconds = true,
-            SabbathSchoolTitle = "  " + new string('A', 100) + "  ",
-            SabbathSchoolSubtitle = "  División de Clases  "
-        }.Normalize();
-
-        Assert.True(raw.IsAnimated);
-        Assert.True(raw.IsSabbathSchoolEditorial);
-        Assert.True(raw.IsVariedAnimatedStyle);
-        Assert.False(raw.IsJaPaperCraft);
-        Assert.Equal("SabbathSchoolEditorial", raw.AnimatedStyle);
-        Assert.Equal("DeepNavy", raw.SabbathSchoolTheme);
-        Assert.True(raw.SabbathSchoolUse24Hour);
-        Assert.True(raw.SabbathSchoolShowSeconds);
-        Assert.Equal(80, raw.SabbathSchoolTitle.Length);
-        Assert.Equal("División de Clases", raw.SabbathSchoolSubtitle);
-
-        var fallbackTheme = (raw with { SabbathSchoolTheme = "Invalid" }).Normalize();
-        Assert.Equal("CreamNavy", fallbackTheme.SabbathSchoolTheme);
-
-        var defaults = new LogoPlaybackOptions().Normalize();
-        Assert.Equal("CreamNavy", defaults.SabbathSchoolTheme);
-        Assert.False(defaults.SabbathSchoolUse24Hour);
-        Assert.False(defaults.SabbathSchoolShowSeconds);
-        Assert.Equal("Programa de Escuela Sabática", defaults.SabbathSchoolTitle);
-        Assert.Equal("División de Clases", defaults.SabbathSchoolSubtitle);
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); } catch { }
+        }
     }
 }

@@ -71,6 +71,7 @@ public partial class MainWindow : Window
 
     private void InitializeWorkspace()
     {
+        _ = CultoPackageManager.Instance;
         var workspacePath = Path.Combine(_store.DirectoryPath, "workspace.json");
         var hadWorkspace = File.Exists(workspacePath) || File.Exists(workspacePath + ".bak");
         string? recoveryMessage = null;
@@ -173,7 +174,7 @@ public partial class MainWindow : Window
         LiveTitleText.Text = _output is not null && _session.IsTextHidden && !_session.IsBlackout ? "Logo" : live?.Title ?? "Sin contenido";
         LiveReferenceText.Text = _session.IsTextHidden && !_session.IsBlackout
             ? (ActiveLiveLogoOptions.IsAnimated
-                ? (ActiveLiveLogoOptions.IsStopMotion ? "Stop-Motion" : "Logo animado")
+                ? (CultoPackageManager.Instance.FindLogoStyle(ActiveLiveLogoOptions.AnimatedStyle)?.TransitionLabel ?? "Logo animado")
                 : Path.GetFileNameWithoutExtension(CurrentBackgroundPath) ?? "")
             : _session.IsBlackout || live is null ? "" : string.Join(" · ", new[] { live.Reference, live.Version }.Where(s => !string.IsNullOrWhiteSpace(s)));
         LiveBodyText.Text = _output is null ? "La salida está cerrada." : _session.IsBlackout ? "Pantalla en negro" : _session.IsTextHidden ? "Fondo sin contenido" : live?.Kind switch

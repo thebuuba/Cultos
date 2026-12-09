@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Data;
+using System.Windows.Threading;
 using Culto.Desktop.Projection;
 using Culto.Desktop.Services;
 
@@ -35,7 +36,7 @@ public sealed class OutputPlayerWindow : Window
     private OutputPlayerState? _state;
     private readonly Grid _caption = new() { Height = 34 };
     private readonly Border _controls = new() { VerticalAlignment = VerticalAlignment.Bottom, Padding = new Thickness(10, 40, 10, 8) };
-    private readonly Popup _volumePopup = new() { Placement = PlacementMode.Top, AllowsTransparency = true, StaysOpen = false };
+    private readonly Popup _volumePopup = new() { Placement = PlacementMode.Top, AllowsTransparency = true, StaysOpen = true };
     private readonly CueThumbnail _cover = new() { Visibility = Visibility.Collapsed };
 
     public OutputPlayerWindow()
@@ -115,14 +116,42 @@ public sealed class OutputPlayerWindow : Window
         _volume.Width = 100; _volume.Margin = new Thickness(0);
         _volume.Foreground = _position.Foreground;
         var volumeHost = new Border { Background = new SolidColorBrush(Color.FromArgb(238,21,22,24)), CornerRadius = new CornerRadius(8), Padding = new Thickness(10,5,10,5), Child = _volume };
+        var volumeCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        void CloseVolumeIfIdle()
+        {
+            if (!_volumePopup.IsOpen) return;
+            bool kbHeld = _volume.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
+            if (!_mute.IsMouseOver && !volumeHost.IsMouseOver && !kbHeld && !_volume.IsMouseCaptureWithin)
+                _volumePopup.IsOpen = false;
+        }
+        volumeCloseTimer.Tick += (_, _) => { volumeCloseTimer.Stop(); CloseVolumeIfIdle(); };
+        void ScheduleCloseVolume() { volumeCloseTimer.Stop(); volumeCloseTimer.Start(); }
+        void DismissVolume() { volumeCloseTimer.Stop(); if (_volumePopup.IsOpen) _volumePopup.IsOpen = false; }
+
         _volumePopup.Child = volumeHost; _volumePopup.PlacementTarget = _mute;
-        _mute.MouseEnter += (_, _) => _volumePopup.IsOpen = true;
-        _mute.GotKeyboardFocus += (_, _) => _volumePopup.IsOpen = true;
-        _mute.PreviewKeyDown += (_, e) => { if (e.Key == Key.Up) { _volumePopup.IsOpen = true; _volume.Focus(); e.Handled = true; } };
-        _volumePopup.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { _volumePopup.IsOpen = false; _pause.Focus(); e.Handled = true; } };
-        void CloseVolume() => Dispatcher.BeginInvoke(new Action(() => { if (!_mute.IsMouseOver && !volumeHost.IsMouseOver && !_volume.IsKeyboardFocusWithin && !_volume.IsMouseCaptureWithin) _volumePopup.IsOpen = false; }));
-        _mute.MouseLeave += (_, _) => CloseVolume(); volumeHost.MouseLeave += (_, _) => CloseVolume();
-        _volume.LostKeyboardFocus += (_, _) => CloseVolume();
+        _mute.MouseEnter += (_, _) => { volumeCloseTimer.Stop(); _volumePopup.IsOpen = true; };
+        volumeHost.MouseEnter += (_, _) => { volumeCloseTimer.Stop(); _volumePopup.IsOpen = true; };
+        _mute.GotKeyboardFocus += (_, _) => { if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) { volumeCloseTimer.Stop(); _volumePopup.IsOpen = true; } };
+        _mute.PreviewKeyDown += (_, e) => { if (e.Key == Key.Up) { volumeCloseTimer.Stop(); _volumePopup.IsOpen = true; _volume.Focus(); e.Handled = true; } };
+        _volumePopup.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { DismissVolume(); _pause.Focus(); e.Handled = true; } };
+        _mute.MouseLeave += (_, _) => ScheduleCloseVolume(); volumeHost.MouseLeave += (_, _) => ScheduleCloseVolume();
+        _volume.LostKeyboardFocus += (_, _) => ScheduleCloseVolume();
+        _volume.LostMouseCapture += (_, _) => ScheduleCloseVolume();
+        AddHandler(PreviewMouseDownEvent, new MouseButtonEventHandler((_, e) =>
+        {
+            if (!_volumePopup.IsOpen) return;
+            var node = e.OriginalSource as DependencyObject;
+            while (node is not null)
+            {
+                if (ReferenceEquals(node, _mute) || ReferenceEquals(node, volumeHost)) return;
+                node = node is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+            }
+            DismissVolume();
+        }), handledEventsToo: true);
+        Deactivated += (_, _) => DismissVolume();
+        LocationChanged += (_, _) => DismissVolume();
+        SizeChanged += (_, _) => DismissVolume();
+        StateChanged += (_, _) => DismissVolume();
         controls.Children.Add(_volumePopup); _controls.Child = controls; imageRoot.Children.Add(_controls);
         var menu = new ContextMenu();
         var repeatItem = new MenuItem { Header = "Repetir", IsCheckable = true };

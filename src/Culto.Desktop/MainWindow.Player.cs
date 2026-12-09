@@ -3,6 +3,8 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using Culto.Core;
 using Culto.Desktop.Projection;
 
@@ -12,6 +14,7 @@ public partial class MainWindow
 {
     private double _audibleVolume = 80;
     private bool _outputScrubbing;
+    private DispatcherTimer? _volumePopupCloseTimer;
 
     private void InitializePlayerControls()
     {
@@ -21,18 +24,32 @@ public partial class MainWindow
         UpdateMuteButton();
         PlayerSeekHint.PlacementTarget = PositionSlider;
         ToolTipService.SetIsEnabled(PositionSlider, false);
-        PlayerVolumePopup.Closed += (_, _) => DeferPlaybackOverlayUpdate();
+        _volumePopupCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        _volumePopupCloseTimer.Tick += (_, _) =>
+        {
+            _volumePopupCloseTimer.Stop();
+            ClosePlayerVolumeIfIdle();
+        };
+        PlayerVolumePopup.Closed += (_, _) => { _volumePopupCloseTimer?.Stop(); DeferPlaybackOverlayUpdate(); };
         VolumeSlider.LostMouseCapture += PlayerVolumeMouseLeave;
         VolumeSlider.LostKeyboardFocus += PlayerVolumeMouseLeave;
+        // StaysOpen=True keeps clicks on Logo/Proyectar/etc. from ever being swallowed by the popup;
+        // dismiss it cleanly whenever the user clicks outside, deactivates, or moves/resizes the window.
+        AddHandler(PreviewMouseDownEvent, new MouseButtonEventHandler(MainWindowPreviewMouseDownForVolumePopup), handledEventsToo: true);
+        Deactivated += (_, _) => DismissPlayerVolumePopup();
+        LocationChanged += (_, _) => DismissPlayerVolumePopup();
+        SizeChanged += (_, _) => DismissPlayerVolumePopup();
+        StateChanged += (_, _) => DismissPlayerVolumePopup();
         MuteButton.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Up) return;
+            _volumePopupCloseTimer?.Stop();
             PlayerVolumePopup.IsOpen = true; VolumeSlider.Focus(); e.Handled = true;
         };
         PlayerVolumePopup.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.Escape) return;
-            PlayerVolumePopup.IsOpen = false; PauseButton.Focus(); e.Handled = true;
+            DismissPlayerVolumePopup(); PauseButton.Focus(); e.Handled = true;
         };
         InitializePlaybackOverlay();
         InitializePreviewPlayerControls();
@@ -51,15 +68,61 @@ public partial class MainWindow
     private void PlayerSeekMouseLeave(object sender, MouseEventArgs e) => PlayerSeekHint.IsOpen = false;
     private void PlayerVolumeMouseEnter(object sender, RoutedEventArgs e)
     {
+        _volumePopupCloseTimer?.Stop();
         PlayerVolumePopup.IsOpen = true;
     }
-    private void PlayerVolumeMouseLeave(object sender, RoutedEventArgs e) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+    private void PlayerVolumeGotKeyboardFocus(object sender, RoutedEventArgs e)
     {
+        if (InputManager.Current.MostRecentInputDevice is KeyboardDevice)
+        {
+            _volumePopupCloseTimer?.Stop();
+            PlayerVolumePopup.IsOpen = true;
+        }
+    }
+    private void PlayerVolumeMouseLeave(object sender, RoutedEventArgs e)
+    {
+        if (_volumePopupCloseTimer is null) ClosePlayerVolumeIfIdle();
+        else { _volumePopupCloseTimer.Stop(); _volumePopupCloseTimer.Start(); }
+    }
+    private void ClosePlayerVolumeIfIdle()
+    {
+        if (!PlayerVolumePopup.IsOpen) return;
+        bool keyboardHeld = VolumeSlider.IsKeyboardFocusWithin && InputManager.Current.MostRecentInputDevice is KeyboardDevice;
         if (!MuteButton.IsMouseOver && PlayerVolumePopup.Child?.IsMouseOver != true
-            && !VolumeSlider.IsKeyboardFocusWithin && !VolumeSlider.IsMouseCaptureWithin) PlayerVolumePopup.IsOpen = false;
-    }));
+            && !keyboardHeld && !VolumeSlider.IsMouseCaptureWithin)
+        {
+            PlayerVolumePopup.IsOpen = false;
+        }
+    }
+    private void DismissPlayerVolumePopup()
+    {
+        _volumePopupCloseTimer?.Stop();
+        if (PlayerVolumePopup.IsOpen) PlayerVolumePopup.IsOpen = false;
+    }
+    private void MainWindowPreviewMouseDownForVolumePopup(object sender, MouseButtonEventArgs e)
+    {
+        if (!PlayerVolumePopup.IsOpen) return;
+        if (IsVisualDescendantOf(e.OriginalSource as DependencyObject, MuteButton)
+            || IsVisualDescendantOf(e.OriginalSource as DependencyObject, PlayerVolumePopup.Child))
+            return;
+        DismissPlayerVolumePopup();
+    }
+    private static bool IsVisualDescendantOf(DependencyObject? node, DependencyObject? ancestor)
+    {
+        if (node is null || ancestor is null) return false;
+        var current = node;
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor)) return true;
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return false;
+    }
     private void PlayerFullscreenClick(object sender, RoutedEventArgs e)
     {
+        _volumePopupCloseTimer?.Stop();
         PlayerSeekHint.IsOpen = PlayerVolumePopup.IsOpen = false;
         if (ReferenceEquals(_playbackOverlayHost, PreviewOverlayHost)) PreviewFullscreenClick(sender, e);
         else { OpenOutputPlayer(); _outputPlayerWindow?.EnterFullscreen(); }

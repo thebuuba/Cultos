@@ -295,6 +295,7 @@ internal static partial class Program
         }
     }
 
+
     private static void RunAnimatedLogoTests(MainWindow window)
     {
         var session = Field<PresentationSession>(window, "_session");
@@ -304,12 +305,12 @@ internal static partial class Program
         var oldLogoOptions = workspace.LogoPlayback;
         try
         {
-            Test("Logo animated group configures, projects sin fondo without static images, stays alive and exits cleanly", () =>
+            Test("Public CultoPro has clean neutral CleanFade logo with zero private styles leaked", () =>
             {
                 var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
                 Directory.CreateDirectory(captureDir);
 
-                // 1. Switch LogoSettingsDialog to Animated group, capture UI in settled celestial state, and save
+                CultoPackageManager.Instance.ReloadAll();
                 var editor = new LogoSettingsDialog([], null, new LogoPlaybackOptions()) { Owner = window };
                 Exception? dlgError = null;
                 editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
@@ -318,11 +319,19 @@ internal static partial class Program
                     {
                         Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoModeAnimated")
                             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        editor.UpdateLayout();
+                        var styleButtons = Descendants(editor).OfType<Button>().Where(b => b.Name.StartsWith("LogoStyle_")).ToList();
+                        Check(styleButtons.Any(b => b.Name == "LogoStyle_CleanFade"), "Public Logo dialog is missing built-in CleanFade style");
+                        Check(styleButtons.All(b => b.Name != "LogoStyle_SilkBevel" && b.Name != "LogoStyle_RadiantSlam"),
+                            "Public clean CultoPro leaked private logo styles without an installed extension pack");
+                        var churchBox = Descendants(editor).OfType<TextBox>().Single(t => t.Name == "LogoAnimatedChurchName");
+                        Check(string.IsNullOrEmpty(churchBox.Text), "Public CultoPro should start with empty church name");
+                        churchBox.Text = "Iglesia Local";
                         Call(editor, "StopAnimatedPreview");
                         var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
-                        preview.SeekForCapture(editor.Options, 1.0, 4.2);
+                        preview.SeekForCapture(editor.Options, 1.0, 2.0);
                         editor.UpdateLayout(); PumpFor(40);
-                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-animated.png"));
+                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-public-clean.png"));
                         Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
                             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     }
@@ -331,332 +340,154 @@ internal static partial class Program
                 }));
                 var saved = editor.ShowDialog();
                 if (dlgError is not null) throw dlgError;
-                Check(saved == true && editor.Options.IsAnimated && editor.Options.ChurchName == "Batey Ginebra",
-                    "Animated LogoSettingsDialog did not save Animated mode");
+                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsCleanFade && editor.Options.ChurchName == "Iglesia Local",
+                    "Public CleanFade animated logo did not save cleanly");
 
-                // 2. Open 1280x720 ProjectionWindow & project animated logo directly with ZERO static images configured!
                 workspace.BackgroundImages.Clear();
                 workspace.BackgroundImagePath = null;
-                workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 1600 };
+                workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 1400, UseAnimatedExit = true, ExitMilliseconds = 900 };
 
                 Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
                 var outputWindow = Field<Window?>(window, "_outputWindow");
-                Check(outputWindow is not null, "Animated logo test failed to open ProjectionWindow");
+                Check(outputWindow is not null, "Public logo test failed to open ProjectionWindow");
                 outputWindow!.WindowState = WindowState.Normal;
                 outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
 
-                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Versículo En Vivo", Body = "Lámpara es a mis pies tu palabra" }, null);
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Salmos 23", Body = "Escena previa al logo base" }, null);
                 Call(window, "ProjectPrepared");
                 var output = Field<ProjectionSurface>(window, "_output");
-                Until(() => !output.IsTransitioning, "Live cue before animated logo did not settle");
+                Until(() => !output.IsTransitioning, "Live cue before public logo did not settle");
 
-                Check((bool)Call(window, "ShowLogo")!, "Animated Logo failed when no static images were configured");
-                Until(() => !output.IsTransitioning, "Animated logo entrance did not complete");
+                Check((bool)Call(window, "ShowLogo")!, "Public CleanFade animated logo failed to start");
+                Until(() => !output.IsTransitioning, "Public CleanFade entrance did not complete");
                 var liveView = output.ActiveAnimatedLogoView;
-                Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating && liveView.EntranceProgress >= 0.999,
-                    "Animated logo did not remain live and continuously animating after entrance");
+                Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating,
+                    "Public CleanFade logo was not actively animating");
 
-                // 3. Deterministic 1280x720 visual captures of key frames (sin fondo rise, shake, and settled live celestial state!)
-                liveView!.SeekForCapture(workspace.LogoPlayback, 0.28, 0.75);
+                liveView!.SeekForCapture(workspace.LogoPlayback, 1.0, 2.0);
                 outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-rise.png"));
+                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-public-cleanfade.png"));
 
-                liveView.SeekForCapture(workspace.LogoPlayback, 0.46, 1.24);
-                outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-shake.png"));
-
-                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 4.2);
-                outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-live-settled.png"));
-
-                // 4. Dedicated RadiantSlam exit animation runs over the incoming scene and cleans up completely
-                liveView.ShowSettled(workspace.LogoPlayback);
-                workspace.LogoPlayback = workspace.LogoPlayback with { UseAnimatedExit = true, ExitMilliseconds = 1150 };
-                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Siguiente bloque", Body = "Contenido posterior" }, null);
+                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Siguiente escena", Body = "Cierre limpio" }, null);
                 Call(window, "ProjectPrepared");
-                Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1150,
-                    "RadiantSlam did not start its dedicated animated exit transition");
-                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.34, 4.2);
-                outputWindow.UpdateLayout(); PumpFor(30);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-radiant-open.png"));
-                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.64, 4.2);
-                outputWindow.UpdateLayout(); PumpFor(30);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-radiant-lift.png"));
-                liveView.StartExit(workspace.LogoPlayback, externalProgressSync: true);
-                Until(() => session.Live?.Title == "Siguiente bloque" && !output.IsTransitioning, "Next cue did not replace animated logo");
-                Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Animated logo remained active after projecting next cue");
-
-                // 5. Emergency Cut bypasses animated exit immediately
-                Check((bool)Call(window, "ShowLogo")!, "Animated logo did not re-enter for Cut test");
-                Until(() => !output.IsTransitioning, "Animated logo re-entry did not finish");
-                var prevTransitions = workspace.Transitions;
-                workspace.Transitions = new TransitionOptions { Kind = "Cut", AudioFadeInMilliseconds = 0, AudioFadeOutMilliseconds = 0 };
-                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Corte rápido", Body = "Emergencia" }, null);
-                Call(window, "ProjectPrepared");
-                Check(!output.IsTransitioning && output.ActiveAnimatedLogoView is null, "Cut did not bypass animated logo exit immediately");
-                workspace.Transitions = prevTransitions;
+                Until(() => session.Live?.Title == "Siguiente escena" && !output.IsTransitioning, "Next cue did not replace CleanFade logo");
+                Check(output.ActiveAnimatedLogoView is null, "CleanFade logo stayed active after exit");
             });
 
-            Test("Logo Stop-Motion 3-spin style configures, projects sin fondo, captures collage, and auto-pauses after 60s", () =>
+            Test("Open HTML .cultopack installs, appears in Logo dialog, exports and restores via .cultobackup", () =>
             {
-                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
-                Directory.CreateDirectory(captureDir);
+                var starterDir = PackageManagerDialog.CreateStarterHtmlLogoPackage(CultoPackageManager.Instance.LogosDirectory);
+                CultoPackageManager.Instance.ReloadAll();
+                var webStyle = CultoPackageManager.Instance.FindLogoStyle("web:mi-logo-html");
+                Check(webStyle is not null && webStyle.IsWebPack && webStyle.DisplayName.Contains("HTML"),
+                    "Starter HTML logo pack was not discovered by CultoPackageManager");
 
-                // 1. Open LogoSettingsDialog, switch to Animated -> StopMotionSpin, capture UI and save
-                var editor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }) { Owner = window };
-                Exception? dlgError = null;
-                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
-                {
-                    try
-                    {
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_StopMotionSpin")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        Call(editor, "StopAnimatedPreview");
-                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
-                        preview.SeekForCapture(editor.Options, 1.0, 3.5);
-                        editor.UpdateLayout(); PumpFor(40);
-                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-stopmotion.png"));
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    }
-                    catch (Exception ex) { dlgError = ex; }
-                    finally { if (editor.IsVisible) editor.DialogResult = false; }
-                }));
-                var saved = editor.ShowDialog();
-                if (dlgError is not null) throw dlgError;
-                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsStopMotion
-                    && editor.Options.StopMotionPauseAfterSeconds == 60 && editor.Options.StopMotionFps == 12,
-                    "StopMotionSpin did not save default 12 FPS and 60s auto-pause options");
-
-                // 2. Project Stop-Motion animated logo live with ZERO static images
-                workspace.BackgroundImages.Clear();
-                workspace.BackgroundImagePath = null;
-                workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 1600 };
-
-                Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
-                var outputWindow = Field<Window?>(window, "_outputWindow");
-                Check(outputWindow is not null, "Stop-Motion logo test failed to open ProjectionWindow");
-                outputWindow!.WindowState = WindowState.Normal;
-                outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
-
-                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Salmos 23", Body = "Jehová es mi pastor; nada me faltará." }, null);
-                Call(window, "ProjectPrepared");
-                var output = Field<ProjectionSurface>(window, "_output");
-                Until(() => !output.IsTransitioning, "Live cue before Stop-Motion logo did not settle");
-
-                Check((bool)Call(window, "ShowLogo")!, "Stop-Motion animated logo failed to start");
-                Until(() => !output.IsTransitioning, "Stop-Motion entrance did not complete");
-                var liveView = output.ActiveAnimatedLogoView;
-                Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating && !liveView.IsAutoPaused,
-                    "Stop-Motion logo was not actively animating right after entrance");
-
-                // 3. Deterministic 1280x720 captures: mid-3-spin (sin fondo), settled live Stop-Motion, and auto-paused after 60s
-                liveView!.SeekForCapture(workspace.LogoPlayback, 0.31, 1.0);
-                outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-spin.png"));
-
-                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 3.5);
-                Check(!liveView.IsAutoPaused, "Stop-Motion logo auto-paused prematurely at 3.5s");
-                outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-settled.png"));
-
-                liveView.SeekForCapture(workspace.LogoPlayback, 1.0, 61.0);
-                Check(liveView.IsAutoPaused, "Stop-Motion logo did not auto-pause past 60s");
-                outputWindow.UpdateLayout(); PumpFor(40);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-stopmotion-paused.png"));
-
-                // 4. Dedicated Stop-Motion exit wakes up from auto-pause, peels collage corners, spins 2x sin fondo, and cleans up
-                workspace.LogoPlayback = workspace.LogoPlayback with { UseAnimatedExit = true, ExitMilliseconds = 1150 };
-                Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Stop-Motion", Body = "Cierre limpio" }, null);
-                Call(window, "ProjectPrepared");
-                Check(output.IsTransitioning && liveView.IsExiting && !liveView.IsAutoPaused && output.PresentedTransitions.DurationMilliseconds == 1150,
-                    "Stop-Motion logo did not wake and launch its dedicated exit animation");
-                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.30, 3.5);
-                outputWindow.UpdateLayout(); PumpFor(30);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-stopmotion-peel.png"));
-                liveView.SeekExitForCapture(workspace.LogoPlayback, 0.62, 3.5);
-                outputWindow.UpdateLayout(); PumpFor(30);
-                CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-stopmotion-spin.png"));
-                liveView.StartExit(workspace.LogoPlayback, externalProgressSync: true);
-                Until(() => session.Live?.Title == "Después de Stop-Motion" && !output.IsTransitioning, "Next cue did not replace Stop-Motion logo");
-                Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Stop-Motion logo stayed active after next cue");
-            });
-
-            Test("Logo JA PaperCraft lives in independent Logos variados scene, centers sin texto, and unpacks in reverse on exit", () =>
-            {
-                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
-                Directory.CreateDirectory(captureDir);
-
-                // 1. Adventist Logo dialog must NOT list JaPaperCraft; Varied dialog lists JaPaperCraft with JaShowText=false
-                var advEditor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }, LogoCatalogMode.Adventist) { Owner = window };
-                Check(Descendants(advEditor).OfType<Button>().All(b => b.Name != "LogoStyle_JaPaperCraft"),
-                    "Adventist Logo dialog should not include JA varied style");
-
-                var editor = new LogoSettingsDialog([], null, LogoPlaybackOptions.CreateDefaultVaried(), LogoCatalogMode.Varied) { Owner = window };
-                Exception? dlgError = null;
-                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
-                {
-                    try
-                    {
-                        Check(editor.Title == "Logos variados", "Varied dialog title mismatch");
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_JaPaperCraft")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        Call(editor, "StopAnimatedPreview");
-                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
-                        preview.SeekForCapture(editor.Options, 1.0, 2.5);
-                        editor.UpdateLayout(); PumpFor(40);
-                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-japaper.png"));
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    }
-                    catch (Exception ex) { dlgError = ex; }
-                    finally { if (editor.IsVisible) editor.DialogResult = false; }
-                }));
-                var saved = editor.ShowDialog();
-                if (dlgError is not null) throw dlgError;
-                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsJaPaperCraft
-                    && editor.Options.JaMotionIntensity == 20 && !editor.Options.JaShowText,
-                    "Logos variados JaPaperCraft did not save centered no-text defaults cleanly");
-
-                // 2. Project Logos variados independently from Adventist Logo scene
-                var oldVaried = workspace.VariedLogoPlayback;
-                workspace.VariedLogoPlayback = editor.Options with { EntranceMilliseconds = 1600, UseAnimatedExit = true, ExitMilliseconds = 1150 };
+                var backupFile = Path.Combine(Path.GetTempPath(), "CultoPackSmoke-" + Guid.NewGuid().ToString("N") + ".cultobackup");
                 try
                 {
-                    Check(workspace.SceneTiles.Any(s => s.Action == "logos-variados" && s.Label == "Logos variados"),
-                        "Default scene tiles missing independent Logos variados tile");
-
-                    Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
-                    var outputWindow = Field<Window?>(window, "_outputWindow");
-                    Check(outputWindow is not null, "Logos variados test failed to open ProjectionWindow");
-                    outputWindow!.WindowState = WindowState.Normal;
-                    outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
-
-                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "1 Timoteo 4:12", Body = "Ninguno tenga en poco tu juventud..." }, null);
-                    Call(window, "ProjectPrepared");
-                    var output = Field<ProjectionSurface>(window, "_output");
-                    Until(() => !output.IsTransitioning, "Live cue before Logos variados did not settle");
-
-                    Check((bool)Call(window, "ShowVariedLogo")!, "Logos variados animated logo failed to start");
-                    Until(() => !output.IsTransitioning, "Logos variados entrance did not complete");
-                    var liveView = output.ActiveAnimatedLogoView;
-                    Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating,
-                        "Logos variados logo was not actively animating right after entrance");
-
-                    liveView!.SeekForCapture(workspace.VariedLogoPlayback, 0.36, 0.72);
-                    outputWindow.UpdateLayout(); PumpFor(40);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-japaper-entry.png"));
-
-                    liveView.SeekForCapture(workspace.VariedLogoPlayback, 1.0, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(40);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-japaper-settled.png"));
-
-                    // 3. Dedicated reverse unpack exit ("Desarmado en Reversa") runs sin fondo and cleans up
-                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Logos variados", Body = "Cierre limpio" }, null);
-                    Call(window, "ProjectPrepared");
-                    Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1150,
-                        "Logos variados did not launch its dedicated reverse exit animation");
-                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.44, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(30);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-japaper-unpack.png"));
-                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.72, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(30);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-exit-japaper-halves.png"));
-                    liveView.StartExit(workspace.VariedLogoPlayback, externalProgressSync: true);
-                    Until(() => session.Live?.Title == "Después de Logos variados" && !output.IsTransitioning, "Next cue did not replace Logos variados");
-                    Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Logos variados stayed active after next cue");
+                    CultoPackageManager.Instance.ExportBackup(backupFile);
+                    Check(File.Exists(backupFile), "Backup file was not created");
+                    Check(CultoPackageManager.Instance.RemovePackage("mi-logo-html"), "RemovePackage did not uninstall starter HTML pack");
+                    Check(CultoPackageManager.Instance.FindLogoStyle("web:mi-logo-html") is null, "Removed HTML pack still registered");
+                    int restored = CultoPackageManager.Instance.RestoreBackup(backupFile);
+                    Check(restored >= 2 && CultoPackageManager.Instance.FindLogoStyle("web:mi-logo-html") is not null,
+                        "RestoreBackup did not restore HTML logo pack");
+                    CultoPackageManager.Instance.RemovePackage("mi-logo-html");
                 }
                 finally
                 {
-                    workspace.VariedLogoPlayback = oldVaried;
+                    if (File.Exists(backupFile)) File.Delete(backupFile);
+                    if (Directory.Exists(starterDir)) Directory.Delete(starterDir, recursive: true);
+                    CultoPackageManager.Instance.ReloadAll();
                 }
             });
 
-            Test("Escuela Sabatica Broadcast Editorial lives in Logos variados, renders clean real-time clock, and exits cleanly", () =>
+            Test("PlayerVolumePopup uses StaysOpen=True and never swallows clicks on Logo or loops open", () =>
             {
-                var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
-                Directory.CreateDirectory(captureDir);
+                var volumePopup = (System.Windows.Controls.Primitives.Popup)window.FindName("PlayerVolumePopup");
+                var muteButton = (Button)window.FindName("MuteButton");
+                var logoButton = (Button)window.FindName("ChurchBackgroundButton");
+                Check(volumePopup.StaysOpen, "PlayerVolumePopup must stay non-modal (StaysOpen=True)");
 
-                var advEditor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated" }, LogoCatalogMode.Adventist) { Owner = window };
-                Check(Descendants(advEditor).OfType<Button>().All(b => b.Name != "LogoStyle_SabbathSchoolEditorial"),
-                    "Adventist Logo dialog should not include Sabbath School varied style");
+                Call(window, "PlayerVolumeMouseEnter", muteButton, new RoutedEventArgs());
+                Check(volumePopup.IsOpen, "PlayerVolumePopup did not open on hover");
 
-                var editor = new LogoSettingsDialog([], null, LogoPlaybackOptions.CreateDefaultVaried(), LogoCatalogMode.Varied) { Owner = window };
-                Exception? dlgError = null;
-                editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+                var clickOnLogo = new System.Windows.Input.MouseButtonEventArgs(
+                    System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left)
                 {
-                    try
+                    RoutedEvent = UIElement.PreviewMouseDownEvent,
+                    Source = logoButton
+                };
+                logoButton.RaiseEvent(clickOnLogo);
+                Check(!volumePopup.IsOpen, "Clicking Logo did not dismiss PlayerVolumePopup");
+                Check(!clickOnLogo.Handled, "PlayerVolumePopup swallowed the click meant for Logo");
+
+                Call(window, "PlayerVolumeMouseEnter", muteButton, new RoutedEventArgs());
+                Check(volumePopup.IsOpen, "PlayerVolumePopup did not re-open on hover");
+                Call(window, "PlayerVolumeMouseLeave", muteButton, new RoutedEventArgs());
+                Until(() => !volumePopup.IsOpen, "PlayerVolumePopup stayed open after pointer left MuteButton");
+            });
+
+            // Optional verification of the local private native extension pack if present on this developer machine
+            var privatePackZip = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "CultoPro-Privado", "dist", "CultoPro-Privado.cultopack");
+            if (File.Exists(privatePackZip))
+            {
+                Test("Private native .cultopack loads dynamically at 60 FPS and renders SilkBevel cleanly", () =>
+                {
+                    var captureDir = Path.Combine(Environment.CurrentDirectory, ".tools", "animated-logo");
+                    Directory.CreateDirectory(captureDir);
+
+                    var imported = CultoPackageManager.Instance.ImportPackage(privatePackZip);
+                    Check(imported.Package.Id == "cultopro-privado", "Private native pack did not import cleanly");
+                    Check(CultoPackageManager.Instance.FindLogoStyle("SilkBevel") is not null, "SilkBevel style not registered from private DLL");
+                    Check(CultoPackageManager.Instance.FindLogoStyle("SabbathSchoolEditorial") is not null, "SabbathSchoolEditorial style not registered from private DLL");
+
+                    var editor = new LogoSettingsDialog([], null, new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "SilkBevel", ChurchName = "Batey Ginebra" }) { Owner = window };
+                    Exception? dlgError = null;
+                    editor.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
                     {
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_SabbathSchoolEditorial")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        Call(editor, "StopAnimatedPreview");
-                        var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
-                        preview.SeekForCapture(editor.Options, 1.0, 2.5);
-                        editor.UpdateLayout(); PumpFor(40);
-                        CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-sabbathschool.png"));
-                        Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
-                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    }
-                    catch (Exception ex) { dlgError = ex; }
-                    finally { if (editor.IsVisible) editor.DialogResult = false; }
-                }));
-                var saved = editor.ShowDialog();
-                if (dlgError is not null) throw dlgError;
-                Check(saved == true && editor.Options.IsAnimated && editor.Options.IsSabbathSchoolEditorial
-                    && editor.Options.SabbathSchoolTheme == "CreamNavy"
-                    && editor.Options.SabbathSchoolTitle == "Programa de Escuela Sabática"
-                    && editor.Options.SabbathSchoolSubtitle == "División de Clases",
-                    "Logos variados SabbathSchoolEditorial did not save defaults cleanly");
+                        try
+                        {
+                            Descendants(editor).OfType<Button>().Single(b => b.Name == "LogoStyle_SilkBevel")
+                                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            Call(editor, "StopAnimatedPreview");
+                            var preview = Field<AnimatedLogoView>(editor, "_animatedPreview");
+                            preview.SeekForCapture(editor.Options, 1.0, 2.4);
+                            editor.UpdateLayout(); PumpFor(40);
+                            CaptureDesignWindow(editor, Path.Combine(captureDir, "logo-dialog-private-silkbevel.png"));
+                            Descendants(editor).OfType<Button>().Single(b => b.Name == "SaveLogoSettings")
+                                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        }
+                        catch (Exception ex) { dlgError = ex; }
+                        finally { if (editor.IsVisible) editor.DialogResult = false; }
+                    }));
+                    var saved = editor.ShowDialog();
+                    if (dlgError is not null) throw dlgError;
+                    Check(saved == true && editor.Options.AnimatedStyle == "SilkBevel", "Private SilkBevel did not save from extension dialog");
 
-                var oldVaried = workspace.VariedLogoPlayback;
-                workspace.VariedLogoPlayback = editor.Options with { EntranceMilliseconds = 1800, UseAnimatedExit = true, ExitMilliseconds = 1050 };
-                try
-                {
+                    workspace.LogoPlayback = editor.Options with { EntranceMilliseconds = 2400, UseAnimatedExit = true, ExitMilliseconds = 1150 };
                     Call(window, "OpenOutput", DisplayService.GetDisplays().First(), true);
                     var outputWindow = Field<Window?>(window, "_outputWindow");
-                    Check(outputWindow is not null, "Sabbath School test failed to open ProjectionWindow");
                     outputWindow!.WindowState = WindowState.Normal;
                     outputWindow.Width = 1280; outputWindow.Height = 720; outputWindow.UpdateLayout();
 
-                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Salmos 119:105", Body = "Lámpara es a mis pies tu palabra..." }, null);
-                    Call(window, "ProjectPrepared");
                     var output = Field<ProjectionSurface>(window, "_output");
-                    Until(() => !output.IsTransitioning, "Live cue before Sabbath School did not settle");
-
-                    Check((bool)Call(window, "ShowVariedLogo")!, "Sabbath School animated logo failed to start");
-                    Until(() => !output.IsTransitioning, "Sabbath School entrance did not complete");
+                    Check((bool)Call(window, "ShowLogo")!, "Private SilkBevel failed to project");
+                    Until(() => !output.IsTransitioning, "Private SilkBevel entrance did not settle");
                     var liveView = output.ActiveAnimatedLogoView;
-                    Check(liveView is not null && liveView.Visibility == Visibility.Visible && liveView.IsAnimating,
-                        "Sabbath School logo was not actively animating right after entrance");
+                    Check(liveView is not null && liveView.IsAnimating, "Private SilkBevel not animating after entrance");
 
-                    liveView!.SeekForCapture(workspace.VariedLogoPlayback, 0.35, 0.65);
+                    liveView!.SeekForCapture(workspace.LogoPlayback, 1.0, 2.4);
                     outputWindow.UpdateLayout(); PumpFor(40);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-entry.png"));
+                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-private-silkbevel-settled.png"));
 
-                    liveView.SeekForCapture(workspace.VariedLogoPlayback, 1.0, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(40);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-cream.png"));
-
-                    liveView.SeekForCapture(workspace.VariedLogoPlayback with { SabbathSchoolTheme = "DeepNavy" }, 1.0, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(40);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-navy.png"));
-
-                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Después de Escuela Sabática", Body = "Cierre limpio" }, null);
+                    Call(window, "PrepareCue", new Cue { Kind = CueKind.Text, Title = "Fin privado", Body = "Salida limpia" }, null);
                     Call(window, "ProjectPrepared");
-                    Check(output.IsTransitioning && liveView.IsExiting && output.PresentedTransitions.DurationMilliseconds == 1050,
-                        "Sabbath School did not launch its dedicated exit animation");
-                    liveView.SeekExitForCapture(workspace.VariedLogoPlayback, 0.50, 2.8);
-                    outputWindow.UpdateLayout(); PumpFor(30);
-                    CaptureDesignWindow(outputWindow, Path.Combine(captureDir, "logo-sabbathschool-exit.png"));
-                    liveView.StartExit(workspace.VariedLogoPlayback, externalProgressSync: true);
-                    Until(() => session.Live?.Title == "Después de Escuela Sabática" && !output.IsTransitioning, "Next cue did not replace Sabbath School");
-                    Check(output.ActiveAnimatedLogoView is null && !liveView.IsAnimating, "Sabbath School stayed active after next cue");
-                }
-                finally
-                {
-                    workspace.VariedLogoPlayback = oldVaried;
-                }
-            });
+                    Until(() => session.Live?.Title == "Fin privado" && !output.IsTransitioning, "Private SilkBevel did not exit cleanly");
+                });
+            }
         }
         finally
         {

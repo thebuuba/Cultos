@@ -569,6 +569,7 @@
             <MenuItem Header="Pantallas y salida…" Click="DisplayClick"/>
             <MenuItem Header="Logo…" Click="LogoSettingsClick"/>
             <MenuItem Header="Transiciones…" Click="TransitionSettingsClick"/>
+            <MenuItem Header="Paquetes de logos y transiciones…" Click="PackageManagerClick"/>
             <MenuItem Header="Stream Deck">
               <MenuItem x:Name="StreamDeckPluginEnabledMenu" Header="Integración nativa con Elgato" IsCheckable="True" Click="ToggleStreamDeckPluginClick"/>
               <MenuItem Header="Instalar plugin en Elgato…" Click="InstallStreamDeckPluginClick"/>
@@ -885,7 +886,7 @@
                         <Button x:Name="OutputSkipBackButton" Click="OutputSkipBackClick" Style="{StaticResource PlayerButton}" Width="28" Height="28" MinHeight="28" Foreground="#DEDEDF" ToolTip="Retroceder 10 segundos" AutomationProperties.Name="Retroceder 10 segundos"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M3 11 A9 9 0 1 0 5.7 5.7 L3 8 M3 3V8H8" Stroke="#DEDEDF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
                         <Button x:Name="OutputSkipForwardButton" Click="OutputSkipForwardClick" Style="{StaticResource PlayerButton}" Width="28" Height="28" MinHeight="28" Foreground="#DEDEDF" ToolTip="Avanzar 10 segundos" AutomationProperties.Name="Avanzar 10 segundos"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M21 11 A9 9 0 1 1 18.3 5.7 L21 8 M21 3V8H16" Stroke="#DEDEDF" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
                       </StackPanel>
-                      <Button Grid.Column="1" Width="28" Height="28" MinHeight="28" x:Name="MuteButton" Content="&#xE767;" Style="{StaticResource PlayerButton}" Foreground="White" Click="ToggleMuteClick" MouseEnter="PlayerVolumeMouseEnter" MouseLeave="PlayerVolumeMouseLeave" GotKeyboardFocus="PlayerVolumeMouseEnter" ToolTip="Silenciar · Pasa el cursor para ajustar el volumen" AutomationProperties.Name="Silenciar el programa"/>
+                      <Button Grid.Column="1" Width="28" Height="28" MinHeight="28" x:Name="MuteButton" Content="&#xE767;" Style="{StaticResource PlayerButton}" Foreground="White" Click="ToggleMuteClick" MouseEnter="PlayerVolumeMouseEnter" MouseLeave="PlayerVolumeMouseLeave" GotKeyboardFocus="PlayerVolumeGotKeyboardFocus" ToolTip="Silenciar · Pasa el cursor para ajustar el volumen" AutomationProperties.Name="Silenciar el programa"/>
                       <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="5,0,0,0">
                         <TextBlock x:Name="TimeText" Text="0:00" Style="{StaticResource PlayerTime}" FontSize="10" FontWeight="SemiBold" Foreground="White"/>
                         <TextBlock Text=" / " Style="{StaticResource PlayerTime}" FontSize="10" Foreground="#A0A0A3"/>
@@ -893,8 +894,8 @@
                       </StackPanel>
                       <Button x:Name="PlayerFullscreenButton" Grid.Column="3" Click="PlayerFullscreenClick" Style="{StaticResource PlayerButton}" Width="28" Height="28" MinHeight="28" Foreground="White" ToolTip="Pantalla completa" AutomationProperties.Name="Abrir reproductor a pantalla completa"><Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M8 3H3V8 M16 3H21V8 M21 16V21H16 M3 16V21H8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
                     </Grid>
-                    <Popup x:Name="PlayerVolumePopup" Placement="Top" PlacementTarget="{Binding ElementName=MuteButton}" AllowsTransparency="True" StaysOpen="False" VerticalOffset="0">
-                      <Border Background="#EE151618" CornerRadius="8" Padding="10,5" MouseLeave="PlayerVolumeMouseLeave"><Slider x:Name="VolumeSlider" Width="100" Minimum="0" Maximum="100" Value="80" Foreground="{StaticResource AccentBrush}" Background="#66676A6D" IsMoveToPointEnabled="True" ValueChanged="VolumeChanged" ToolTip="Volumen del programa" AutomationProperties.Name="Volumen del programa"/></Border>
+                    <Popup x:Name="PlayerVolumePopup" Placement="Top" PlacementTarget="{Binding ElementName=MuteButton}" AllowsTransparency="True" StaysOpen="True" VerticalOffset="0">
+                      <Border Background="#EE151618" CornerRadius="8" Padding="10,5" MouseEnter="PlayerVolumeMouseEnter" MouseLeave="PlayerVolumeMouseLeave"><Slider x:Name="VolumeSlider" Width="100" Minimum="0" Maximum="100" Value="80" Foreground="{StaticResource AccentBrush}" Background="#66676A6D" IsMoveToPointEnabled="True" ValueChanged="VolumeChanged" ToolTip="Volumen del programa" AutomationProperties.Name="Volumen del programa"/></Border>
                     </Popup>
                     <StackPanel Visibility="Collapsed">
                       <Button x:Name="RestartOutputButton" Click="RestartClick"/>

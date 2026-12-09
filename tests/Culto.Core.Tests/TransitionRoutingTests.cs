@@ -171,17 +171,24 @@ public sealed class TransitionRoutingTests
         Assert.Equal(2400, resolved.Options.DurationMilliseconds);
         Assert.Equal("Logo animado", resolved.EffectLabel);
 
-        var jaOpts = new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "JaPaperCraft", EntranceMilliseconds = 2050 };
-        var jaResolved = TransitionResolver.Resolve(SystemDefault, [], routing, logoOptions: jaOpts, logo: true);
-        Assert.Equal("Dissolve", jaResolved.Options.Kind);
-        Assert.Equal(2050, jaResolved.Options.DurationMilliseconds);
-        Assert.Equal("Logo JA", jaResolved.EffectLabel);
+        var prevLabelResolver = TransitionResolver.AnimatedLogoLabelResolver;
+        var prevEntranceResolver = LogoPlaybackOptions.EffectiveEntranceResolver;
+        try
+        {
+            TransitionResolver.AnimatedLogoLabelResolver = id => id == "web:custom" ? "Mi Logo HTML" : null;
+            LogoPlaybackOptions.EffectiveEntranceResolver = o => o.AnimatedStyle == "web:custom" ? 3100 : o.EntranceMilliseconds;
 
-        var ssOpts = new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "SabbathSchoolEditorial", EntranceMilliseconds = 1900 };
-        var ssResolved = TransitionResolver.Resolve(SystemDefault, [], routing, logoOptions: ssOpts, logo: true);
-        Assert.Equal("Dissolve", ssResolved.Options.Kind);
-        Assert.Equal(1900, ssResolved.Options.DurationMilliseconds);
-        Assert.Equal("Escuela Sabática", ssResolved.EffectLabel);
+            var webOpts = new LogoPlaybackOptions { Mode = "Animated", AnimatedStyle = "web:custom", EntranceMilliseconds = 2400 };
+            var webResolved = TransitionResolver.Resolve(SystemDefault, [], routing, logoOptions: webOpts, logo: true);
+            Assert.Equal("Dissolve", webResolved.Options.Kind);
+            Assert.Equal(3100, webResolved.Options.DurationMilliseconds);
+            Assert.Equal("Mi Logo HTML", webResolved.EffectLabel);
+        }
+        finally
+        {
+            TransitionResolver.AnimatedLogoLabelResolver = prevLabelResolver;
+            LogoPlaybackOptions.EffectiveEntranceResolver = prevEntranceResolver;
+        }
     }
 
     [Fact]
