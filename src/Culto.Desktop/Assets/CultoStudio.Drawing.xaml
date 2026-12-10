@@ -1,31 +1,43 @@
-<!-- CultoPro: a spectrum ring around a color projection screen. -->
+<!-- Luxon: prisma óptico cristal claro. -->
 <DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
   <DrawingImage.Drawing>
     <DrawingGroup>
       <GeometryDrawing Brush="Transparent" Geometry="M0,0 H256 V256 H0 Z" />
-      <GeometryDrawing Brush="#35BDF2" Geometry="M128,18 A110,110 0 0 1 205.782,50.218 L191.64,64.36 A90,90 0 0 0 128,38 Z" />
-      <GeometryDrawing Brush="#5375F6" Geometry="M205.782,50.218 A110,110 0 0 1 238,128 L218,128 A90,90 0 0 0 191.64,64.36 Z" />
-      <GeometryDrawing Brush="#9A63E8" Geometry="M238,128 A110,110 0 0 1 205.782,205.782 L191.64,191.64 A90,90 0 0 0 218,128 Z" />
-      <GeometryDrawing Brush="#ED67A0" Geometry="M205.782,205.782 A110,110 0 0 1 128,238 L128,218 A90,90 0 0 0 191.64,191.64 Z" />
-      <GeometryDrawing Brush="#F59A51" Geometry="M128,238 A110,110 0 0 1 50.218,205.782 L64.36,191.64 A90,90 0 0 0 128,218 Z" />
-      <GeometryDrawing Brush="#F3CA55" Geometry="M50.218,205.782 A110,110 0 0 1 18,128 L38,128 A90,90 0 0 0 64.36,191.64 Z" />
-      <GeometryDrawing Brush="#8DCF72" Geometry="M18,128 A110,110 0 0 1 50.218,50.218 L64.36,64.36 A90,90 0 0 0 38,128 Z" />
-      <GeometryDrawing Brush="#34C5B5" Geometry="M50.218,50.218 A110,110 0 0 1 128,18 L128,38 A90,90 0 0 0 64.36,64.36 Z" />
-      <GeometryDrawing Brush="#EDF4FF">
-        <GeometryDrawing.Geometry><RectangleGeometry Rect="59,81,138,94" RadiusX="14" RadiusY="14" /></GeometryDrawing.Geometry>
+      <GeometryDrawing>
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#FFFFFF" Offset="0" />
+            <GradientStop Color="#E2ECF9" Offset="1" />
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Pen>
+          <Pen Brush="#C2D6EE" Thickness="2" />
+        </GeometryDrawing.Pen>
+        <GeometryDrawing.Geometry>
+          <RectangleGeometry Rect="16,16,224,224" RadiusX="54" RadiusY="54" />
+        </GeometryDrawing.Geometry>
       </GeometryDrawing>
       <GeometryDrawing>
         <GeometryDrawing.Brush>
-          <LinearGradientBrush StartPoint="0,1" EndPoint="1,0">
-            <GradientStop Color="#34C5B5" Offset="0" />
-            <GradientStop Color="#35BDF2" Offset="0.32" />
-            <GradientStop Color="#7466EB" Offset="0.65" />
-            <GradientStop Color="#ED67A0" Offset="1" />
+          <RadialGradientBrush Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+            <GradientStop Color="#5256BEFF" Offset="0" />
+            <GradientStop Color="#0056BEFF" Offset="1" />
+          </RadialGradientBrush>
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Geometry>
+          <EllipseGeometry Center="128,128" RadiusX="76" RadiusY="76" />
+        </GeometryDrawing.Geometry>
+      </GeometryDrawing>
+      <GeometryDrawing Brush="#0F213B" Geometry="M 58,128 L 128,58 L 152,82 L 136,98 L 128,90 L 90,128 L 98,136 L 82,152 Z" />
+      <GeometryDrawing Geometry="M 198,128 L 128,198 L 104,174 L 120,158 L 128,166 L 166,128 L 158,120 L 174,104 Z">
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#38A8FF" Offset="0" />
+            <GradientStop Color="#0D73E8" Offset="1" />
           </LinearGradientBrush>
         </GeometryDrawing.Brush>
-        <GeometryDrawing.Geometry><RectangleGeometry Rect="67,89,122,78" RadiusX="7" RadiusY="7" /></GeometryDrawing.Geometry>
       </GeometryDrawing>
-      <GeometryDrawing Brush="#EDF4FF" Geometry="M122,175 H134 V187 H150 Q154,187 154,191 Q154,195 150,195 H106 Q102,195 102,191 Q102,187 106,187 H122 Z" />
+      <GeometryDrawing Brush="#0D73E8" Geometry="M 128,94 Q 128,128 162,128 Q 128,128 128,162 Q 128,128 94,128 Q 128,128 128,94 Z" />
     </DrawingGroup>
   </DrawingImage.Drawing>
 </DrawingImage>

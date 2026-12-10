@@ -112,4 +112,27 @@ public class CultoPackageManifestTests
         Assert.Equal("true", roundTrip.GetExtensionSetting("audioFull"));
         Assert.Equal("false", roundTrip.GetExtensionSetting("audioLogoOnly"));
     }
+
+    [Fact]
+    public void ExtractZipSafelyRejectsReservedWindowsDeviceNames()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "culto-zip-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var zipPath = Path.Combine(tempRoot, "reserved.zip");
+            using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var entry = zip.CreateEntry("sub/CON.txt");
+                using var writer = new StreamWriter(entry.Open());
+                writer.Write("blocked");
+            }
+            var outDir = Path.Combine(tempRoot, "out");
+            Assert.Throws<InvalidDataException>(() => CultoPackageArchive.ExtractZipSafely(zipPath, outDir));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }

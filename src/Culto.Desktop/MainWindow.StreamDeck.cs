@@ -34,7 +34,7 @@ public partial class MainWindow
         var requested = sender is MenuItem menu ? menu.IsChecked : !_workspace.StreamDeckEnabled;
         _workspace.StreamDeckEnabled = requested;
         ApplyStreamDeckSettings(); SaveWorkspace();
-        if (_streamDeckHotkeys?.IsEnabled == true) SetStatus("Stream Deck activo: F13 a F24 controlan CultoPro en segundo plano.");
+        if (_streamDeckHotkeys?.IsEnabled == true) SetStatus("Stream Deck activo: F13 a F24 controlan Luxon en segundo plano.");
         else if (!requested) SetStatus("Stream Deck desactivado.");
     }
 
@@ -66,7 +66,7 @@ public partial class MainWindow
         "F13 · Proyectar preparado\nF14 · Anterior\nF15 · Siguiente\nF16 · Logo\nF17 · Negro\n" +
         "F18 · Pausar / continuar\nF19 · Reiniciar\nF20 · Volumen −5\nF21 · Volumen +5\n" +
         "F22 · Volver al contenido\nF23 · Escena YouTube\nF24 · Escena imagen\n\n" +
-        "Activa el control en Configuración → Stream Deck. Funciona mientras CultoPro está abierto, aunque uses otra aplicación. " +
+        "Activa el control en Configuración → Stream Deck. Funciona mientras Luxon está abierto, aunque uses otra aplicación. " +
         "La reproducción de YouTube se controla desde Chrome. Las escenas usan el contenido configurado en la PC.",
         "Configurar Stream Deck", MessageBoxButton.OK, MessageBoxImage.Information);
 

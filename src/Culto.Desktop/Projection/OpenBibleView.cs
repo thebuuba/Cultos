@@ -60,6 +60,7 @@ internal sealed class OpenBibleView : UserControl
 
     private static BitmapSource? _baseArtwork;
     private static bool _artworkAttempted;
+    private static (string Key, BitmapSource Bitmap, int PageBlockStart, Dictionary<int, Rect> VerseRects)? _sharedSpreadCache;
 
     private readonly Viewbox _viewbox;
     private readonly Grid _stage;
@@ -109,6 +110,7 @@ internal sealed class OpenBibleView : UserControl
     private bool _showingPreviousHero;
 
     private readonly Stopwatch _clock = new();
+    private readonly VSyncFrameLoop _frameLoop;
     private bool _animating;
     private OpenBibleMotionMode _motionMode = OpenBibleMotionMode.OpenAndSearch;
     private int _flipDirection = 1;
@@ -146,12 +148,13 @@ internal sealed class OpenBibleView : UserControl
             IsHitTestVisible = false,
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new ScaleTransform(1.22, 1.22),
-            Effect = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance }
+            Effect = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance },
+            CacheMode = new BitmapCache()
         };
 
         _spreadBlur = new BlurEffect { Radius = 0, RenderingBias = RenderingBias.Performance };
-        _spreadImage = new Image { Width = StageWidth, Height = StageHeight, Stretch = Stretch.Fill, Effect = _spreadBlur };
-        RenderOptions.SetBitmapScalingMode(_spreadImage, BitmapScalingMode.HighQuality);
+        _spreadImage = new Image { Width = StageWidth, Height = StageHeight, Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(_spreadImage, BitmapScalingMode.Linear);
 
         _highlightCanvas = new Canvas { Width = StageWidth, Height = StageHeight, IsHitTestVisible = false };
         _highlightGlow = new Border
@@ -237,7 +240,7 @@ internal sealed class OpenBibleView : UserControl
         _heroVersion = CreateHeroText(26);
         _heroVersion.Margin = new Thickness(0, 16, 0, 0);
 
-        _heroWords = new StackPanel { Width = 1360, VerticalAlignment = VerticalAlignment.Center };
+        _heroWords = new StackPanel { Width = 1360, VerticalAlignment = VerticalAlignment.Center, CacheMode = new BitmapCache() };
         _heroWords.Children.Add(_heroBody);
         _heroWords.Children.Add(_heroReference);
         _heroWords.Children.Add(_heroVersion);
@@ -272,6 +275,7 @@ internal sealed class OpenBibleView : UserControl
             Child = _stage
         };
         Content = _viewbox;
+        _frameLoop = new VSyncFrameLoop(OnRenderTick);
         Unloaded += (_, _) => StopAnimation();
     }
 
@@ -296,6 +300,7 @@ internal sealed class OpenBibleView : UserControl
 
     public void SetPassage(Cue cue, BibleVisualStyle style)
     {
+        _stage.CacheMode = null;
         _cue = cue.Copy();
         _style = style.Normalize();
         _context = ResolveContext(_cue);
@@ -307,6 +312,7 @@ internal sealed class OpenBibleView : UserControl
         EnsureSpreadRendered();
         _targetMacroScale = ComputeAdaptiveMacroScale(_cue, _targetVerseRect);
         _previousMacroScale = _targetMacroScale;
+        _spreadImage.CacheMode = null;
         _spreadImage.Source = _newSpreadBitmap;
     }
 
@@ -322,11 +328,13 @@ internal sealed class OpenBibleView : UserControl
         EnsureHeroText(showPrevious: false);
         _spreadImage.Source = _newSpreadBitmap;
         RenderFrame(1.0);
+        _stage.CacheMode = new BitmapCache();
     }
 
     public void BeginAnimation(OpenBibleSnapshot? previous, bool forceFull = false)
     {
         StopAnimation();
+        _stage.CacheMode = null;
         if (_cue is null || _context is null) { ShowSettled(); return; }
 
         var now = DateTimeOffset.UtcNow;
@@ -410,12 +418,13 @@ internal sealed class OpenBibleView : UserControl
         RenderFrame(0);
         _animating = true;
         _clock.Restart();
-        CompositionTarget.Rendering += OnRenderTick;
+        _frameLoop.Start();
     }
 
     public void Seek(double progress, OpenBibleMotionMode? mode = null, int? flipDirection = null, OpenBibleSnapshot? previousSnapshot = null)
     {
         StopAnimation();
+        _stage.CacheMode = null;
         if (previousSnapshot is not null)
         {
             _previousSnapshot = previousSnapshot;
@@ -442,7 +451,7 @@ internal sealed class OpenBibleView : UserControl
         if (!_animating) return;
         _animating = false;
         _clock.Stop();
-        CompositionTarget.Rendering -= OnRenderTick;
+        _frameLoop.Stop();
     }
 
     private static double ComputeAdaptiveMacroScale(Cue cue, Rect verseRect)
@@ -558,13 +567,38 @@ internal sealed class OpenBibleView : UserControl
         }
     }
 
-    private void OnRenderTick(object? sender, EventArgs e)
+    private void SetSpreadBlur(double radius)
+    {
+        if (radius <= 0.05)
+        {
+            if (_spreadImage.Effect is not null) _spreadImage.Effect = null;
+            if (_spreadImage.CacheMode is not null) _spreadImage.CacheMode = null;
+            return;
+        }
+        bool radiusChanged = !ReferenceEquals(_spreadImage.Effect, _spreadBlur) || Math.Abs(_spreadBlur.Radius - radius) > 0.25;
+        if (radiusChanged)
+        {
+            if (_spreadImage.CacheMode is not null) _spreadImage.CacheMode = null;
+            _spreadBlur.Radius = radius;
+            if (!ReferenceEquals(_spreadImage.Effect, _spreadBlur)) _spreadImage.Effect = _spreadBlur;
+        }
+        else if (_spreadImage.CacheMode is null)
+        {
+            _spreadImage.CacheMode = new BitmapCache();
+        }
+    }
+
+    private void OnRenderTick()
     {
         if (!_animating) return;
         var p = _durationMs <= 1 ? 1.0 : Math.Clamp(_clock.Elapsed.TotalMilliseconds / _durationMs, 0, 1);
         _progress = p;
         RenderFrame(p);
-        if (p >= 1.0) StopAnimation();
+        if (p >= 1.0)
+        {
+            StopAnimation();
+            _stage.CacheMode = new BitmapCache();
+        }
     }
 
     private void RenderFrame(double p)
@@ -599,7 +633,10 @@ internal sealed class OpenBibleView : UserControl
         bool revealTarget = flipT >= 0.999 || paced >= Math.Max(1, _flipCount) - 0.52;
         var activeSpread = revealTarget ? _newSpreadBitmap : (_introSpreadBitmap ?? _newSpreadBitmap);
         if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
+        {
+            _spreadImage.CacheMode = null;
             _spreadImage.Source = activeSpread;
+        }
 
         UpdatePageFlipVisual(flipT, flipping, singleTurn: false);
 
@@ -625,7 +662,7 @@ internal sealed class OpenBibleView : UserControl
         ApplyCamera(scale, tilt, focusX, focusY);
 
         double blurT = EaseInOutCubic(Range(p, 0.60, 0.94));
-        _spreadBlur.Radius = Lerp(0, 5.4, blurT);
+        SetSpreadBlur(Lerp(0, 5.4, blurT));
 
         double scrimMax = ScrimMaxOpacity();
         _themeScrim.Opacity = Lerp(0.08, scrimMax, EaseInOutCubic(Range(p, 0.56, 0.93)));
@@ -655,7 +692,10 @@ internal sealed class OpenBibleView : UserControl
         bool useNewSpread = flipT >= 0.44;
         var activeSpread = useNewSpread ? _newSpreadBitmap : prev.SpreadBitmap;
         if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
+        {
+            _spreadImage.CacheMode = null;
             _spreadImage.Source = activeSpread;
+        }
 
         double liftT = EaseInOutCubic(Range(p, 0.00, 0.26));
         double glideT = EaseInOutSine(Range(p, 0.24, 0.64));
@@ -699,7 +739,7 @@ internal sealed class OpenBibleView : UserControl
 
         double outBlur = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
         double inBlur = EaseInOutCubic(Range(p, 0.64, 0.94));
-        _spreadBlur.Radius = Lerp(0.6, 5.4, Math.Max(outBlur, inBlur));
+        SetSpreadBlur(Lerp(0.6, 5.4, Math.Max(outBlur, inBlur)));
 
         double outScrim = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
         double inScrim = EaseInOutCubic(Range(p, 0.62, 0.94));
@@ -742,7 +782,10 @@ internal sealed class OpenBibleView : UserControl
         bool useNewSpread = p >= swapThreshold;
         var activeSpread = useNewSpread ? _newSpreadBitmap : prev.SpreadBitmap;
         if (activeSpread is not null && !ReferenceEquals(_spreadImage.Source, activeSpread))
+        {
+            _spreadImage.CacheMode = null;
             _spreadImage.Source = activeSpread;
+        }
 
         double pullT = EaseInOutCubic(Range(p, 0.00, 0.28));
         double dollyT = EaseInOutSine(Range(p, 0.28, 0.66));
@@ -786,7 +829,7 @@ internal sealed class OpenBibleView : UserControl
 
         double outBlur = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
         double inBlur = EaseInOutCubic(Range(p, 0.68, 0.95));
-        _spreadBlur.Radius = 5.4 * Math.Max(outBlur, inBlur);
+        SetSpreadBlur(5.4 * Math.Max(outBlur, inBlur));
 
         double outScrim = 1.0 - EaseOutCubic(Range(p, 0.02, 0.24));
         double inScrim = EaseInOutCubic(Range(p, 0.66, 0.95));
@@ -819,7 +862,10 @@ internal sealed class OpenBibleView : UserControl
     {
         var spread = _activeGlideSpread ?? _newSpreadBitmap;
         if (spread is not null && !ReferenceEquals(_spreadImage.Source, spread))
+        {
+            _spreadImage.CacheMode = null;
             _spreadImage.Source = spread;
+        }
 
         _flipCanvas.Visibility = Visibility.Collapsed;
         // Pure smooth physical pan across the same page or across columns, linearly adapting macro scale with zero zoom dip.
@@ -832,7 +878,7 @@ internal sealed class OpenBibleView : UserControl
 
         double smoothScale = Lerp(_previousMacroScale, _targetMacroScale, moveT);
         ApplyCamera(smoothScale, -1.45, activeRect.X + activeRect.Width * 0.5, activeRect.Y + activeRect.Height * 0.5);
-        _spreadBlur.Radius = 5.4;
+        SetSpreadBlur(5.4);
 
         UpdateHighlightVisual(activeRect, 1.0, 1.0, 0.55);
 
@@ -1296,6 +1342,25 @@ internal sealed class OpenBibleView : UserControl
         if (key == _spreadCacheKey && _newSpreadBitmap is not null) return;
         _spreadCacheKey = key;
 
+        var verses = BuildDisplayVerses(_context, _cue);
+        int targetIdx = verses.FindIndex(v => v.Verse <= _context.VerseStart && v.EndVerse >= _context.VerseStart);
+        if (targetIdx < 0) targetIdx = verses.FindIndex(v => v.Verse >= _context.VerseStart);
+        if (targetIdx < 0) targetIdx = 0;
+        int rightStartIdx = (targetIdx / VersesPerPageBlock) * VersesPerPageBlock;
+
+        var blockKey = _context.ChapterVerses.Count > 0
+            ? $"{_context.Book}|{_context.Chapter}|{rightStartIdx}|{_style.OpenBibleTheme}|{_cue.Version}|{verses.Count}"
+            : null;
+        if (blockKey is not null && _sharedSpreadCache is { } cached && cached.Key == blockKey
+            && TryGetUnionRect(cached.VerseRects, _context.VerseStart, _context.VerseEnd, out var cachedRect))
+        {
+            _newSpreadBitmap = cached.Bitmap;
+            _pageBlockStart = cached.PageBlockStart;
+            _verseRects = new Dictionary<int, Rect>(cached.VerseRects);
+            _targetVerseRect = cachedRect;
+            return;
+        }
+
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())
         {
@@ -1310,7 +1375,7 @@ internal sealed class OpenBibleView : UserControl
             else if (_style.OpenBibleTheme == "Parchment")
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(28, 184, 128, 52)), null, new Rect(0, 0, StageWidth, StageHeight));
 
-            _targetVerseRect = DrawPrintedPages(dc, _context, _cue, out _pageBlockStart, out _verseRects);
+            _targetVerseRect = DrawPrintedPages(dc, _context, verses, rightStartIdx, out _pageBlockStart, out _verseRects);
 
             var leftGutterShadow = new LinearGradientBrush(
                 Color.FromArgb(0, 32, 20, 10),
@@ -1329,9 +1394,22 @@ internal sealed class OpenBibleView : UserControl
         rtb.Render(visual);
         rtb.Freeze();
         _newSpreadBitmap = rtb;
+        if (blockKey is not null)
+            _sharedSpreadCache = (blockKey, rtb, _pageBlockStart, new Dictionary<int, Rect>(_verseRects));
     }
 
-    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, Cue cue, out int pageBlockStart, out Dictionary<int, Rect> verseRects)
+    private static bool TryGetUnionRect(IReadOnlyDictionary<int, Rect> verseRects, int start, int end, out Rect union)
+    {
+        union = Rect.Empty;
+        for (int v = start; v <= end; v++)
+        {
+            if (!verseRects.TryGetValue(v, out var rect)) return false;
+            union = union.IsEmpty ? rect : Rect.Union(union, rect);
+        }
+        return !union.IsEmpty && union.Width >= 10;
+    }
+
+    private static Rect DrawPrintedPages(DrawingContext dc, BiblePageContext ctx, List<BiblePageVerse> verses, int rightStartIdx, out int pageBlockStart, out Dictionary<int, Rect> verseRects)
     {
         verseRects = [];
         var serif = new FontFamily("Georgia");
@@ -1370,16 +1448,10 @@ internal sealed class OpenBibleView : UserControl
             new Rect(RightPrintRect.Left + rightColW + colGap, bodyTop, rightColW, bodyBottom - bodyTop)
         };
 
-        var verses = BuildDisplayVerses(ctx, cue);
-        int targetIdx = verses.FindIndex(v => v.Verse <= ctx.VerseStart && v.EndVerse >= ctx.VerseStart);
-        if (targetIdx < 0) targetIdx = verses.FindIndex(v => v.Verse >= ctx.VerseStart);
-        if (targetIdx < 0) targetIdx = 0;
-
         const double fontSize = 11.4;
         const double lineHeight = 15.8;
 
         // Anchor each page on stable 14-verse blocks spanning both right columns so consecutive verses stay at exact printed coordinates.
-        int rightStartIdx = (targetIdx / VersesPerPageBlock) * VersesPerPageBlock;
         pageBlockStart = rightStartIdx;
         int leftStartIdx = Math.Max(0, rightStartIdx - VersesPerPageBlock);
 

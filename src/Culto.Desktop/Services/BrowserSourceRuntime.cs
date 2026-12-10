@@ -14,6 +14,9 @@ public static class BrowserSourceRuntime
         if (_initialized) return;
         var settings = new CefSettings { BackgroundColor = 0, WindowlessRenderingEnabled = true };
         settings.CefCommandLineArgs["autoplay-policy"] = "no-user-gesture-required";
+        settings.CefCommandLineArgs["enable-gpu-rasterization"] = "1";
+        settings.CefCommandLineArgs["enable-zero-copy"] = "1";
+        settings.CefCommandLineArgs["ignore-gpu-blocklist"] = "1";
         // Application owns shutdown after disposing every output and preview view.
         CefSharpSettings.ShutdownOnExit = false;
         if (!Cef.Initialize(settings, performDependencyCheck: true, browserProcessHandler: null))

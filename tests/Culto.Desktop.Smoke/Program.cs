@@ -27,8 +27,11 @@ internal static partial class Program
     private static void SetField(object instance, string name, object? value) => instance.GetType().GetField(name, Private)!.SetValue(instance, value);
     private static void Wait(Task task)
     {
+        if (task.IsCompleted) { task.GetAwaiter().GetResult(); return; }
+        var dispatcher = Dispatcher.CurrentDispatcher;
         var frame = new DispatcherFrame();
-        task.ContinueWith(_ => Dispatcher.CurrentDispatcher.BeginInvoke(() => frame.Continue = false), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+        task.ContinueWith(_ => dispatcher.BeginInvoke(() => frame.Continue = false),
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         Dispatcher.PushFrame(frame);
         task.GetAwaiter().GetResult();
     }

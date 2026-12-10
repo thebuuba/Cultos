@@ -576,6 +576,11 @@ public sealed partial class TransitionDialog
 
     private void ResetRoutingRules()
     {
+        bool hasRules = CountActiveRoutingRules() > 0
+            || _sceneTilesDraft?.Any(s => !string.IsNullOrWhiteSpace(s.TransitionPresetId)) == true;
+        if (hasRules && !DarkMessageDialog.Confirm(this, "Quitar reglas",
+                "¿Quitar todas las transiciones por escena configuradas?", "Quitar todas", destructive: true))
+            return;
         _routingDraft = new TransitionRouting { Enabled = _routingDraft.Enabled };
         if (_sceneTilesDraft is not null)
             for (var i = 0; i < _sceneTilesDraft.Count; i++)

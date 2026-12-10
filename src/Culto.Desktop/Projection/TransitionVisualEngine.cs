@@ -221,6 +221,29 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         }
     }
 
+    private static void ApplyScaleTransform(FrameworkElement element, double scaleX, double scaleY)
+    {
+        if (element.RenderTransform is ScaleTransform existing && !existing.IsFrozen)
+        {
+            existing.ScaleX = scaleX;
+            existing.ScaleY = scaleY;
+            return;
+        }
+        element.RenderTransformOrigin = new Point(0.5, 0.5);
+        element.RenderTransform = new ScaleTransform(scaleX, scaleY);
+    }
+
+    private static void ApplyTranslateTransform(FrameworkElement element, double x, double y)
+    {
+        if (element.RenderTransform is TranslateTransform existing && !existing.IsFrozen)
+        {
+            existing.X = x;
+            existing.Y = y;
+            return;
+        }
+        element.RenderTransform = new TranslateTransform(x, y);
+    }
+
     private static void ApplySlide(FrameworkElement outgoing, FrameworkElement incoming, double progress, double width, double height, string direction)
     {
         var eased = EaseInOutCubic(progress);
@@ -233,8 +256,8 @@ internal sealed partial class TransitionVisualEngine : IDisposable
             "Down" => (0.0, height),
             _ => (-width, 0.0)
         };
-        outgoing.RenderTransform = new TranslateTransform(dx * eased, dy * eased);
-        incoming.RenderTransform = new TranslateTransform(-dx * (1 - eased), -dy * (1 - eased));
+        ApplyTranslateTransform(outgoing, dx * eased, dy * eased);
+        ApplyTranslateTransform(incoming, -dx * (1 - eased), -dy * (1 - eased));
     }
 
     private static void ApplySwipe(FrameworkElement outgoing, FrameworkElement incoming, double progress, string direction, string swipeMode)
@@ -281,9 +304,8 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         var eased = SmoothStep(progress);
         outgoing.Opacity = 1 - progress;
         incoming.Opacity = 1;
-        outgoing.RenderTransformOrigin = incoming.RenderTransformOrigin = new Point(0.5, 0.5);
-        outgoing.RenderTransform = new ScaleTransform(1 + 0.12 * eased, 1 + 0.12 * eased);
-        incoming.RenderTransform = new ScaleTransform(0.88 + 0.12 * eased, 0.88 + 0.12 * eased);
+        ApplyScaleTransform(outgoing, 1 + 0.12 * eased, 1 + 0.12 * eased);
+        ApplyScaleTransform(incoming, 0.88 + 0.12 * eased, 0.88 + 0.12 * eased);
     }
 
     private void ApplyFadeToColor(FrameworkElement outgoing, FrameworkElement incoming, double progress, FadeToColorOptions options)
@@ -412,17 +434,32 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         {
             // Cinema Rack Focus: outgoing blurs out while incoming pulls sharply into focus.
             var maxRadius = 32.0 * intensity * scaleFactor;
-            _outgoingBlur.Radius = Math.Clamp(progress * 1.4, 0, 1) * maxRadius;
-            _incomingBlur.Radius = Math.Clamp((1 - progress) * 1.4, 0, 1) * maxRadius;
-            outgoing.Effect = _outgoingBlur;
-            incoming.Effect = _incomingBlur;
+            var outRadius = Math.Clamp(progress * 1.4, 0, 1) * maxRadius;
+            var inRadius = Math.Clamp((1 - progress) * 1.4, 0, 1) * maxRadius;
+            if (outRadius > 0.15)
+            {
+                _outgoingBlur.Radius = outRadius;
+                if (!ReferenceEquals(outgoing.Effect, _outgoingBlur)) outgoing.Effect = _outgoingBlur;
+            }
+            else if (outgoing.Effect is not null)
+            {
+                outgoing.Effect = null;
+            }
+            if (inRadius > 0.15)
+            {
+                _incomingBlur.Radius = inRadius;
+                if (!ReferenceEquals(incoming.Effect, _incomingBlur)) incoming.Effect = _incomingBlur;
+            }
+            else if (incoming.Effect is not null)
+            {
+                incoming.Effect = null;
+            }
             var eased = SmoothStep(progress);
             outgoing.Opacity = 1 - eased;
             incoming.Opacity = 1;
-            outgoing.RenderTransformOrigin = incoming.RenderTransformOrigin = new Point(0.5, 0.5);
             var zoomAmt = 0.045 * intensity;
-            outgoing.RenderTransform = new ScaleTransform(1 + zoomAmt * eased, 1 + zoomAmt * eased);
-            incoming.RenderTransform = new ScaleTransform(1 + zoomAmt * (1 - eased), 1 + zoomAmt * (1 - eased));
+            ApplyScaleTransform(outgoing, 1 + zoomAmt * eased, 1 + zoomAmt * eased);
+            ApplyScaleTransform(incoming, 1 + zoomAmt * (1 - eased), 1 + zoomAmt * (1 - eased));
         }
     }
 
@@ -450,9 +487,8 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         var blendT = SmoothStep(Math.Clamp((progress - 0.18) / 0.64, 0, 1));
         outgoing.Opacity = 1 - blendT;
         incoming.Opacity = 1;
-        outgoing.RenderTransformOrigin = incoming.RenderTransformOrigin = new Point(0.5, 0.5);
-        outgoing.RenderTransform = new ScaleTransform(1 + 0.03 * progress, 1 + 0.03 * progress);
-        incoming.RenderTransform = new ScaleTransform(1.03 - 0.03 * progress, 1.03 - 0.03 * progress);
+        ApplyScaleTransform(outgoing, 1 + 0.03 * progress, 1 + 0.03 * progress);
+        ApplyScaleTransform(incoming, 1.03 - 0.03 * progress, 1.03 - 0.03 * progress);
 
         // 1. Warm bloom veil
         var veilBrush = new SolidColorBrush(Color.FromArgb((byte)Math.Round(Math.Clamp(peak * 0.58 * intensity, 0, 0.85) * 255),
@@ -498,7 +534,7 @@ internal sealed partial class TransitionVisualEngine : IDisposable
         _lightLeakFlare.Fill = flareBrush;
         _lightLeakFlare.Opacity = peak;
         var flareTravel = (progress - 0.5) * diag * 0.7;
-        _lightLeakFlare.RenderTransform = new TranslateTransform(-Math.Cos(rad) * flareTravel * 0.6, -Math.Sin(rad) * flareTravel * 0.6);
+        ApplyTranslateTransform(_lightLeakFlare, -Math.Cos(rad) * flareTravel * 0.6, -Math.Sin(rad) * flareTravel * 0.6);
     }
 
     private void BuildSplitVisuals()

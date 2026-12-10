@@ -6,6 +6,7 @@ namespace Culto.MoveHost;
 internal sealed class ObsRuntime : IDisposable
 {
     private readonly List<nint> _searchDirectories = [];
+    private readonly string? _configDirectory;
     private bool _started;
     public string Root { get; }
     public ObsRuntime(string root, int width, int height, bool captureOnly = false)
@@ -28,9 +29,11 @@ internal sealed class ObsRuntime : IDisposable
             var winrt = captureOnly ? NativeLibrary.Load(RequiredFile("bin", "64bit", "libobs-winrt.dll")) : 0;
             NativeLibrary.SetDllImportResolver(typeof(ObsNative).Assembly,
                 (name, _, _) => name == ObsNative.Library ? library : name == ObsWinrtNative.Library ? winrt : 0);
-            var config = Path.Combine(Path.GetTempPath(), "CultoMoveHost", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(config);
-            if (!ObsNative.obs_startup("en-US", config, 0)) throw new InvalidOperationException("obs_startup failed.");
+            var tempRoot = Path.Combine(Path.GetTempPath(), "CultoMoveHost");
+            CleanupStaleConfigs(tempRoot);
+            _configDirectory = Path.Combine(tempRoot, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_configDirectory);
+            if (!ObsNative.obs_startup("en-US", _configDirectory, 0)) throw new InvalidOperationException("obs_startup failed.");
             _started = true;
             var dataPath = Path.Combine(Root, "data", "libobs");
             if (!Directory.Exists(dataPath)) throw new DirectoryNotFoundException(dataPath);
@@ -89,6 +92,26 @@ internal sealed class ObsRuntime : IDisposable
         if (_started) { _started = false; ObsNative.obs_shutdown(); }
         foreach (var cookie in _searchDirectories) RemoveDllDirectory(cookie);
         _searchDirectories.Clear();
+        if (!string.IsNullOrEmpty(_configDirectory))
+        {
+            try { if (Directory.Exists(_configDirectory)) Directory.Delete(_configDirectory, recursive: true); }
+            catch { }
+        }
+    }
+
+    private static void CleanupStaleConfigs(string tempRoot)
+    {
+        try
+        {
+            if (!Directory.Exists(tempRoot)) return;
+            var cutoff = DateTime.UtcNow.AddHours(-24);
+            foreach (var dir in Directory.EnumerateDirectories(tempRoot))
+            {
+                try { if (Directory.GetCreationTimeUtc(dir) < cutoff) Directory.Delete(dir, recursive: true); }
+                catch { }
+            }
+        }
+        catch { }
     }
     [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetDefaultDllDirectories(uint flags);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern nint AddDllDirectory(string path);

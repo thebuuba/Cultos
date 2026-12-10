@@ -141,7 +141,7 @@ internal sealed class CapturedApplicationAudio : IDisposable
                     nextDiscovery = clock.ElapsedMilliseconds + 500;
                 }
                 ApplyGains();
-                _wake.WaitOne(15);
+                _wake.WaitOne(_groups.Count == 0 && _sessions.Count == 0 ? Timeout.Infinite : 15);
             }
         }
         catch (Exception error)

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -15,6 +17,10 @@ namespace Culto.Desktop.Projection;
 internal sealed partial class TransitionVisualEngine
 {
     private static readonly ConcurrentDictionary<string, BitmapSource> LogoCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly byte[] StingerLumaAlphaLut = BuildStingerLumaAlphaLut();
+    private static readonly Color StingerDarkSlateColor = Color.FromRgb(23, 27, 34);
+    private static readonly SolidColorBrush StingerDarkSlateBrush = CreateFrozenSolidBrush(StingerDarkSlateColor);
+    private static readonly SolidColorBrush StingerLogoImageBgBrush = CreateFrozenSolidBrush(Color.FromArgb(205, 16, 20, 28));
 
     private Grid _stingerHost = null!;
     private Grid _stingerProcedural = null!;
@@ -26,6 +32,26 @@ internal sealed partial class TransitionVisualEngine
     private Border _stingerLogoBadge = null!;
     private Image _stingerLogoImage = null!;
     private Viewbox _stingerDefaultEmblem = null!;
+
+    private readonly ScaleTransform _stingerRingOuterScale = new(1, 1);
+    private readonly ScaleTransform _stingerRingInnerScale = new(1, 1);
+    private readonly ScaleTransform _stingerBadgeScale = new(1, 1);
+    private readonly TranslateTransform _stingerBadgeTranslate = new();
+    private readonly SkewTransform _stingerRibbonDarkSkew = new();
+    private readonly TranslateTransform _stingerRibbonDarkTranslate = new();
+    private readonly SkewTransform _stingerRibbonAccentSkew = new();
+    private readonly TranslateTransform _stingerRibbonAccentTranslate = new();
+    private readonly SkewTransform _stingerRibbonGlowSkew = new();
+    private readonly TranslateTransform _stingerRibbonGlowTranslate = new();
+
+    private Color _stingerCachedAccent;
+    private bool _stingerHasCachedAccent;
+    private SolidColorBrush? _stingerCachedAccentBrush;
+    private SolidColorBrush? _stingerCachedBadgeBorderBrush;
+    private SolidColorBrush? _stingerCachedRibbonGlowBrush;
+    private LinearGradientBrush? _stingerCachedSweepDarkBrush;
+    private LinearGradientBrush? _stingerCachedSweepAccentBrush;
+    private LinearGradientBrush? _stingerCachedSweepGlowBrush;
 
     // Optional video-file stinger layer (supports alpha or black-screen luma matte).
     private Image _stingerVideoImage = null!;
@@ -43,21 +69,62 @@ internal sealed partial class TransitionVisualEngine
         _stingerHost = new Grid { Visibility = Visibility.Collapsed, IsHitTestVisible = false, ClipToBounds = true };
         _stingerProcedural = new Grid { IsHitTestVisible = false, ClipToBounds = true };
 
-        _stingerRibbonDark = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _stingerRibbonAccent = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _stingerRibbonGlow = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _stingerRibbonDark = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new TransformGroup { Children = { _stingerRibbonDarkSkew, _stingerRibbonDarkTranslate } }
+        };
+        _stingerRibbonAccent = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new TransformGroup { Children = { _stingerRibbonAccentSkew, _stingerRibbonAccentTranslate } }
+        };
+        _stingerRibbonGlow = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new TransformGroup { Children = { _stingerRibbonGlowSkew, _stingerRibbonGlowTranslate } }
+        };
 
-        _stingerRingOuter = new Ellipse { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _stingerRingInner = new Ellipse { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _stingerRingOuter = new Ellipse
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = _stingerRingOuterScale
+        };
+        _stingerRingInner = new Ellipse
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = _stingerRingInnerScale
+        };
 
         _stingerLogoImage = new Image { Stretch = Stretch.Uniform };
-        RenderOptions.SetBitmapScalingMode(_stingerLogoImage, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(_stingerLogoImage, BitmapScalingMode.Linear);
 
-        // Clean built-in Eleva emblem when no church logo file is configured.
+        // Clean built-in Luxon emblem when no church logo file is configured.
         var emblemCanvas = new Canvas { Width = 64, Height = 64 };
         emblemCanvas.Children.Add(new System.Windows.Shapes.Path
         {
-            Data = Geometry.Parse("M 18,16 H 48 L 44,24 H 25 L 23,30 H 42 L 38,38 H 21 L 19,44 H 46 L 42,52 H 10 Z"),
+            Data = Geometry.Parse("M 7.5,32 L 32,7.5 L 40.4,15.9 L 34.8,21.5 L 32,18.7 L 18.7,32 L 21.5,34.8 L 15.9,40.4 Z"),
+            Fill = Brushes.White
+        });
+        emblemCanvas.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M 56.5,32 L 32,56.5 L 23.6,48.1 L 29.2,42.5 L 32,45.3 L 45.3,32 L 42.5,29.2 L 48.1,23.6 Z"),
+            Fill = Brushes.White,
+            Opacity = 0.82
+        });
+        emblemCanvas.Children.Add(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M 32,20 Q 32,32 44,32 Q 32,32 32,44 Q 32,32 20,32 Q 32,32 32,20 Z"),
             Fill = Brushes.White
         });
         _stingerDefaultEmblem = new Viewbox { Child = emblemCanvas, Stretch = Stretch.Uniform };
@@ -71,6 +138,9 @@ internal sealed partial class TransitionVisualEngine
             VerticalAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(24),
             Padding = new Thickness(18),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = new TransformGroup { Children = { _stingerBadgeScale, _stingerBadgeTranslate } },
+            CacheMode = new BitmapCache(),
             Child = badgeInner
         };
 
@@ -82,6 +152,7 @@ internal sealed partial class TransitionVisualEngine
         _stingerProcedural.Children.Add(_stingerLogoBadge);
 
         _stingerVideoImage = new Image { Stretch = Stretch.UniformToFill, Visibility = Visibility.Collapsed };
+        RenderOptions.SetBitmapScalingMode(_stingerVideoImage, BitmapScalingMode.Linear);
         _stingerHost.Children.Add(_stingerProcedural);
         _stingerHost.Children.Add(_stingerVideoImage);
         OverlayRoot.Children.Add(_stingerHost);
@@ -122,26 +193,62 @@ internal sealed partial class TransitionVisualEngine
         ApplyProceduralLogoStinger(progress, cut, width, height, options, logoPath);
     }
 
+    private void EnsureStingerProceduralBrushes(Color accent)
+    {
+        if (_stingerHasCachedAccent && _stingerCachedAccent == accent) return;
+        _stingerHasCachedAccent = true;
+        _stingerCachedAccent = accent;
+        var bright = BlendWithWhite(accent, 0.55);
+
+        _stingerCachedAccentBrush = CreateFrozenSolidBrush(accent);
+        _stingerCachedBadgeBorderBrush = CreateFrozenSolidBrush(Color.FromArgb(140, bright.R, bright.G, bright.B));
+        _stingerCachedRibbonGlowBrush = CreateFrozenSolidBrush(Color.FromArgb(200, bright.R, bright.G, bright.B));
+
+        var darkGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        darkGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, StingerDarkSlateColor.R, StingerDarkSlateColor.G, StingerDarkSlateColor.B), 0));
+        darkGrad.GradientStops.Add(new GradientStop(StingerDarkSlateColor, 0.18));
+        darkGrad.GradientStops.Add(new GradientStop(StingerDarkSlateColor, 0.82));
+        darkGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, StingerDarkSlateColor.R, StingerDarkSlateColor.G, StingerDarkSlateColor.B), 1));
+        darkGrad.Freeze();
+        _stingerCachedSweepDarkBrush = darkGrad;
+
+        var accentGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        accentGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 0));
+        accentGrad.GradientStops.Add(new GradientStop(accent, 0.5));
+        accentGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 1));
+        accentGrad.Freeze();
+        _stingerCachedSweepAccentBrush = accentGrad;
+
+        var glowGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0));
+        glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(220, bright.R, bright.G, bright.B), 0.5));
+        glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
+        glowGrad.Freeze();
+        _stingerCachedSweepGlowBrush = glowGrad;
+    }
+
     private void ApplyProceduralLogoStinger(double progress, double cut, double width, double height, StingerOptions options, string? logoPath)
     {
         var accent = ParseColor(options.AccentColor, Color.FromRgb(13, 115, 232));
-        var bright = BlendWithWhite(accent, 0.55);
-        var darkSlate = Color.FromRgb(23, 27, 34);
+        EnsureStingerProceduralBrushes(accent);
 
         // Configure logo visual once per path
         var logoBitmap = TryLoadLogo(logoPath);
         if (logoBitmap is not null)
         {
-            _stingerLogoImage.Source = logoBitmap;
+            if (!ReferenceEquals(_stingerLogoImage.Source, logoBitmap))
+                _stingerLogoImage.Source = logoBitmap;
             _stingerLogoImage.Visibility = Visibility.Visible;
             _stingerDefaultEmblem.Visibility = Visibility.Collapsed;
-            _stingerLogoBadge.Background = new SolidColorBrush(Color.FromArgb(205, 16, 20, 28));
+            if (!ReferenceEquals(_stingerLogoBadge.Background, StingerLogoImageBgBrush))
+                _stingerLogoBadge.Background = StingerLogoImageBgBrush;
         }
         else
         {
             _stingerLogoImage.Visibility = Visibility.Collapsed;
             _stingerDefaultEmblem.Visibility = Visibility.Visible;
-            _stingerLogoBadge.Background = new SolidColorBrush(accent);
+            if (!ReferenceEquals(_stingerLogoBadge.Background, _stingerCachedAccentBrush))
+                _stingerLogoBadge.Background = _stingerCachedAccentBrush;
         }
 
         // Normalize envelope around cut point so peak full-screen cover aligns exactly with cut.
@@ -149,11 +256,17 @@ internal sealed partial class TransitionVisualEngine
             ? SmoothStep(progress / Math.Max(0.05, cut))
             : SmoothStep(1.0 - (progress - cut) / Math.Max(0.05, 1.0 - cut));
         double logoSize = Math.Clamp(Math.Min(width, height) * 0.28, 72, 260);
-        _stingerLogoBadge.Width = logoSize;
-        _stingerLogoBadge.Height = logoSize;
-        _stingerLogoBadge.CornerRadius = new CornerRadius(logoSize * 0.22);
-        _stingerLogoBadge.BorderBrush = new SolidColorBrush(Color.FromArgb(140, bright.R, bright.G, bright.B));
-        _stingerLogoBadge.BorderThickness = new Thickness(2);
+        if (Math.Abs(_stingerLogoBadge.Width - logoSize) > 0.5)
+        {
+            _stingerLogoBadge.Width = logoSize;
+            _stingerLogoBadge.Height = logoSize;
+            _stingerLogoBadge.CornerRadius = new CornerRadius(logoSize * 0.22);
+        }
+        if (!ReferenceEquals(_stingerLogoBadge.BorderBrush, _stingerCachedBadgeBorderBrush))
+        {
+            _stingerLogoBadge.BorderBrush = _stingerCachedBadgeBorderBrush;
+            _stingerLogoBadge.BorderThickness = new Thickness(2);
+        }
 
         if (options.BuiltInStyle == "LogoBurst")
         {
@@ -165,21 +278,21 @@ internal sealed partial class TransitionVisualEngine
             double innerScale = 0.05 + 0.98 * Math.Pow(envelope, 0.88);
 
             _stingerRingOuter.Width = diag; _stingerRingOuter.Height = diag;
-            _stingerRingOuter.Fill = new SolidColorBrush(accent);
+            if (!ReferenceEquals(_stingerRingOuter.Fill, _stingerCachedAccentBrush))
+                _stingerRingOuter.Fill = _stingerCachedAccentBrush;
             _stingerRingOuter.Opacity = Math.Clamp(envelope * 1.35, 0, 1);
-            _stingerRingOuter.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerRingOuter.RenderTransform = new ScaleTransform(outerScale, outerScale);
+            _stingerRingOuterScale.ScaleX = _stingerRingOuterScale.ScaleY = outerScale;
 
             _stingerRingInner.Width = diag * 0.94; _stingerRingInner.Height = diag * 0.94;
-            _stingerRingInner.Fill = new SolidColorBrush(darkSlate);
+            if (!ReferenceEquals(_stingerRingInner.Fill, StingerDarkSlateBrush))
+                _stingerRingInner.Fill = StingerDarkSlateBrush;
             _stingerRingInner.Opacity = Math.Clamp(envelope * 1.45, 0, 1);
-            _stingerRingInner.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerRingInner.RenderTransform = new ScaleTransform(innerScale, innerScale);
+            _stingerRingInnerScale.ScaleX = _stingerRingInnerScale.ScaleY = innerScale;
 
             double badgeScale = 0.55 + 0.50 * envelope;
             _stingerLogoBadge.Opacity = Math.Clamp(envelope * 1.6, 0, 1);
-            _stingerLogoBadge.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerLogoBadge.RenderTransform = new ScaleTransform(badgeScale, badgeScale);
+            _stingerBadgeScale.ScaleX = _stingerBadgeScale.ScaleY = badgeScale;
+            _stingerBadgeTranslate.X = 0;
         }
         else if (options.BuiltInStyle == "LightSweep")
         {
@@ -191,40 +304,27 @@ internal sealed partial class TransitionVisualEngine
             double span = width * 1.65;
 
             _stingerRibbonDark.Width = width * 1.35; _stingerRibbonDark.Height = height * 1.1;
-            var darkGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-            darkGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, darkSlate.R, darkSlate.G, darkSlate.B), 0));
-            darkGrad.GradientStops.Add(new GradientStop(darkSlate, 0.18));
-            darkGrad.GradientStops.Add(new GradientStop(darkSlate, 0.82));
-            darkGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, darkSlate.R, darkSlate.G, darkSlate.B), 1));
-            _stingerRibbonDark.Background = darkGrad;
-            _stingerRibbonDark.RenderTransform = new TranslateTransform(sweep * span, 0);
+            if (!ReferenceEquals(_stingerRibbonDark.Background, _stingerCachedSweepDarkBrush))
+                _stingerRibbonDark.Background = _stingerCachedSweepDarkBrush;
+            _stingerRibbonDarkSkew.AngleX = 0;
+            _stingerRibbonDarkTranslate.X = sweep * span;
 
             _stingerRibbonAccent.Width = width * 0.45; _stingerRibbonAccent.Height = height * 1.1;
-            var accentGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-            accentGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 0));
-            accentGrad.GradientStops.Add(new GradientStop(accent, 0.5));
-            accentGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, accent.R, accent.G, accent.B), 1));
-            _stingerRibbonAccent.Background = accentGrad;
-            _stingerRibbonAccent.RenderTransform = new TranslateTransform(sweep * span * 1.18, 0);
+            if (!ReferenceEquals(_stingerRibbonAccent.Background, _stingerCachedSweepAccentBrush))
+                _stingerRibbonAccent.Background = _stingerCachedSweepAccentBrush;
+            _stingerRibbonAccentSkew.AngleX = 0;
+            _stingerRibbonAccentTranslate.X = sweep * span * 1.18;
 
             _stingerRibbonGlow.Width = width * 0.16; _stingerRibbonGlow.Height = height * 1.1;
-            var glowGrad = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
-            glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0));
-            glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(220, bright.R, bright.G, bright.B), 0.5));
-            glowGrad.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1));
-            _stingerRibbonGlow.Background = glowGrad;
-            _stingerRibbonGlow.RenderTransform = new TranslateTransform(sweep * span * 1.32, 0);
+            if (!ReferenceEquals(_stingerRibbonGlow.Background, _stingerCachedSweepGlowBrush))
+                _stingerRibbonGlow.Background = _stingerCachedSweepGlowBrush;
+            _stingerRibbonGlowSkew.AngleX = 0;
+            _stingerRibbonGlowTranslate.X = sweep * span * 1.32;
 
+            double badgeScale = 0.84 + 0.18 * envelope;
             _stingerLogoBadge.Opacity = Math.Clamp(envelope * 1.8, 0, 1);
-            _stingerLogoBadge.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerLogoBadge.RenderTransform = new TransformGroup
-            {
-                Children =
-                {
-                    new ScaleTransform(0.84 + 0.18 * envelope, 0.84 + 0.18 * envelope),
-                    new TranslateTransform(sweep * width * 0.35, 0)
-                }
-            };
+            _stingerBadgeScale.ScaleX = _stingerBadgeScale.ScaleY = badgeScale;
+            _stingerBadgeTranslate.X = sweep * width * 0.35;
         }
         else // Ribbon (default broadcast diagonal ribbons)
         {
@@ -236,40 +336,35 @@ internal sealed partial class TransitionVisualEngine
             double travel = sweep * (width * 1.55);
 
             _stingerRibbonAccent.Width = diag * 1.15; _stingerRibbonAccent.Height = diag * 1.2;
-            _stingerRibbonAccent.Background = new SolidColorBrush(accent);
-            _stingerRibbonAccent.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerRibbonAccent.RenderTransform = new TransformGroup
-            {
-                Children = { new SkewTransform(-18, 0), new TranslateTransform(travel * 1.05, 0) }
-            };
+            if (!ReferenceEquals(_stingerRibbonAccent.Background, _stingerCachedAccentBrush))
+                _stingerRibbonAccent.Background = _stingerCachedAccentBrush;
+            _stingerRibbonAccentSkew.AngleX = -18;
+            _stingerRibbonAccentTranslate.X = travel * 1.05;
 
             _stingerRibbonDark.Width = diag * 1.02; _stingerRibbonDark.Height = diag * 1.2;
-            _stingerRibbonDark.Background = new SolidColorBrush(darkSlate);
-            _stingerRibbonDark.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerRibbonDark.RenderTransform = new TransformGroup
-            {
-                Children = { new SkewTransform(-18, 0), new TranslateTransform(travel * 0.96, 0) }
-            };
+            if (!ReferenceEquals(_stingerRibbonDark.Background, StingerDarkSlateBrush))
+                _stingerRibbonDark.Background = StingerDarkSlateBrush;
+            _stingerRibbonDarkSkew.AngleX = -18;
+            _stingerRibbonDarkTranslate.X = travel * 0.96;
 
             _stingerRibbonGlow.Width = Math.Max(28, width * 0.06); _stingerRibbonGlow.Height = diag * 1.2;
-            _stingerRibbonGlow.Background = new SolidColorBrush(Color.FromArgb(200, bright.R, bright.G, bright.B));
-            _stingerRibbonGlow.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerRibbonGlow.RenderTransform = new TransformGroup
-            {
-                Children = { new SkewTransform(-18, 0), new TranslateTransform(travel * 1.16 - width * 0.32, 0) }
-            };
+            if (!ReferenceEquals(_stingerRibbonGlow.Background, _stingerCachedRibbonGlowBrush))
+                _stingerRibbonGlow.Background = _stingerCachedRibbonGlowBrush;
+            _stingerRibbonGlowSkew.AngleX = -18;
+            _stingerRibbonGlowTranslate.X = travel * 1.16 - width * 0.32;
 
+            double badgeScale = 0.75 + 0.28 * envelope;
             _stingerLogoBadge.Opacity = Math.Clamp(envelope * 1.85, 0, 1);
-            _stingerLogoBadge.RenderTransformOrigin = new Point(0.5, 0.5);
-            _stingerLogoBadge.RenderTransform = new TransformGroup
-            {
-                Children =
-                {
-                    new ScaleTransform(0.75 + 0.28 * envelope, 0.75 + 0.28 * envelope),
-                    new TranslateTransform(sweep * width * 0.28, 0)
-                }
-            };
+            _stingerBadgeScale.ScaleX = _stingerBadgeScale.ScaleY = badgeScale;
+            _stingerBadgeTranslate.X = sweep * width * 0.28;
         }
+    }
+
+    private static SolidColorBrush CreateFrozenSolidBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private void ApplyVideoStinger(double progress, StingerOptions options)
@@ -354,21 +449,88 @@ internal sealed partial class TransitionVisualEngine
         _stingerVideoImage.Source = _stingerMatteBitmap;
     }
 
+    private static byte[] BuildStingerLumaAlphaLut()
+    {
+        var lut = new byte[256];
+        for (int i = 15; i < 256; i++)
+            lut[i] = (byte)Math.Min(255, (i - 14) * 255 / 241);
+        return lut;
+    }
+
     private static void ApplyLumaBlackKey(BitmapSource src, WriteableBitmap dst, byte[] buffer, int w, int h, int stride)
     {
         src.CopyPixels(buffer, stride, 0);
-        for (int i = 0; i < buffer.Length; i += 4)
+        if (h >= 240 && stride == w * 4)
         {
-            byte b = buffer[i], g = buffer[i + 1], r = buffer[i + 2];
-            byte max = r > g ? (r > b ? r : b) : (g > b ? g : b);
-            // Smooth luma matte threshold suppressing near-black compression noise (< 14).
-            byte a = max <= 14 ? (byte)0 : (byte)Math.Min(255, (max - 14) * 255 / 241);
-            buffer[i] = (byte)(b * a / 255);
-            buffer[i + 1] = (byte)(g * a / 255);
-            buffer[i + 2] = (byte)(r * a / 255);
-            buffer[i + 3] = a;
+            int bands = Math.Min(Environment.ProcessorCount, 8);
+            int rowsPerBand = (h + bands - 1) / bands;
+            Parallel.For(0, bands, band =>
+            {
+                int yStart = band * rowsPerBand;
+                int yEnd = Math.Min(h, yStart + rowsPerBand);
+                if (yStart < yEnd)
+                    ApplyLumaBlackKeyRows(buffer, w, yStart, yEnd);
+            });
         }
-        dst.WritePixels(new Int32Rect(0, 0, w, h), buffer, stride, 0);
+        else if (stride == w * 4)
+        {
+            ApplyLumaBlackKeyRows(buffer, w, 0, h);
+        }
+        else
+        {
+            for (int i = 0; i < buffer.Length; i += 4)
+            {
+                byte b = buffer[i], g = buffer[i + 1], r = buffer[i + 2];
+                byte max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+                byte a = StingerLumaAlphaLut[max];
+                buffer[i] = (byte)((b * a + 128 + ((b * a + 128) >> 8)) >> 8);
+                buffer[i + 1] = (byte)((g * a + 128 + ((g * a + 128) >> 8)) >> 8);
+                buffer[i + 2] = (byte)((r * a + 128 + ((r * a + 128) >> 8)) >> 8);
+                buffer[i + 3] = a;
+            }
+        }
+
+        if (dst.BackBufferStride == stride)
+        {
+            dst.Lock();
+            try
+            {
+                Marshal.Copy(buffer, 0, dst.BackBuffer, stride * h);
+                dst.AddDirtyRect(new Int32Rect(0, 0, w, h));
+            }
+            finally { dst.Unlock(); }
+        }
+        else
+        {
+            dst.WritePixels(new Int32Rect(0, 0, w, h), buffer, stride, 0);
+        }
+    }
+
+    private static void ApplyLumaBlackKeyRows(byte[] buffer, int width, int yStart, int yEnd)
+    {
+        var lut = StingerLumaAlphaLut;
+        var pixels = MemoryMarshal.Cast<byte, uint>(buffer.AsSpan(yStart * width * 4, (yEnd - yStart) * width * 4));
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            uint px = pixels[i];
+            uint b = px & 0xFFu;
+            uint g = (px >> 8) & 0xFFu;
+            uint r = (px >> 16) & 0xFFu;
+            uint max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+            uint a = lut[max];
+            if (a == 0)
+            {
+                pixels[i] = 0u;
+                continue;
+            }
+            uint tb = b * a + 128u;
+            uint tg = g * a + 128u;
+            uint tr = r * a + 128u;
+            uint pb = (tb + (tb >> 8)) >> 8;
+            uint pg = (tg + (tg >> 8)) >> 8;
+            uint pr = (tr + (tr >> 8)) >> 8;
+            pixels[i] = pb | (pg << 8) | (pr << 16) | (a << 24);
+        }
     }
 
     private void StopStingerVideo()

@@ -18,11 +18,11 @@ namespace Culto.Desktop.Projection;
 internal sealed class LiveMoveTransition : IDisposable
 {
     private sealed record FrameSource(string Id, FrameworkElement Visual, SharedVideoFrame Map, int Width, int Height, bool Animated,
-        CompositedVideo? Video, byte[]? Pixels, RenderTargetBitmap? ScratchBitmap, DrawingVisual? ScratchVisual);
+        CompositedVideo? Video, byte[]? Pixels, RenderTargetBitmap? ScratchBitmap, DrawingVisual? ScratchVisual, VisualBrush? ScratchBrush);
     private readonly Dictionary<string, FrameSource> _sources = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _cancel = new();
     private readonly ObsLiveMoveClient _client;
-    private readonly DispatcherTimer _capture;
+    private readonly VSyncFrameLoop _capture;
     private readonly Stopwatch _clock = new();
     private readonly Action<string> _error;
     private readonly WriteableBitmap[] _surfaces;
@@ -50,9 +50,22 @@ internal sealed class LiveMoveTransition : IDisposable
             new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null),
             new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null)
         ];
-        _capture = new DispatcherTimer(TimeSpan.FromSeconds(1d / 60), DispatcherPriority.Render, (_, _) => Capture(false), Overlay.Dispatcher);
-        _capture.Stop();
+        RenderOptions.SetBitmapScalingMode(Overlay, BitmapScalingMode.Linear);
+        _capture = new VSyncFrameLoop(() => Capture(false));
         _ = Start(outgoing, incoming, outgoingCue, incomingCue, options.Normalize(), width, height);
+    }
+
+    private void StartCapture()
+    {
+        if (_disposed) return;
+        if (Overlay.Dispatcher.CheckAccess()) { if (!_disposed) _capture.Start(); }
+        else Overlay.Dispatcher.BeginInvoke(() => { if (!_disposed) _capture.Start(); });
+    }
+
+    private void StopCapture()
+    {
+        if (Overlay.Dispatcher.CheckAccess()) _capture.Stop();
+        else Overlay.Dispatcher.BeginInvoke(_capture.Stop);
     }
     private async Task Start(ProjectionSurface outgoing, ProjectionSurface incoming, Cue? from, Cue? to, TransitionOptions options, int width, int height)
     {
@@ -63,7 +76,7 @@ internal sealed class LiveMoveTransition : IDisposable
             var before = Describe(outgoing, from, width, height);
             var after = Describe(incoming, to, width, height);
             Capture(true); if (Failed) return;
-            if (_sources.Values.Any(s => s.Animated)) _capture.Start();
+            if (_sources.Values.Any(s => s.Animated)) StartCapture();
             var command = new ObsLiveMoveCommand(width, height, options.DurationMilliseconds, options.Move, before, after);
             SharedVideoFrame? finalMap = null;
             await _client.RenderToMailboxAsync(command, map =>
@@ -89,12 +102,12 @@ internal sealed class LiveMoveTransition : IDisposable
                 if (finalMap is not null) PresentFrame(finalMap);
             }, DispatcherPriority.Render);
             await Dispatcher.Yield(DispatcherPriority.Background);
-            if (!_disposed) { if (!Started) { Started = true; _clock.Restart(); } Complete = true; _capture.Stop(); }
+            if (!_disposed) { if (!Started) { Started = true; _clock.Restart(); } Complete = true; StopCapture(); }
         }
         catch (OperationCanceledException) when (_cancel.IsCancellationRequested) { }
         catch (Exception error)
         {
-            if (!_disposed) { Failed = Complete = true; _capture.Stop(); Overlay.Visibility = Visibility.Collapsed;
+            if (!_disposed) { Failed = Complete = true; StopCapture(); Overlay.Visibility = Visibility.Collapsed;
                 _error("Move en vivo: " + error.Message + " El contenido continúa sin el efecto."); }
         }
     }
@@ -182,13 +195,16 @@ internal sealed class LiveMoveTransition : IDisposable
         }
         RenderTargetBitmap? scratchBitmap = null;
         DrawingVisual? scratchVisual = null;
+        VisualBrush? scratchBrush = null;
         if (video is null)
         {
             pixels = new byte[checked(width * height * 4)];
             scratchBitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             scratchVisual = new DrawingVisual();
+            scratchBrush = new VisualBrush(visual) { Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(scratchBrush, BitmapScalingMode.Linear);
         }
-        var frame = new FrameSource(id, visual, SharedVideoFrame.Create(width, height), width, height, animated, video, pixels, scratchBitmap, scratchVisual);
+        var frame = new FrameSource(id, visual, SharedVideoFrame.Create(width, height), width, height, animated, video, pixels, scratchBitmap, scratchVisual, scratchBrush);
         _sources.Add(id, frame); return frame;
     }
     private void Capture(bool all)
@@ -208,8 +224,9 @@ internal sealed class LiveMoveTransition : IDisposable
             // Render directly as premultiplied Pbgra32 reusing buffers: zero per-frame allocations
             // and zero FormatConvertedBitmap + CPU premultiply overhead on the OBS graphics thread.
             var visual = source.ScratchVisual ?? new DrawingVisual();
+            var brush = source.ScratchBrush ?? new VisualBrush(source.Visual) { Stretch = Stretch.Fill };
             using (var drawing = visual.RenderOpen())
-                drawing.DrawRectangle(new VisualBrush(source.Visual) { Stretch = Stretch.Fill }, null, new Rect(0, 0, source.Width, source.Height));
+                drawing.DrawRectangle(brush, null, new Rect(0, 0, source.Width, source.Height));
             var bitmap = source.ScratchBitmap ?? new RenderTargetBitmap(source.Width, source.Height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Clear();
             bitmap.Render(visual);
@@ -220,14 +237,14 @@ internal sealed class LiveMoveTransition : IDisposable
         }
         catch (Exception error)
         {
-            Failed = Complete = true; _capture.Stop(); _cancel.Cancel(); Overlay.Visibility = Visibility.Collapsed;
+            Failed = Complete = true; StopCapture(); _cancel.Cancel(); Overlay.Visibility = Visibility.Collapsed;
             _error("No se pudo actualizar una fuente Move. " + error.Message);
         }
     }
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; _capture.Stop(); _cancel.Cancel(); Overlay.Source = null;
+        _disposed = true; StopCapture(); _cancel.Cancel(); Overlay.Source = null;
         foreach (var source in _sources.Values) source.Map.Dispose(); _sources.Clear();
         // The async operation owns the cancellation token until it observes cancellation.
     }

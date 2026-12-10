@@ -126,3 +126,55 @@ public sealed class DisplayDialog : Window
         var open = DialogUi.Button(capture ? "Tomar captura" : "Abrir salida", () => { if (SelectedDisplay is not null) DialogResult = true; }, true); open.IsDefault = true; open.IsEnabled = SelectedDisplay is not null; open.Margin = new Thickness(0, 0, 0, 8); actions.Children.Add(open);
     }
 }
+
+public sealed class DarkMessageDialog : Window
+{
+    private DarkMessageDialog(Window? owner, string title, string message, string confirmLabel, bool showCancel, bool destructive)
+    {
+        if (owner is not null && owner.IsLoaded) Owner = owner;
+        var panel = DialogUi.Panel(this, title);
+        panel.Children.Add(new TextBlock
+        {
+            Text = message,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)FindResource("TextBrush"),
+            FontSize = 13.5,
+            LineHeight = 20,
+            Margin = new Thickness(0, 2, 0, 4)
+        });
+        var actions = DialogUi.Actions(panel);
+        if (showCancel)
+        {
+            var cancel = DialogUi.Button("Cancelar", () => DialogResult = false);
+            cancel.IsCancel = true;
+            cancel.Margin = new Thickness(0, 0, 8, 0);
+            AutomationProperties.SetName(cancel, "Cancelar");
+            actions.Children.Add(cancel);
+        }
+        var confirm = DialogUi.Button(confirmLabel, () => DialogResult = true, primary: !destructive);
+        confirm.IsDefault = !destructive;
+        if (!showCancel) confirm.IsCancel = true;
+        confirm.Margin = new Thickness(0);
+        if (destructive)
+        {
+            confirm.Background = (Brush)FindResource("DangerSurfaceBrush");
+            confirm.BorderBrush = (Brush)FindResource("DangerBrush");
+            confirm.BorderThickness = new Thickness(1);
+            confirm.Foreground = (Brush)FindResource("DangerTextBrush");
+        }
+        AutomationProperties.SetName(confirm, confirmLabel);
+        actions.Children.Add(confirm);
+    }
+
+    public static void Show(Window? owner, string title, string message)
+    {
+        var dialog = new DarkMessageDialog(owner, title, message, "Aceptar", showCancel: false, destructive: false);
+        dialog.ShowDialog();
+    }
+
+    public static bool Confirm(Window? owner, string title, string message, string confirmLabel = "Eliminar", bool destructive = false)
+    {
+        var dialog = new DarkMessageDialog(owner, title, message, confirmLabel, showCancel: true, destructive: destructive);
+        return dialog.ShowDialog() == true;
+    }
+}

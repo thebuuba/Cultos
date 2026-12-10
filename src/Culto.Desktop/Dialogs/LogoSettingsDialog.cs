@@ -300,6 +300,7 @@ public sealed class LogoSettingsDialog : Window
         previewCardStack.Children.Add(previewHeader);
 
         BuildSampleLiveScene();
+        _animatedPreview.PreferredRenderSize = (960, 540);
         _animatedPreview.SetAudioState(muted: true, volume: 0);
         var stageGrid = new Grid { ClipToBounds = true, Background = Brushes.Black };
         stageGrid.Children.Add(_previewSampleScene);
@@ -698,13 +699,10 @@ public sealed class LogoSettingsDialog : Window
 
         if (CultoPackageManager.Instance.IsStandaloneRemovableLogoPack(style) && style.SourcePackId is { } packId)
         {
-            if (confirmPackageDelete)
-            {
-                var confirm = MessageBox.Show(this,
+            if (confirmPackageDelete && !DarkMessageDialog.Confirm(this, "Eliminar paquete de logo",
                     $"¿Eliminar el paquete «{style.DisplayName}» de esta PC?\nEsta acción quita el paquete instalado.",
-                    "Eliminar paquete de logo", MessageBoxButton.YesNo, MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
-            }
+                    "Eliminar", destructive: true))
+                return;
             CultoPackageManager.Instance.RemovePackage(packId);
             SetInlineStatus($"Paquete «{style.DisplayName}» eliminado.", isError: false);
         }
@@ -739,7 +737,7 @@ public sealed class LogoSettingsDialog : Window
         var picker = new OpenFileDialog
         {
             Title = "Importar paquete de logo (.cultopack / .dll)",
-            Filter = "Paquetes CultoPro (*.cultopack;*.zip;*.dll)|*.cultopack;*.zip;*.dll|Todos los archivos (*.*)|*.*",
+            Filter = "Paquetes Luxon (*.cultopack;*.zip;*.dll)|*.cultopack;*.zip;*.dll|Todos los archivos (*.*)|*.*",
             CheckFileExists = true
         };
         if (picker.ShowDialog(this) != true) return;
@@ -755,7 +753,7 @@ public sealed class LogoSettingsDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo importar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Paquetes", "No se pudo importar el paquete:\n" + ex.Message);
         }
     }
 

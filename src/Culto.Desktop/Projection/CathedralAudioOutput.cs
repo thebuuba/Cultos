@@ -17,7 +17,7 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
     private readonly float[] _history = new float[Rate * Channels / 5];
     private int _head, _length, _epoch;
     private int _historyHead, _historyLength;
-    private float[] _dry = [], _wet = [];
+    private float[] _dry = new float[Rate * Channels / 10], _wet = new float[Rate * Channels / 10];
     private DefaultAudioWaveOutput? _output;
     private CathedralReverbProcessor? _reverb;
     private bool _closed, _paused, _ended, _hasTail, _tailComplete;
@@ -129,7 +129,18 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
     {
         lock (_gate) { ObjectDisposedException.ThrowIf(_closed, this); if (_output is not null) return; }
         var output = new DefaultAudioWaveOutput(this, 60);
-        lock (_gate) _output = output;
+        bool keep = false;
+        bool closed;
+        lock (_gate)
+        {
+            closed = _closed;
+            if (!closed && _output is null) { _output = output; keep = true; }
+        }
+        if (!keep)
+        {
+            output.Dispose();
+            if (closed) throw new ObjectDisposedException(nameof(CathedralAudioOutput));
+        }
     }
 
     public void SetGain(double amplitudeGain)

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 
 namespace Culto.Core;
@@ -5,15 +6,32 @@ namespace Culto.Core;
 public static class JsonFileStore
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
-    // ponytail: un bloqueo para el almacén monousuario; dividir por ruta si aumenta la concurrencia.
-    private static readonly object Gate = new();
+    private static readonly ConcurrentDictionary<string, object> PathGates = new(StringComparer.OrdinalIgnoreCase);
+
+    private static object GateFor(string path) => PathGates.GetOrAdd(Path.GetFullPath(path), _ => new object());
+
+    private static void RetryTransientIo(Action action)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception ex) when (attempt < 3 && (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(25 << attempt);
+            }
+        }
+    }
 
     public static void Save<T>(string path, T value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        lock (Gate)
+        path = Path.GetFullPath(path);
+        lock (GateFor(path))
         {
-            path = Path.GetFullPath(path);
             var backup = path + ".bak";
             var validMain = false;
             if (File.Exists(path))
@@ -37,8 +55,11 @@ public static class JsonFileStore
                     stream.Write(bytes);
                     stream.Flush(true);
                 }
-                if (File.Exists(path)) File.Replace(temporary, path, validMain ? backup : null);
-                else File.Move(temporary, path);
+                RetryTransientIo(() =>
+                {
+                    if (File.Exists(path)) File.Replace(temporary, path, validMain ? backup : null);
+                    else File.Move(temporary, path);
+                });
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
@@ -46,7 +67,8 @@ public static class JsonFileStore
 
     public static T? Load<T>(string path)
     {
-        lock (Gate)
+        path = Path.GetFullPath(path);
+        lock (GateFor(path))
         {
             if (File.Exists(path))
             {

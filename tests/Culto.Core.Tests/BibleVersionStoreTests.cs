@@ -36,5 +36,19 @@ public sealed class BibleVersionStoreTests : IDisposable
         Assert.Equal("Texto sintético", store.Load(version).Document.Verses.Single().Text);
     }
 
+    [Fact]
+    public void HeaderScannerHandlesLargeAttributionCrossingInitialBufferBoundary()
+    {
+        var store = new BibleVersionStore(directory);
+        var bibsDir = Path.Combine(directory, "Biblias");
+        Directory.CreateDirectory(bibsDir);
+        var path = Path.Combine(bibsDir, "large-header.json");
+        var largeAttribution = new string('A', 22_000);
+        var json = $$"""{"attribution":"{{largeAttribution}}","name":"Biblia Larga","verses":[{"book":"Juan","chapter":3,"verse":16,"text":"Texto"}]}""";
+        File.WriteAllText(path, json);
+        var versions = store.List();
+        Assert.Contains(versions, v => v.Name == "Biblia Larga");
+    }
+
     public void Dispose() { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
 }

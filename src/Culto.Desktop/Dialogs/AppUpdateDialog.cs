@@ -19,7 +19,7 @@ public sealed class AppUpdateDialog : Window
     public AppUpdateDialog(AppUpdateClient client, AppRelease release, string directory)
     {
         _client = client; _release = release; _directory = directory;
-        var panel = DialogUi.Panel(this, "Actualización de CultoPro",
+        var panel = DialogUi.Panel(this, "Actualización de Luxon",
             $"Versión {release.Version} · {release.Size / 1_000_000d:F0} MB");
         if (!string.IsNullOrWhiteSpace(release.Notes))
             panel.Children.Add(new TextBlock { Text = release.Notes, TextWrapping = TextWrapping.Wrap, MaxHeight = 180, Margin = new Thickness(0, 0, 0, 12) });
@@ -51,8 +51,8 @@ public sealed class AppUpdateDialog : Window
                 _status.Text = value < 100 ? $"Descargando… {value:F0} %" : "Verificando la descarga…";
             }), _cancellation.Token);
             if (_cancellation.IsCancellationRequested) return;
-            _status.Text = "Descarga verificada. Al continuar, CultoPro se actualizará automáticamente y volverá a abrirse con tus datos intactos.";
-            _action.Content = "Actualizar y reiniciar CultoPro";
+            _status.Text = "Descarga verificada. Al continuar, Luxon se actualizará automáticamente y volverá a abrirse con tus datos intactos.";
+            _action.Content = "Actualizar y reiniciar Luxon";
         }
         catch (OperationCanceledException) { if (!_cancellation.IsCancellationRequested) _status.Text = "La descarga tardó demasiado. Puedes volver a intentarlo."; }
         catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException)

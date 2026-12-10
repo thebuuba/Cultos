@@ -71,7 +71,7 @@ try {
             Copy-Item -LiteralPath $entry.FullName -Destination $destination
         }
     }
-    foreach ($name in @('Install.ps1', 'Instalar CultoPro.cmd')) {
+    foreach ($name in @('Install.ps1', 'Instalar Luxon.cmd')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot ('packaging\' + $name)) -Destination $packageRoot
     }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs\PRIMEROS-PASOS.md') -Destination $packageRoot
@@ -115,7 +115,7 @@ try {
             installerUrl = "https://github.com/$($channel.repository)/releases/download/v$version/$([IO.Path]::GetFileName($package))"
             sha256 = $digest
             size = (Get-Item -LiteralPath $package).Length
-            notes = 'Mejoras de CultoPro. Consulta las novedades en GitHub Releases.'
+            notes = "Luxon v${version}: identidad Luxon, optimización de fluidez a 60 FPS, seguridad en mando móvil/paquetes y accesibilidad WCAG 2.1."
         } | ConvertTo-Json
         [IO.File]::WriteAllText((Join-Path $output 'update.json'), $updateManifest, [Text.UTF8Encoding]::new($false))
     }

@@ -69,6 +69,7 @@ internal sealed class ObsWindowCaptureClient : IDisposable
                 if (_disposed) { pipe.Dispose(); throw new OperationCanceledException(lifetime.Token); }
                 _pipe = pipe;
                 process = _worker = Process.Start(start) ?? throw new IOException("No se pudo iniciar la captura de ventana.");
+                ChildProcessJob.Attach(process);
             }
             _ = DrainErrors(process);
             await pipe.WaitForConnectionAsync(startup.Token).ConfigureAwait(false);

@@ -12,12 +12,13 @@ namespace Culto.Desktop.Projection;
 internal sealed class ObsLiveMoveClient : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly object _stopGate = new();
     private NamedPipeServerStream? _pipe;
     private ObsMoveProtocol? _protocol;
     private Process? _worker;
     private SharedVideoFrame? _outputMap;
     private int _width, _height;
-    private bool _disposed;
+    private volatile bool _disposed;
     private string? _error;
 
     public void WarmUp(int width, int height)
@@ -117,19 +118,35 @@ internal sealed class ObsLiveMoveClient : IDisposable
     {
         if (_worker is { HasExited: false } && _pipe?.IsConnected == true && _outputMap is not null && _width == width && _height == height) return;
         Stop();
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var worker = Path.Combine(AppContext.BaseDirectory, "MoveHost", "Culto.MoveHost.exe");
         var runtime = Path.Combine(AppContext.BaseDirectory, "Runtime", "ObsMove");
         if (!File.Exists(worker)) throw new FileNotFoundException("Falta el motor Move en vivo.", worker);
         var name = "CultoLiveMove-" + Guid.NewGuid().ToString("N");
-        _outputMap = SharedVideoFrame.CreateOutputReader(width, height);
-        _pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var outputMap = SharedVideoFrame.CreateOutputReader(width, height);
+        var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(worker) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(worker)! };
         foreach (var argument in new[] { "--pipe", name, "--runtime", runtime, "--width", width.ToString(), "--height", height.ToString(), "--live-move" }) start.ArgumentList.Add(argument);
-        _worker = Process.Start(start) ?? throw new IOException("No se pudo iniciar Move en vivo.");
-        _error = null; _ = ReadErrors(_worker);
-        await _pipe.WaitForConnectionAsync(token).ConfigureAwait(false); _protocol = new ObsMoveProtocol(_pipe);
-        var ready = await _protocol.ReadAsync(token).ConfigureAwait(false);
+        Process process;
+        lock (_stopGate)
+        {
+            if (_disposed) { pipe.Dispose(); outputMap.Dispose(); throw new ObjectDisposedException(nameof(ObsLiveMoveClient)); }
+            _outputMap = outputMap;
+            _pipe = pipe;
+            process = _worker = Process.Start(start) ?? throw new IOException("No se pudo iniciar Move en vivo.");
+            ChildProcessJob.Attach(process);
+            _error = null;
+        }
+        _ = ReadErrors(process);
+        await pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
+        var protocol = new ObsMoveProtocol(pipe);
+        lock (_stopGate)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ObsLiveMoveClient));
+            _protocol = protocol;
+        }
+        var ready = await protocol.ReadAsync(token).ConfigureAwait(false);
         if (ready?.Type == ObsMoveMessageType.Error) throw new InvalidOperationException(Encoding.UTF8.GetString(ready.Payload));
         if (ready?.Type != ObsMoveMessageType.Ready) throw new IOException("Move en vivo no confirmó el inicio.");
         _width = width; _height = height;
@@ -143,9 +160,18 @@ internal sealed class ObsLiveMoveClient : IDisposable
 
     private void Stop()
     {
-        _protocol = null; _pipe?.Dispose(); _pipe = null;
-        _outputMap?.Dispose(); _outputMap = null;
-        var worker = _worker; _worker = null;
+        NamedPipeServerStream? pipe;
+        SharedVideoFrame? outputMap;
+        Process? worker;
+        lock (_stopGate)
+        {
+            _protocol = null;
+            pipe = _pipe; _pipe = null;
+            outputMap = _outputMap; _outputMap = null;
+            worker = _worker; _worker = null;
+        }
+        pipe?.Dispose();
+        outputMap?.Dispose();
         if (worker is null) return;
         try { if (!worker.HasExited) worker.Kill(); }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }

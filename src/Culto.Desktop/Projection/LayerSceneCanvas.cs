@@ -56,12 +56,23 @@ public sealed partial class LayerSceneCanvas : Viewbox, IDisposable
             var entry = _pool.Acquire(this, layer.SourceId, layer.Source);
             next.Add(layer.SourceId);
             _live.Add(new LiveSceneLayer(layer.SourceId, entry.Surface, entry.Cue, layer, entry.Width, entry.Height));
+            bool isDynamic = entry.Cue.Clock is not null || entry.Cue.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource;
+            var fill = new VisualBrush(entry.Surface) { Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top };
+            RenderOptions.SetBitmapScalingMode(fill, BitmapScalingMode.Linear);
+            if (!isDynamic)
+            {
+                RenderOptions.SetCachingHint(fill, CachingHint.Cache);
+                RenderOptions.SetCacheInvalidationThresholdMinimum(fill, 0.25);
+                RenderOptions.SetCacheInvalidationThresholdMaximum(fill, 4.0);
+            }
             var visual = new Rectangle
             {
                 Width = layer.Width, Height = layer.Height, Opacity = layer.Opacity,
-                Fill = new VisualBrush(entry.Surface) { Stretch = Stretch.Fill, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
-                RenderTransformOrigin = new Point(.5, .5)
+                Fill = fill,
+                RenderTransformOrigin = new Point(.5, .5),
+                CacheMode = isDynamic ? null : new BitmapCache { EnableClearType = false }
             };
+            RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.Linear);
             RegisterAnimatedLayer(layer, visual);
             Canvas.SetLeft(visual, layer.X);
             Canvas.SetTop(visual, layer.Y);

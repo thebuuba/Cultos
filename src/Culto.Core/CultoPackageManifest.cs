@@ -223,14 +223,31 @@ public static class CultoPackageArchive
         return manifest;
     }
 
+    private const int MaxArchiveEntries = 500;
+    private const long MaxManifestBytes = 2L * 1024 * 1024;
+    private const long MaxSingleEntryBytes = 100L * 1024 * 1024;
+    private const long MaxTotalUncompressedBytes = 250L * 1024 * 1024;
+    private const long MaxCompressionRatio = 100;
+    private static readonly HashSet<string> ReservedWindowsNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
+
     public static CultoPackageManifest ReadManifestFromZip(string archivePath)
     {
         using var zip = ZipFile.OpenRead(archivePath);
         var entry = zip.Entries.FirstOrDefault(e =>
             string.Equals(e.FullName.Replace('\\', '/'), ManifestFileName, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException("El archivo .cultopack no contiene manifest.json en la raíz.");
+        if (entry.Length > MaxManifestBytes)
+            throw new InvalidDataException("El archivo manifest.json excede el tamaño máximo permitido.");
         using var stream = entry.Open();
-        var manifest = JsonSerializer.Deserialize<CultoPackageManifest>(stream, JsonOptions)
+        using var bounded = new MemoryStream();
+        CopyBounded(stream, bounded, MaxManifestBytes, entry.FullName);
+        bounded.Position = 0;
+        var manifest = JsonSerializer.Deserialize<CultoPackageManifest>(bounded, JsonOptions)
             ?? throw new InvalidDataException("manifest.json está vacío o dañado.");
         manifest = manifest.Normalize();
         manifest.Validate();
@@ -307,18 +324,54 @@ public static class CultoPackageArchive
         var fullRoot = Path.GetFullPath(destinationDirectory);
         if (!fullRoot.EndsWith(Path.DirectorySeparatorChar)) fullRoot += Path.DirectorySeparatorChar;
         int filesExtracted = 0;
+        long totalWritten = 0;
 
         using var zip = ZipFile.OpenRead(archivePath);
+        if (zip.Entries.Count > MaxArchiveEntries)
+            throw new InvalidDataException($"El paquete contiene demasiados archivos ({zip.Entries.Count} > {MaxArchiveEntries}).");
+
         foreach (var entry in zip.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) continue; // directory entry
+            foreach (var segment in entry.FullName.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var stem = Path.GetFileNameWithoutExtension(segment);
+                if (ReservedWindowsNames.Contains(segment) || ReservedWindowsNames.Contains(stem))
+                    throw new InvalidDataException($"Nombre reservado no permitido en el archivo comprimido: {entry.FullName}");
+            }
+            if (entry.Length > MaxSingleEntryBytes)
+                throw new InvalidDataException($"Archivo demasiado grande en el paquete: {entry.FullName}");
+            if (entry.CompressedLength > 0 && entry.Length > 1024 * 1024 && entry.Length / entry.CompressedLength > MaxCompressionRatio)
+                throw new InvalidDataException($"Relación de compresión sospechosa en el paquete: {entry.FullName}");
+
             var targetPath = Path.GetFullPath(Path.Combine(fullRoot, entry.FullName));
             if (!targetPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Ruta insegura dentro del archivo comprimido: {entry.FullName}");
             Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
-            entry.ExtractToFile(targetPath, overwrite: true);
+            long remainingTotal = MaxTotalUncompressedBytes - totalWritten;
+            long maxAllowed = Math.Min(MaxSingleEntryBytes, remainingTotal);
+            using (var input = entry.Open())
+            using (var output = File.Create(targetPath))
+            {
+                totalWritten += CopyBounded(input, output, maxAllowed, entry.FullName);
+            }
             filesExtracted++;
         }
         return filesExtracted;
+    }
+
+    private static long CopyBounded(Stream input, Stream output, long maxBytes, string entryName)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            total += read;
+            if (total > maxBytes)
+                throw new InvalidDataException($"El contenido descomprimido supera el límite de seguridad: {entryName}");
+            output.Write(buffer, 0, read);
+        }
+        return total;
     }
 }

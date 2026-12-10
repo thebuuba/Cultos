@@ -24,16 +24,19 @@ export class Bridge {
   }
   async request(descriptor, route, body) {
     const response = await fetch(descriptor.address + route, {
-      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(1500),
+      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(4000),
       headers: { Authorization: `Bearer ${descriptor.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {})
     });
     if (!response.ok) throw new Error('Bridge unavailable');
     return response.json();
   }
-  offline() { this.state = null; this.error = 'Sin conexión. Abre CultoPro y activa Stream Deck.'; this.onChange(); }
-  refresh() {
-    if (this.refreshing) return this.refreshing;
+  offline() { this.state = null; this.error = 'Sin conexión. Abre Luxon y activa Stream Deck.'; this.onChange(); }
+  async refresh(force = false) {
+    if (this.refreshing) {
+      if (!force) return this.refreshing;
+      await this.refreshing;
+    }
     this.refreshing = (async () => {
       try {
         const state = await this.request(await this.descriptor(), '/api/state');
@@ -54,11 +57,11 @@ export class Bridge {
     try {
       const result = await this.request(await this.descriptor(), '/api/command', { ...command, requestId: randomUUID() });
       if (!result.success) {
-        this.error = 'La consola rechazó la acción. Revisa la selección y el estado.';
+        this.error = result.message || 'La consola rechazó la acción. Revisa la selección y el estado.';
         this.onChange();
         return false;
       }
-      await this.refresh();
+      await this.refresh(true);
       return true;
     } catch { this.offline(); return false; }
     finally { this.busy.delete(key); }

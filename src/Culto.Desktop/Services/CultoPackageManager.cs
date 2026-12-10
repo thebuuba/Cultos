@@ -920,8 +920,12 @@ public sealed class CultoPackageManager
             File.Copy(filePath, destDll, overwrite: true);
             ReloadAll();
             var loaded = InstalledPackages.FirstOrDefault(p =>
-                string.Equals(p.InstallPath, destDll, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidDataException("La biblioteca DLL no contiene ningún paquete válido de CultoPro (ICultoExtensionPack).");
+                string.Equals(p.InstallPath, destDll, StringComparison.OrdinalIgnoreCase));
+            if (loaded is null)
+            {
+                try { File.Delete(destDll); } catch { }
+                throw new InvalidDataException("La biblioteca DLL no contiene ningún paquete válido de Luxon (ICultoExtensionPack).");
+            }
             UnhideStylesForPackage(loaded.Id);
             return new PackageImportResult(loaded);
         }
@@ -1083,7 +1087,7 @@ public sealed class CultoPackageManager
                     DurationMilliseconds = opts.DurationMilliseconds,
                     CutPointPercent = opts.Stinger.CutPointPercent,
                     MatteMode = opts.Stinger.MatteMode,
-                    Description = "Transición Stinger exportada desde CultoPro."
+                    Description = "Transición Stinger exportada desde Luxon."
                 };
             }
             else if (opts.Kind == "LumaWipe" && !string.IsNullOrWhiteSpace(opts.Luma.CustomMaskPath) && File.Exists(opts.Luma.CustomMaskPath))
@@ -1098,7 +1102,7 @@ public sealed class CultoPackageManager
                     Entry = fileName,
                     DurationMilliseconds = opts.DurationMilliseconds,
                     LumaSoftness = opts.Luma.Softness,
-                    Description = "Máscara Luma Wipe exportada desde CultoPro."
+                    Description = "Máscara Luma Wipe exportada desde Luxon."
                 };
             }
             else
@@ -1109,7 +1113,7 @@ public sealed class CultoPackageManager
                     Name = preset.Name,
                     Kind = CultoPackageKind.TransitionPreset,
                     Preset = preset with { Options = opts },
-                    Description = "Preset de transición exportado desde CultoPro."
+                    Description = "Preset de transición exportado desde Luxon."
                 };
             }
 

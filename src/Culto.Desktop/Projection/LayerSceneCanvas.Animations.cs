@@ -28,7 +28,8 @@ public sealed partial class LayerSceneCanvas
     private readonly Stopwatch _animationClock = new();
     private readonly ScaleTransform _impactScale = new(1, 1);
     private readonly TranslateTransform _impactOffset = new();
-    private bool _animationPending, _animationRunning, _animationExiting, _animationSubscribed, _animationDisposed;
+    private VSyncFrameLoop? _animationLoop;
+    private bool _animationPending, _animationRunning, _animationExiting, _animationDisposed;
     public bool AnimateOnLoad { get; set; } = true;
     public bool HasAnimations => _animatedLayers.Any(node => node.Layer.Animation.Entrance != "None"
         || node.Layer.Animation.Exit != "None" || node.Layer.Animation.DelayMilliseconds > 0);
@@ -37,6 +38,7 @@ public sealed partial class LayerSceneCanvas
 
     private void InitializeLayerAnimations()
     {
+        _animationLoop = new VSyncFrameLoop(AdvanceAnimations);
         _canvas.RenderTransformOrigin = new Point(0.5, 0.5);
         _canvas.RenderTransform = new TransformGroup { Children = { _impactScale, _impactOffset } };
         Loaded += (_, _) =>
@@ -133,18 +135,16 @@ public sealed partial class LayerSceneCanvas
 
     private void SubscribeAnimations()
     {
-        if (_animationSubscribed) return;
-        CompositionTarget.Rendering += AdvanceAnimations;
-        _animationSubscribed = true;
+        _animationLoop?.Start();
     }
 
     private void UnsubscribeAnimations()
     {
-        if (_animationSubscribed) CompositionTarget.Rendering -= AdvanceAnimations;
-        _animationSubscribed = false; _animationClock.Stop();
+        _animationLoop?.Stop();
+        _animationClock.Stop();
     }
 
-    private void AdvanceAnimations(object? sender, EventArgs e)
+    private void AdvanceAnimations()
     {
         if (_animationDisposed || !_animationRunning) { UnsubscribeAnimations(); return; }
         if (_animationPending)

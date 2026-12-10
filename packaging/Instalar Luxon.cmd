@@ -8,6 +8,6 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Instalacion terminada. Puedes abrir CultoPro desde el Escritorio.
+echo Instalacion terminada. Puedes abrir Luxon desde el Escritorio.
 pause
 exit /b 0

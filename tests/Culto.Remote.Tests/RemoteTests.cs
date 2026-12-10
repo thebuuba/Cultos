@@ -463,4 +463,16 @@ public sealed class RemoteTests
         await host.DisposeAsync();
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync("/api/state"));
     }
+
+    [Fact]
+    public async Task ExternalDnsRebindingHostHeaderIsRejected()
+    {
+        var (host, client) = await Start();
+        await using var cleanup = host;
+        using var http = client;
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/state");
+        request.Headers.Host = $"attacker.example:{host.Port}";
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

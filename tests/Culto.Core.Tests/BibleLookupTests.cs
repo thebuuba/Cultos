@@ -86,4 +86,25 @@ public sealed class BibleLookupTests
         {
             Verses = [new("hebreo", 5, 1, "Nombre de importación incorrecto")]
         }));
+
+    [Fact]
+    public void SingleChapterBooksResolveChapterNumberAsVerseAndDigitPhrasesFallbackToText()
+    {
+        var catalog = new BibleCatalog(new BibleDocument
+        {
+            Verses =
+            [
+                new("Judas", 1, 5, "Versículo cinco de Judas"),
+                new("Apocalipsis", 21, 12, "Los nombres de las 12 tribus de Israel")
+            ]
+        });
+
+        var judas = catalog.Lookup("Judas 5", out var judasRef);
+        Assert.True(judasRef);
+        Assert.Equal("Judas 1:5", $"{judas.Single().Book} {judas.Single().Chapter}:{judas.Single().Verse}");
+
+        var phrase = catalog.Lookup("las 12 tribus", out var phraseRef);
+        Assert.False(phraseRef);
+        Assert.Equal("Apocalipsis", phrase.Single().Book);
+    }
 }

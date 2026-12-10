@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -145,24 +146,54 @@ public partial class MainWindow
         if (_guidedTourSteps is null) return;
         var activeBrush = (Brush)FindResource("AccentBrush");
         var inactiveBrush = new SolidColorBrush(Color.FromRgb(71, 85, 105));
+        var focusBrush = (Brush)FindResource("FocusSurfaceBrush");
         for (var i = 0; i < _guidedTourSteps.Length; i++)
         {
             var stepIndex = i;
             var active = i == _guidedTourIndex;
-            var dot = new Border
+            var pill = new FrameworkElementFactory(typeof(Border));
+            pill.SetValue(Border.WidthProperty, active ? 18.0 : 6.0);
+            pill.SetValue(Border.HeightProperty, 6.0);
+            pill.SetValue(Border.CornerRadiusProperty, new CornerRadius(3));
+            pill.SetValue(Border.BackgroundProperty, active ? activeBrush : inactiveBrush);
+
+            var frame = new FrameworkElementFactory(typeof(Border), "DotFrame");
+            frame.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
+            frame.SetValue(Border.BorderThicknessProperty, new Thickness(1.5));
+            frame.SetValue(Border.CornerRadiusProperty, new CornerRadius(5));
+            frame.SetValue(Border.PaddingProperty, new Thickness(1.5, 4, 1.5, 4));
+            frame.AppendChild(pill);
+
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = frame };
+            var focusTrigger = new Trigger { Property = KeyboardFocusCue.IsVisibleProperty, Value = true };
+            focusTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, focusBrush, "DotFrame"));
+            template.Triggers.Add(focusTrigger);
+            var focusRing = new Style(typeof(Button));
+            focusRing.Setters.Add(new Setter(Control.TemplateProperty, template));
+            focusRing.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+
+            var dot = new Button
             {
-                Width = active ? 18 : 6,
-                Height = 6,
-                CornerRadius = new CornerRadius(3),
-                Margin = new Thickness(2.5, 0, 2.5, 0),
-                Background = active ? activeBrush : inactiveBrush,
-                Cursor = Cursors.Hand
+                Style = focusRing,
+                Focusable = true,
+                MinWidth = 0,
+                MinHeight = 0,
+                Margin = new Thickness(1, 0, 1, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = $"Paso {stepIndex + 1}",
+                Background = active ? activeBrush : inactiveBrush
             };
-            dot.MouseLeftButtonDown += (_, e) =>
+            dot.PreviewKeyDown += (_, e) =>
             {
-                e.Handled = true;
-                ShowGuidedTourStep(stepIndex);
+                if (e.Key is Key.Enter or Key.Space)
+                {
+                    e.Handled = true;
+                    ShowGuidedTourStep(stepIndex);
+                }
             };
+            AutomationProperties.SetName(dot, $"Ir al paso {stepIndex + 1} de {_guidedTourSteps.Length}");
+            dot.Click += (_, _) => ShowGuidedTourStep(stepIndex);
             GuidedTourDots.Children.Add(dot);
         }
     }

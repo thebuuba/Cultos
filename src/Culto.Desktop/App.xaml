@@ -29,6 +29,12 @@
         <SolidColorBrush x:Key="LiveBrush" Color="#24B27E" />
         <SolidColorBrush x:Key="LiveTextBrush" Color="#38D399" />
         <SolidColorBrush x:Key="LiveSurfaceBrush" Color="#243D34" />
+        <SolidColorBrush x:Key="DangerBrush" Color="#EF4444" />
+        <SolidColorBrush x:Key="DangerTextBrush" Color="#FCA5A5" />
+        <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#3C232A" />
+        <SolidColorBrush x:Key="PopupSurfaceBrush" Color="#252D38" />
+        <SolidColorBrush x:Key="SeparatorBrush" Color="#323D4D" />
+        <SolidColorBrush x:Key="SwitchTrackBrush" Color="#526074" />
         <CornerRadius x:Key="PanelRadius">20</CornerRadius>
         <CornerRadius x:Key="WorkspacePanelRadius">14</CornerRadius>
         <CornerRadius x:Key="ItemRadius">12</CornerRadius>
@@ -63,6 +69,7 @@
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource AmberFocus}"/>
         </Style>
         <Style TargetType="GroupBox">
             <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
@@ -71,6 +78,7 @@
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource AmberFocus}"/>
         </Style>
         <Style TargetType="RadioButton">
             <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
@@ -79,6 +87,7 @@
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource AmberFocus}"/>
         </Style>
         <Style TargetType="ToggleButton">
             <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
@@ -87,6 +96,7 @@
             <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
             <Setter Property="UseLayoutRounding" Value="True"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource AmberFocus}"/>
         </Style>
         <Style TargetType="ToolTip">
             <Setter Property="FontFamily" Value="{StaticResource ConsoleFont}"/>
@@ -300,7 +310,7 @@
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border Background="Transparent">
-                                            <Path Data="M 0 0 L 4 4 L 8 0" Stroke="{StaticResource MutedBrush}"
+                                            <Path Data="M 0 0 L 4 4 L 8 0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                   StrokeThickness="1.5" HorizontalAlignment="Right"
                                                   VerticalAlignment="Center" Margin="0,0,13,0" />
                                         </Border>
@@ -556,7 +566,12 @@
                             </MultiTrigger>
                             <Trigger Property="HasItems" Value="True"><Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/></Trigger>
                             <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="MenuOption" Property="Background" Value="#334052"/></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MenuOption" Property="Background" Value="{StaticResource FocusSurfaceBrush}" /><Setter Property="Foreground" Value="{StaticResource OnActionBrush}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="MenuOption" Property="Background" Value="{StaticResource FocusSurfaceBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource OnActionBrush}" />
+                                <Setter TargetName="MenuCheckMark" Property="Stroke" Value="{StaticResource OnActionBrush}" />
+                                <Setter TargetName="SubmenuArrow" Property="Foreground" Value="{StaticResource OnActionBrush}" />
+                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="MenuOption" Property="Opacity" Value="0.45"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -659,7 +674,7 @@
             </Setter>
         </Style>
         <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="8" />
+            <Setter Property="Width" Value="12" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
@@ -692,7 +707,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="Orientation" Value="Horizontal">
                                 <Setter Property="Width" Value="Auto" />
-                                <Setter Property="Height" Value="8" />
+                                <Setter Property="Height" Value="12" />
                                 <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
                                 <Setter TargetName="ScrollGrip" Property="MinHeight" Value="0" />
                                 <Setter TargetName="ScrollGrip" Property="MinWidth" Value="24" />
@@ -734,7 +749,7 @@
                     </Track>
                 </Grid>
                 <ControlTemplate.Triggers>
-                    <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="SeekThumb" Property="Background" Value="{StaticResource FocusSurfaceBrush}" /><Setter Property="Foreground" Value="{StaticResource OnActionBrush}" /></Trigger>
+                    <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="SeekThumb" Property="Background" Value="{StaticResource FocusSurfaceBrush}" /><Setter TargetName="SeekThumb" Property="BorderBrush" Value="{StaticResource TextBrush}" /><Setter Property="Foreground" Value="{StaticResource FocusSurfaceBrush}" /></Trigger>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SeekThumb" Property="Background" Value="{StaticResource TextBrush}"/></Trigger>
                     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="SliderRoot" Property="Opacity" Value="0.4"/></Trigger>
                 </ControlTemplate.Triggers>

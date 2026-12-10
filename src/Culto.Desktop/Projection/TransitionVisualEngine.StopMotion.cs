@@ -93,6 +93,8 @@ internal sealed partial class TransitionVisualEngine
     {
         private sealed record Stamp(double Nx, double Ny, double SizeFrac, double AngleDeg, int Variant, double Order, double ExitOrder, int JitterSeed, bool Hero);
 
+        private static readonly SolidColorBrush ShadowBrush = CreateFrozenBrush(Color.FromArgb(105, 0, 0, 0));
+
         private double _w, _h, _q, _cut;
         private int _stepIdx = -1;
         private StopMotionLogoOptions? _opt;
@@ -101,9 +103,26 @@ internal sealed partial class TransitionVisualEngine
         private int _stampsCount = -1;
         private string _stampsPattern = "";
 
+        private string? _cachedBgColor;
+        private LinearGradientBrush? _cachedGradBrush;
+        private SolidColorBrush? _cachedStripeBrush;
+        private SolidColorBrush? _cachedDotBrush;
+        private double _cachedDotSpacing = -1;
+        private double _cachedDotRadius = -1;
+        private DrawingBrush? _cachedDotTileBrush;
+        private double _cachedClipW = -1, _cachedClipH = -1;
+        private RectangleGeometry? _cachedClipGeometry;
+
         public StopMotionLayerVisual()
         {
-            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+            RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
+        }
+
+        private static SolidColorBrush CreateFrozenBrush(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            return brush;
         }
 
         public void Update(double width, double height, double q, double cut, int stepIdx, StopMotionLogoOptions opt,
@@ -144,7 +163,15 @@ internal sealed partial class TransitionVisualEngine
                 bgAlpha = Math.Max(0.0, 1.0 - Math.Pow(Math.Max(0.0, (outNorm - 0.12) / 0.72), 1.3));
             }
 
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, _w, _h)));
+            if (_cachedClipGeometry is null || Math.Abs(_cachedClipW - _w) > 0.5 || Math.Abs(_cachedClipH - _h) > 0.5)
+            {
+                _cachedClipW = _w;
+                _cachedClipH = _h;
+                _cachedClipGeometry = new RectangleGeometry(new Rect(0, 0, _w, _h));
+                _cachedClipGeometry.Freeze();
+            }
+
+            dc.PushClip(_cachedClipGeometry);
             try
             {
                 DrawMovingBackdrop(dc, bgAlpha);
@@ -156,56 +183,84 @@ internal sealed partial class TransitionVisualEngine
             }
         }
 
+        private void EnsureBackdropBrushes(string backgroundColor)
+        {
+            if (_cachedGradBrush is not null && string.Equals(_cachedBgColor, backgroundColor, StringComparison.Ordinal))
+                return;
+
+            _cachedBgColor = backgroundColor;
+            var baseCol = ParseColor(backgroundColor, Color.FromRgb(13, 115, 232));
+            var darkCol = Color.FromRgb((byte)(baseCol.R * 0.45), (byte)(baseCol.G * 0.45), (byte)(baseCol.B * 0.52));
+            bool lightTheme = (0.299 * baseCol.R + 0.587 * baseCol.G + 0.114 * baseCol.B) > 155;
+
+            var grad = new LinearGradientBrush(baseCol, darkCol, new Point(0, 0), new Point(1, 1));
+            grad.Freeze();
+            _cachedGradBrush = grad;
+
+            _cachedStripeBrush = CreateFrozenBrush(lightTheme
+                ? Color.FromArgb(24, 24, 20, 14)
+                : Color.FromArgb(36, 210, 235, 255));
+            _cachedDotBrush = CreateFrozenBrush(lightTheme
+                ? Color.FromArgb(26, 30, 24, 18)
+                : Color.FromArgb(30, 255, 255, 255));
+            _cachedDotTileBrush = null;
+        }
+
         private void DrawMovingBackdrop(DrawingContext dc, double bgAlpha)
         {
             if (bgAlpha <= 0.01) return;
-            var baseCol = ParseColor(_opt!.BackgroundColor, Color.FromRgb(13, 115, 232));
-            var darkCol = Color.FromRgb((byte)(baseCol.R * 0.45), (byte)(baseCol.G * 0.45), (byte)(baseCol.B * 0.52));
-            bool lightTheme = (0.299 * baseCol.R + 0.587 * baseCol.G + 0.114 * baseCol.B) > 155;
+            EnsureBackdropBrushes(_opt!.BackgroundColor);
 
             dc.PushOpacity(bgAlpha);
             try
             {
-                var grad = new LinearGradientBrush(baseCol, darkCol, new Point(0, 0), new Point(1, 1));
-                dc.DrawRectangle(grad, null, new Rect(0, 0, _w, _h));
+                dc.DrawRectangle(_cachedGradBrush, null, new Rect(0, 0, _w, _h));
 
-                // Stepped stop-motion moving diagonal stripes
+                // Stepped stop-motion moving diagonal stripes combined into one frozen geometry.
                 double stripeStep = Math.Max(42, _w * 0.095);
                 double stripeW = stripeStep * 0.42;
                 double shift = (_stepIdx * stripeStep * 0.38) % stripeStep;
-                var stripeBrush = new SolidColorBrush(lightTheme
-                    ? Color.FromArgb(24, 24, 20, 14)
-                    : Color.FromArgb(36, 210, 235, 255));
-                stripeBrush.Freeze();
-
                 double skew = _h * 0.36;
-                for (double x = -skew - stripeStep + shift; x < _w + skew + stripeStep; x += stripeStep)
+                var stripesGeo = new StreamGeometry();
+                using (var g = stripesGeo.Open())
                 {
-                    var geo = new StreamGeometry();
-                    using (var g = geo.Open())
+                    for (double x = -skew - stripeStep + shift; x < _w + skew + stripeStep; x += stripeStep)
                     {
                         g.BeginFigure(new Point(x, 0), true, true);
                         g.LineTo(new Point(x + stripeW, 0), true, false);
                         g.LineTo(new Point(x + stripeW - skew, _h), true, false);
                         g.LineTo(new Point(x - skew, _h), true, false);
                     }
-                    geo.Freeze();
-                    dc.DrawGeometry(stripeBrush, null, geo);
                 }
+                stripesGeo.Freeze();
+                dc.DrawGeometry(_cachedStripeBrush, null, stripesGeo);
 
-                // Stepped halftone dot grid shifting discretely every stop-motion frame
+                // Stepped halftone dot grid drawn via a single tiled DrawingBrush instead of hundreds of ellipses.
                 double dotSpacing = Math.Max(26, _w * 0.044);
                 double dx = (_stepIdx * dotSpacing * 0.37) % dotSpacing;
                 double dy = (_stepIdx * dotSpacing * 0.23) % dotSpacing;
                 double r = Math.Max(2.2, dotSpacing * 0.105);
-                var dotBrush = new SolidColorBrush(lightTheme
-                    ? Color.FromArgb(26, 30, 24, 18)
-                    : Color.FromArgb(30, 255, 255, 255));
-                dotBrush.Freeze();
 
-                for (double y = -dotSpacing + dy; y < _h + dotSpacing; y += dotSpacing)
-                    for (double x = -dotSpacing + dx; x < _w + dotSpacing; x += dotSpacing)
-                        dc.DrawEllipse(dotBrush, null, new Point(x, y), r, r);
+                if (_cachedDotTileBrush is null || Math.Abs(_cachedDotSpacing - dotSpacing) > 0.2 || Math.Abs(_cachedDotRadius - r) > 0.1)
+                {
+                    _cachedDotSpacing = dotSpacing;
+                    _cachedDotRadius = r;
+                    var dotDrawing = new GeometryDrawing(_cachedDotBrush, null, new EllipseGeometry(new Point(0.5, 0.5), r / dotSpacing, r / dotSpacing));
+                    dotDrawing.Freeze();
+                    _cachedDotTileBrush = new DrawingBrush(dotDrawing)
+                    {
+                        TileMode = TileMode.Tile,
+                        Viewbox = new Rect(0, 0, 1, 1),
+                        ViewboxUnits = BrushMappingMode.RelativeToBoundingBox,
+                        ViewportUnits = BrushMappingMode.Absolute,
+                        Viewport = new Rect(dx, dy, dotSpacing, dotSpacing)
+                    };
+                }
+                else
+                {
+                    _cachedDotTileBrush.Viewport = new Rect(dx, dy, dotSpacing, dotSpacing);
+                }
+                dc.DrawRectangle(_cachedDotTileBrush, null, new Rect(0, 0, _w, _h));
             }
             finally
             {
@@ -220,8 +275,6 @@ internal sealed partial class TransitionVisualEngine
             int visibleCount = (int)Math.Round(fillFrac * count);
             if (visibleCount <= 0) return;
 
-            var shadowBrush = new SolidColorBrush(Color.FromArgb(105, 0, 0, 0));
-            shadowBrush.Freeze();
             double baseScale = Math.Min(_w, _h);
 
             for (int i = 0; i < count; i++)
@@ -260,7 +313,7 @@ internal sealed partial class TransitionVisualEngine
                 double half = size * 0.5;
 
                 // Soft paper-cutout circular shadow beneath emblem
-                dc.DrawEllipse(shadowBrush, null, new Point(cx + size * 0.032, cy + size * 0.048), half * 0.88, half * 0.88);
+                dc.DrawEllipse(ShadowBrush, null, new Point(cx + size * 0.032, cy + size * 0.048), half * 0.88, half * 0.88);
 
                 dc.PushTransform(new RotateTransform(s.AngleDeg + jAng, cx, cy));
                 try

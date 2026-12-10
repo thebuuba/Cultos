@@ -11,8 +11,8 @@ public sealed class FirstRunDialog : Window
 
     public FirstRunDialog(string churchName = "", bool firstRun = true)
     {
-        var panel = DialogUi.Panel(this, firstRun ? "Bienvenidos a CultoPro" : "Datos de la iglesia");
-        FontFamily = new FontFamily("Segoe UI"); Width = 560;
+        var panel = DialogUi.Panel(this, firstRun ? "Bienvenidos a Luxon" : "Datos de la iglesia");
+        FontFamily = Application.Current?.TryFindResource("ConsoleFont") as FontFamily ?? new FontFamily("Segoe UI"); Width = 560;
         _churchName = new TextBox { Name = "ChurchName", MaxLength = 100, Text = churchName ?? "", MinHeight = 38 };
         DialogUi.Label(panel, "Nombre de la iglesia (opcional)", _churchName); panel.Children.Add(_churchName);
         var actions = DialogUi.Actions(panel);

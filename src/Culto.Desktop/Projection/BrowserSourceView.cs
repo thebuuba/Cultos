@@ -98,6 +98,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
     public void Reload()
     {
         if (_disposed || _browser is null) return;
+        System.Threading.Interlocked.Exchange(ref _readyQueued, 0);
         IsReady = false; _cssReady = false; SetMuted(_muted); _timeout.Start();
         _browser.Reload(ignoreCache: true);
     }

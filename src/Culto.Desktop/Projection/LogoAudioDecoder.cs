@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using NAudio.Wave;
 
@@ -20,12 +21,30 @@ internal static class LogoAudioDecoder
     public const int DefaultFadeInMilliseconds = 600;
     private const int EndDeClickMilliseconds = 40;
 
-    private static readonly ConcurrentDictionary<string, float[]> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, Lazy<float[]?>> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     public static void PreloadAsync(string? path, int fadeInMilliseconds = DefaultFadeInMilliseconds)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
         _ = Task.Run(() => TryDecode(path, fadeInMilliseconds));
+    }
+
+    public static bool TryGetCached(string? path, int fadeInMilliseconds, out float[]? pcm)
+    {
+        pcm = null;
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            var key = BuildCacheKey(Path.GetFullPath(path), fadeInMilliseconds);
+            if (key is null || !Cache.TryGetValue(key, out var lazy) || !lazy.IsValueCreated)
+                return false;
+            pcm = lazy.Value;
+            return pcm is { Length: > 0 };
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static float[]? TryDecode(string? path, int fadeInMilliseconds = DefaultFadeInMilliseconds)
@@ -34,17 +53,38 @@ internal static class LogoAudioDecoder
         try
         {
             var fullPath = Path.GetFullPath(path);
-            if (!File.Exists(fullPath)) return null;
             int cleanFadeIn = Math.Clamp(fadeInMilliseconds, 0, 5000);
-            var key = $"{fullPath}|{File.GetLastWriteTimeUtc(fullPath).Ticks}|{cleanFadeIn}";
-            if (Cache.TryGetValue(key, out var cached)) return cached;
+            var key = BuildCacheKey(fullPath, cleanFadeIn);
+            if (key is null) return null;
 
+            if (Cache.Count > 16 && !Cache.ContainsKey(key)) Cache.Clear();
+            var entry = Cache.GetOrAdd(key, _ => new Lazy<float[]?>(
+                () => DecodeUncached(fullPath, cleanFadeIn),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+            var pcm = entry.Value;
+            if (pcm is null) Cache.TryRemove(new KeyValuePair<string, Lazy<float[]?>>(key, entry));
+            return pcm;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? BuildCacheKey(string fullPath, int fadeInMilliseconds)
+    {
+        if (!File.Exists(fullPath)) return null;
+        int cleanFadeIn = Math.Clamp(fadeInMilliseconds, 0, 5000);
+        return $"{fullPath}|{File.GetLastWriteTimeUtc(fullPath).Ticks}|{cleanFadeIn}";
+    }
+
+    private static float[]? DecodeUncached(string fullPath, int cleanFadeIn)
+    {
+        try
+        {
             var pcm = DecodeToStereo48k(fullPath);
             if (pcm.Length == 0) return null;
-
             ApplyHeadroomAndRamps(pcm, cleanFadeIn, EndDeClickMilliseconds);
-            if (Cache.Count > 12) Cache.Clear();
-            Cache[key] = pcm;
             return pcm;
         }
         catch

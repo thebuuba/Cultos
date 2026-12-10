@@ -19,7 +19,7 @@ public partial class MainWindow
             (int)VolumeSlider.Value, _output?.Position ?? 0, _output?.Duration ?? 0, _workspace.Deck.ToArray(),
             _plan.Where(cue => cue.Kind != CueKind.Note).Select(cue => new RemoteCue(cue.Id.ToString(), cue.Title, cue.Kind.ToString(), Announcer: cue.Announcer)).ToArray(),
             _output is null ? null : _session.Live?.Id.ToString(), _session.Prepared?.Id.ToString(),
-            _output is not null, _output is not null && _session.IsTextHidden, _outputWindow is not null,
+            _output is not null, _output is not null && _session.IsTextHidden && !_session.IsBlackout, _outputWindow is not null,
             CanControlFileMedia || _output is not null && _session.Live?.Kind == CueKind.PowerPoint
                 && !_session.IsBlackout && !_session.IsTextHidden,
             _output is not null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.Kind is CueKind.Bible or CueKind.Text
@@ -160,7 +160,7 @@ public partial class MainWindow
             var host = new RemoteHost();
             try
             {
-                await host.StartAsync(18765, GetRemoteState, HandleRemote, catalog: SearchRemoteCatalog, thumbnail: GetRemoteThumbnailAsync);
+                await host.StartAsync(18765, GetRemoteState, HandleRemote, catalog: SearchRemoteCatalog, requireToken: true, thumbnail: GetRemoteThumbnailAsync);
                 _remote = host; RemoteButton.Header = "Mando móvil activo…";
                 UpdateWorkspaceHeader();
                 SetStatus("Mando local activado.");

@@ -30,6 +30,13 @@ public static class PowerPointSlidePreviews
                 int count = File.Exists(manifest) && int.TryParse(File.ReadAllText(manifest), out var saved) ? saved : 0;
                 if (count <= 0 || Enumerable.Range(1, count).Any(i => !File.Exists(Path.Combine(folder, i + ".png"))))
                 {
+                    // Never open a background deck on the single-instance POWERPNT.EXE server while a live sermon is running.
+                    if (PowerPointPresentation.HasActiveLiveShow)
+                    {
+                        var fallback = metadata.Select(m => new PowerPointSlidePreview(m.Number, m.Title, null, null)).ToList();
+                        result.TrySetResult(fallback);
+                        return;
+                    }
                     using var presentation = new PowerPointPresentation(); presentation.Open(path);
                     count = presentation.SlideCount;
                     for (int i = 1; i <= count; i++)

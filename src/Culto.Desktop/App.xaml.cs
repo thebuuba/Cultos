@@ -15,12 +15,29 @@ public partial class App : Application
         AppContext.SetSwitch("Switch.System.Windows.Controls.Text.UseAdornerForTextboxSelectionRendering", false);
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    internal void ReleaseWorkspaceSessionForUpdate()
     {
-        Services.CapturedApplicationAudio.ShutdownShared();
-        Services.BrowserSourceRuntime.Shutdown();
         _workspaceSession?.Dispose();
-        base.OnExit(e);
+        _workspaceSession = null;
+    }
+
+    private static void LogUnhandledException(Exception? exception)
+    {
+        if (exception is null) return;
+        try
+        {
+            var log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CultoStudio", "errors.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+            if (File.Exists(log) && new FileInfo(log).Length > 2 * 1024 * 1024)
+            {
+                var archive = log + ".old";
+                if (File.Exists(archive)) File.Delete(archive);
+                File.Move(log, archive);
+            }
+            File.AppendAllText(log, $"{DateTimeOffset.Now:O} {exception}\n");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
     private void ButtonHoverChanged(object sender, System.Windows.Input.MouseEventArgs e)
     {
@@ -29,33 +46,43 @@ public partial class App : Application
             UiMotion.Fade(highlight, button.IsMouseOver ? .09 : 0);
     }
 
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Services.CapturedApplicationAudio.ShutdownShared();
+        Services.BrowserSourceRuntime.Shutdown();
+        _workspaceSession?.Dispose();
+        base.OnExit(e);
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        Services.GpuPreferenceRegistrar.EnsureHighPerformancePreference();
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.GetCultureInfo("es-DO");
         CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.GetCultureInfo("es");
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            LogUnhandledException(args.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogUnhandledException(args.Exception);
+            args.SetObserved();
+        };
         DispatcherUnhandledException += (_, args) =>
         {
-            try
-            {
-                var log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CultoStudio", "errors.log");
-                Directory.CreateDirectory(Path.GetDirectoryName(log)!);
-                File.AppendAllText(log, $"{DateTimeOffset.Now:O} {args.Exception}\n");
-            }
-            catch (IOException) { }
-            MessageBox.Show("No se pudo completar la acción.\n\n" + args.Exception.Message, "CultoPro", MessageBoxButton.OK, MessageBoxImage.Warning);
+            LogUnhandledException(args.Exception);
+            MessageBox.Show("No se pudo completar la acción.\n\n" + args.Exception.Message, "Luxon", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         try { _workspaceSession = Services.WorkspaceSession.Open(new Services.WorkspaceStore().DirectoryPath); }
         catch (IOException error) when ((error.HResult & 0xFFFF) is 32 or 33)
         {
-            MessageBox.Show("CultoPro ya está abierto con estos datos. Usa la ventana abierta o ciérrala antes de abrir otra versión para conservar tus ajustes.",
-                "CultoPro", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Luxon ya está abierto con estos datos. Usa la ventana abierta o ciérrala antes de abrir otra versión para conservar tus ajustes.",
+                "Luxon", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown(); return;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             MessageBox.Show("No se pudo abrir la carpeta de datos.\n\n" + error.Message,
-                "CultoPro", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Luxon", MessageBoxButton.OK, MessageBoxImage.Warning);
             Shutdown(); return;
         }
         base.OnStartup(e);

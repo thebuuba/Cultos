@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private readonly Dictionary<int, string> _folderPaths = [];
     private readonly Dictionary<int, (string Path, LocalMediaScan Scan)> _folderCache = [];
-    private IReadOnlyList<Cue> _folderItems = [];
+    private volatile IReadOnlyList<Cue> _folderItems = [];
     private int _activeFolderFilter = -1;
     private bool _folderLoading;
     private string? _folderError;
@@ -138,8 +138,9 @@ public partial class MainWindow
         // repeatedly cancel discovery of the operator's media.
         if (e.ChangeType == WatcherChangeTypes.Changed && !supported) return;
         var oldPath = e is RenamedEventArgs renamed ? renamed.OldFullPath : e.FullPath;
+        var items = _folderItems;
         if (supported || MediaLibrary.IsSupported(oldPath) || Directory.Exists(e.FullPath)
-            || _folderItems.Any(cue => cue.FilePath?.StartsWith(oldPath + Path.DirectorySeparatorChar,
+            || items.Any(cue => cue.FilePath?.StartsWith(oldPath + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase) == true)) QueueFolderRefresh();
     }
 

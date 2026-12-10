@@ -2,9 +2,9 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:projection="clr-namespace:Culto.Desktop.Projection"
- Background="#242424" Foreground="#F7F8FA" FontFamily="Segoe UI" FontSize="13">
+ Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource ConsoleFont}" FontSize="13">
  <UserControl.Resources>
-  <Style x:Key="ClockLabel" TargetType="TextBlock"><Setter Property="Margin" Value="0,12,0,6"/><Setter Property="Foreground" Value="#B5B7BF"/></Style>
+  <Style x:Key="ClockLabel" TargetType="TextBlock"><Setter Property="Margin" Value="0,12,0,6"/><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/></Style>
  </UserControl.Resources>
  <Grid Margin="20">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -32,15 +32,15 @@
      <TextBlock Text="Duración" Style="{StaticResource ClockLabel}"/>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
-      <StackPanel><TextBox x:Name="ClockMinutes" Text="5" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Minutos del temporizador"/><TextBlock Text="Minutos" Foreground="#B5B7BF" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-      <StackPanel Grid.Column="2"><TextBox x:Name="ClockSeconds" Text="0" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Segundos del temporizador"/><TextBlock Text="Segundos" Foreground="#B5B7BF" FontSize="11" Margin="0,3,0,0"/></StackPanel>
+      <StackPanel><TextBox x:Name="ClockMinutes" Text="5" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Minutos del temporizador"/><TextBlock Text="Minutos" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
+      <StackPanel Grid.Column="2"><TextBox x:Name="ClockSeconds" Text="0" TextChanged="DurationChanged" MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Segundos del temporizador"/><TextBlock Text="Segundos" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
      </Grid>
      <UniformGrid Columns="3" Margin="0,12,0,0">
       <Button x:Name="ClockStart" Content="Iniciar" Click="StartClick" MinHeight="36" Margin="0,0,6,0" Background="{DynamicResource ActionBrush}" Foreground="{DynamicResource OnAccentBrush}"/>
       <Button x:Name="ClockPause" Content="Pausar" Click="PauseClick" MinHeight="36" Margin="0,0,6,0"/>
       <Button x:Name="ClockReset" Content="Reiniciar" Click="ResetClick" MinHeight="36"/>
      </UniformGrid>
-     <TextBlock x:Name="ClockStateText" Text="Detenido" Foreground="#B5B7BF" Margin="0,7,0,0" FontSize="12"/>
+     <TextBlock x:Name="ClockStateText" Text="Detenido" Foreground="{DynamicResource MutedBrush}" Margin="0,7,0,0" FontSize="12"/>
     </StackPanel>
     <Grid Margin="0,4,0,0">
      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -78,7 +78,7 @@
      <ComboBox x:Name="ClockPositionPicker" SelectedIndex="1" SelectionChanged="PositionChanged" MinHeight="36" AutomationProperties.Name="Posición de la superposición">
       <ComboBoxItem Content="Arriba a la izquierda"/><ComboBoxItem Content="Arriba a la derecha"/><ComboBoxItem Content="Abajo a la izquierda"/><ComboBoxItem Content="Abajo a la derecha"/>
      </ComboBox>
-     <TextBlock Text="PowerPoint requiere pantalla completa." Foreground="#B5B7BF" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
+     <TextBlock Text="PowerPoint requiere pantalla completa." Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,0"/>
     </StackPanel>
     <TextBlock x:Name="ClockInputError" Foreground="#FFB4BA" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,10,0,0"/>
    </StackPanel>

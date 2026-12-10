@@ -114,7 +114,7 @@ public partial class MainWindow
                 ? "Siguiente: " + next.Title : "Fin del orden";
         if (_liveReading is not null)
         {
-            var readingIndex = _liveReading.ToList().FindIndex(cue => cue.Id == live.Id);
+            var readingIndex = IndexOfReadingCue(_liveReading, live.Id);
             if (readingIndex >= 0)
                 return readingIndex + 1 < _liveReading.Count ? "Siguiente: " + _liveReading[readingIndex + 1].Title : "Fin de la lectura";
         }

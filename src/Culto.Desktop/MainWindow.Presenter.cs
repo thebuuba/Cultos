@@ -196,7 +196,7 @@ public partial class MainWindow
         SaveWorkspace();
         if (applied) SetStatus(_workspace.PresenterEnabled
             ? "Presentador USB activo en segundo plano: avanza la salida aunque trabajes en otra aplicación."
-            : "Presentador USB en segundo plano desactivado. Sigue funcionando mientras CultoPro está activo.");
+            : "Presentador USB en segundo plano desactivado. Sigue funcionando mientras Luxon está activo.");
     }
 
     private void TogglePresenterArrowsClick(object sender, RoutedEventArgs e)

@@ -11,7 +11,7 @@ public static class KeyboardFocusCue
         "IsVisible", typeof(bool), typeof(KeyboardFocusCue), new PropertyMetadata(false));
     public static readonly DependencyProperty IsVisibleProperty = IsVisiblePropertyKey.DependencyProperty;
     public static bool GetIsVisible(DependencyObject element) => (bool)element.GetValue(IsVisibleProperty);
-    private static UIElement? _focused;
+    private static WeakReference<UIElement>? _focused;
     private static bool _keyboard = true;
     private static bool _initialized;
 
@@ -36,8 +36,10 @@ public static class KeyboardFocusCue
     }
     private static void Update(UIElement? element)
     {
-        if (!ReferenceEquals(element, _focused)) _focused?.SetValue(IsVisiblePropertyKey, false);
-        _focused = element;
-        _focused?.SetValue(IsVisiblePropertyKey, _keyboard && _focused.IsKeyboardFocused);
+        UIElement? previous = null;
+        _focused?.TryGetTarget(out previous);
+        if (!ReferenceEquals(element, previous)) previous?.SetValue(IsVisiblePropertyKey, false);
+        _focused = element is null ? null : new WeakReference<UIElement>(element);
+        element?.SetValue(IsVisiblePropertyKey, _keyboard && element.IsKeyboardFocused);
     }
 }

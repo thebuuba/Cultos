@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Culto.Core;
@@ -115,7 +116,7 @@ internal sealed class TransitionEffectInspector : Border
         var panel = new StackPanel();
         panel.Children.Add(SectionLabel("Color intermedio"));
         panel.Children.Add(BuildColorPicker(
-            [("#000000", "Negro"), ("#FFFFFF", "Destello blanco"), ("#F5C469", "Dorado suave"), ("#0D73E8", "Azul Eleva"), ("#171B22", "Pizarra")],
+            [("#000000", "Negro"), ("#FFFFFF", "Destello blanco"), ("#F5C469", "Dorado suave"), ("#0D73E8", "Azul Luxon"), ("#171B22", "Pizarra")],
             _options.ColorFade.Color,
             "FadeColorHex",
             hex => { _options.ColorFade = _options.ColorFade with { Color = hex }; NotifyChanged(); }));
@@ -213,6 +214,8 @@ internal sealed class TransitionEffectInspector : Border
             btn.SetResourceReference(StyleProperty, "EditorButton");
             btn.Background = selected ? Brush("#142F4D") : InputBg;
             btn.BorderBrush = selected ? Primary : LineBorder;
+            btn.BorderThickness = new Thickness(selected ? 1.5 : 1);
+            AutomationProperties.SetName(btn, $"{mask.Name} ({mask.Category})");
             btn.Click += (_, _) =>
             {
                 _options.Luma = _options.Luma with { MaskId = mask.Id, CustomMaskPath = null };
@@ -279,14 +282,14 @@ internal sealed class TransitionEffectInspector : Border
 
             panel.Children.Add(SectionLabel("Color de acento", 14));
             panel.Children.Add(BuildColorPicker(
-                [("#0D73E8", "Azul Eleva"), ("#24B27E", "Esmeralda"), ("#F59E0B", "Dorado"), ("#8B5CF6", "Violeta"), ("#EF4444", "Carmesí"), ("#FFFFFF", "Blanco")],
+                [("#0D73E8", "Azul Luxon"), ("#24B27E", "Esmeralda"), ("#F59E0B", "Dorado"), ("#8B5CF6", "Violeta"), ("#EF4444", "Carmesí"), ("#FFFFFF", "Blanco")],
                 _options.Stinger.AccentColor,
                 "StingerAccentHex",
                 hex => { _options.Stinger = _options.Stinger with { AccentColor = hex }; NotifyChanged(); }));
 
             var logoHint = !string.IsNullOrWhiteSpace(_logoPath) && File.Exists(_logoPath)
-                ? "Usando automáticamente el logo configurado en Eleva: " + Path.GetFileName(_logoPath)
-                : "Usando el emblema Eleva (si configuras un Logo de iglesia en Configuración, aparecerá aquí automáticamente).";
+                ? "Usando automáticamente el logo configurado en Luxon: " + Path.GetFileName(_logoPath)
+                : "Usando el emblema Luxon (si configuras un Logo de iglesia en Configuración, aparecerá aquí automáticamente).";
             var hintBlock = Text(logoHint, 11.5, Muted);
             hintBlock.Margin = new Thickness(0, 8, 0, 0);
             panel.Children.Add(hintBlock);
@@ -385,7 +388,7 @@ internal sealed class TransitionEffectInspector : Border
         var panel = new StackPanel();
         panel.Children.Add(SectionLabel("Tono de luz"));
         panel.Children.Add(BuildColorPicker(
-            [("#FFB84D", "Dorado cálido"), ("#FFF4DC", "Blanco celestial"), ("#4DA6FF", "Azul Eleva"), ("#FF7A3D", "Ámbar"), ("#C084FC", "Violeta")],
+            [("#FFB84D", "Dorado cálido"), ("#FFF4DC", "Blanco celestial"), ("#4DA6FF", "Azul Luxon"), ("#FF7A3D", "Ámbar"), ("#C084FC", "Violeta")],
             _options.LightLeak.Color,
             "LightLeakColorHex",
             hex => { _options.LightLeak = _options.LightLeak with { Color = hex }; NotifyChanged(); }));
@@ -479,7 +482,7 @@ internal sealed class TransitionEffectInspector : Border
             DockPanel.SetDock(fileButtons, Dock.Right);
             fileRow.Children.Add(fileButtons);
             fileRow.Children.Add(Text(string.IsNullOrWhiteSpace(_options.StopMotion.CustomLogoPath)
-                ? "Usando el Logo configurado en Eleva (o elige un PNG propio)."
+                ? "Usando el Logo configurado en Luxon (o elige un PNG propio)."
                 : Path.GetFileName(_options.StopMotion.CustomLogoPath), 12, Muted));
             panel.Children.Add(fileRow);
         }
@@ -492,7 +495,7 @@ internal sealed class TransitionEffectInspector : Border
 
         panel.Children.Add(SectionLabel("Color del fondo en movimiento", 12));
         panel.Children.Add(BuildColorPicker(
-            [("#0D73E8", "Azul Eleva"), ("#D9942A", "Dorado cálido"), ("#E6DCCB", "Papel crema"), ("#1C2533", "Pizarra oscuro"), ("#24B27E", "Esmeralda"), ("#6D28D9", "Violeta")],
+            [("#0D73E8", "Azul Luxon"), ("#D9942A", "Dorado cálido"), ("#E6DCCB", "Papel crema"), ("#1C2533", "Pizarra oscuro"), ("#24B27E", "Esmeralda"), ("#6D28D9", "Violeta")],
             _options.StopMotion.BackgroundColor,
             "StopMotionBgHex",
             hex => { _options.StopMotion = _options.StopMotion with { BackgroundColor = hex }; NotifyChanged(); }));
@@ -557,6 +560,7 @@ internal sealed class TransitionEffectInspector : Border
             BorderBrush = LineBorder,
             VerticalContentAlignment = VerticalAlignment.Center
         };
+        AutomationProperties.SetName(box, "Código de color hexadecimal");
 
         foreach (var (hex, name) in swatches)
         {
@@ -570,6 +574,7 @@ internal sealed class TransitionEffectInspector : Border
                 BorderThickness = new Thickness(selected ? 2.5 : 1),
                 ToolTip = $"{name} ({hex})"
             };
+            AutomationProperties.SetName(swatch, $"Color {name} ({hex})");
             swatch.SetResourceReference(StyleProperty, "EditorButton");
             swatch.Background = Brush(hex);
             swatch.BorderBrush = selected ? Primary : LineBorder;
@@ -613,6 +618,7 @@ internal sealed class TransitionEffectInspector : Border
             TickFrequency = 1
         };
         slider.SetResourceReference(StyleProperty, "EditorSlider");
+        AutomationProperties.SetName(slider, label);
         slider.ValueChanged += (_, e) =>
         {
             readout.Text = $"{Math.Round(e.NewValue)}{suffix}";

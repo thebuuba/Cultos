@@ -21,9 +21,8 @@ public sealed class PresentationSession
         Prepared = Live is null ? null : Live.Copy();
         Changed?.Invoke();
     }
-    public void Prepare(Cue cue)
+    private static Cue ExpandCue(Cue cue)
     {
-        ArgumentNullException.ThrowIfNull(cue);
         if (cue.Kind != CueKind.Note && cue.ProgramTitle is { } program)
         {
             cue = cue.Copy();
@@ -34,7 +33,13 @@ public sealed class PresentationSession
             cue.Reference = "";
             cue.Version = "";
         }
-        Prepared = cue;
+        return cue;
+    }
+
+    public void Prepare(Cue cue)
+    {
+        ArgumentNullException.ThrowIfNull(cue);
+        Prepared = ExpandCue(cue);
         Changed?.Invoke();
     }
 
@@ -92,7 +97,7 @@ public sealed class PresentationSession
         while (next >= 0 && next < plan.Items.Count && plan.Items[(int)next].Kind == CueKind.Note)
             next += Math.Sign(delta);
         if (current < 0 || next < 0 || next >= plan.Items.Count) return false;
-        Prepared = plan.Items[(int)next];
+        Prepared = ExpandCue(plan.Items[(int)next]);
         GoLive();
         return true;
     }

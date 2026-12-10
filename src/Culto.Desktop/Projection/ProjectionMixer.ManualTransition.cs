@@ -32,6 +32,11 @@ internal sealed partial class ProjectionMixer
         CancelLoading();
         FinishAudioBlend();
 
+        _manualPreviousVisible = _visible;
+        _manualTransition = true;
+        _manualAutoCompleting = false;
+        _manualProgress = 0;
+
         var request = Capture(cue, false, false, false);
         // Manual T-Bar requires deterministic 0..1 visual scrubbing; Cut/Move map smoothly to Dissolve/Slide.
         var manualOptions = request.Options.Kind switch
@@ -40,13 +45,15 @@ internal sealed partial class ProjectionMixer
             "Move" => request.Options with { Kind = "Slide" },
             _ => request.Options
         };
-        request = request with { Options = manualOptions };
+        request = request with { Options = manualOptions, ExitLogoOptions = null };
 
-        _manualPreviousVisible = _visible;
-        _manualTransition = true;
-        _manualAutoCompleting = false;
-        _manualProgress = 0;
         Load(request);
+        if (_blend is null && _loading is null)
+        {
+            _manualTransition = false;
+            _manualPreviousVisible = null;
+            return false;
+        }
         if (_blend is not null && _outgoing is not null)
         {
             _visualEngine.Apply(_outgoing, _current, 0, ActualWidth, ActualHeight, _blend.Options, BackgroundImagePath);

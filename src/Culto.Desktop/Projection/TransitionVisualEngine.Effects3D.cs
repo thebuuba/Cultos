@@ -15,6 +15,10 @@ internal sealed partial class TransitionVisualEngine
     private Model3DGroup _sceneGroup3D = null!;
     private GeometryModel3D _faceA3D = null!;
     private GeometryModel3D _faceB3D = null!;
+    private AxisAngleRotation3D _rotAxisA3D = null!;
+    private AxisAngleRotation3D _rotAxisB3D = null!;
+    private RotateTransform3D _rotTransformA3D = null!;
+    private RotateTransform3D _rotTransformB3D = null!;
     private double _lastAspect3D = -1;
     private string _lastStyle3D = "";
     private string _lastDir3D = "";
@@ -29,8 +33,12 @@ internal sealed partial class TransitionVisualEngine
             FieldOfView = 45
         };
 
-        _faceA3D = new GeometryModel3D();
-        _faceB3D = new GeometryModel3D();
+        _rotAxisA3D = new AxisAngleRotation3D();
+        _rotAxisB3D = new AxisAngleRotation3D();
+        _rotTransformA3D = new RotateTransform3D(_rotAxisA3D);
+        _rotTransformB3D = new RotateTransform3D(_rotAxisB3D);
+        _faceA3D = new GeometryModel3D { Transform = _rotTransformA3D };
+        _faceB3D = new GeometryModel3D { Transform = _rotTransformB3D };
 
         _sceneGroup3D = new Model3DGroup();
         _sceneGroup3D.Children.Add(new AmbientLight(Color.FromRgb(185, 190, 200)));
@@ -91,9 +99,8 @@ internal sealed partial class TransitionVisualEngine
         outgoing.RenderTransform = Transform.Identity;
         if (isDoor)
         {
-            incoming.RenderTransformOrigin = new Point(0.5, 0.5);
             var depthScale = 0.93 + 0.07 * eased;
-            incoming.RenderTransform = new ScaleTransform(depthScale, depthScale);
+            ApplyScaleTransform(incoming, depthScale, depthScale);
         }
         else
         {
@@ -137,8 +144,8 @@ internal sealed partial class TransitionVisualEngine
             {
                 var outBrush = new VisualBrush(outgoing) { Stretch = Stretch.Fill };
                 var inBrush = new VisualBrush(incoming) { Stretch = Stretch.Fill };
-                RenderOptions.SetCachingHint(outBrush, CachingHint.Cache);
-                RenderOptions.SetCachingHint(inBrush, CachingHint.Cache);
+                ConfigureCachedVisualBrush(outBrush);
+                ConfigureCachedVisualBrush(inBrush);
                 _faceA3D.Material = new DiffuseMaterial(outBrush);
                 _faceA3D.BackMaterial = null;
                 _faceB3D.Material = new DiffuseMaterial(inBrush);
@@ -158,8 +165,8 @@ internal sealed partial class TransitionVisualEngine
                     Viewbox = vertical ? new Rect(0, 0.5, 1, 0.5) : new Rect(0.5, 0, 0.5, 1),
                     ViewboxUnits = BrushMappingMode.RelativeToBoundingBox
                 };
-                RenderOptions.SetCachingHint(leftBrush, CachingHint.Cache);
-                RenderOptions.SetCachingHint(rightBrush, CachingHint.Cache);
+                ConfigureCachedVisualBrush(leftBrush);
+                ConfigureCachedVisualBrush(rightBrush);
                 var matA = new DiffuseMaterial(leftBrush);
                 var matB = new DiffuseMaterial(rightBrush);
                 _faceA3D.Material = matA; _faceA3D.BackMaterial = matA;
@@ -172,22 +179,20 @@ internal sealed partial class TransitionVisualEngine
             double angle = 90.0 * eased * sign;
             double pivotDepth = vertical ? halfH : halfW;
             var axis = vertical ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-            var rot = new RotateTransform3D(new AxisAngleRotation3D(axis, angle), new Point3D(0, 0, -pivotDepth));
             // Subtle pull-back at 45 degrees so cube corners stay framed cleanly.
             double pullBack = Math.Sin(eased * Math.PI) * pivotDepth * 0.42;
             _camera3D.Position = new Point3D(0, 0, baseDistance + pullBack);
-            _faceA3D.Transform = rot;
-            _faceB3D.Transform = rot;
+            Update3DRotation(_rotTransformA3D, _rotAxisA3D, axis, angle, 0, 0, -pivotDepth);
+            Update3DRotation(_rotTransformB3D, _rotAxisB3D, axis, angle, 0, 0, -pivotDepth);
         }
         else if (options.Style == "Flip")
         {
             double angle = 180.0 * eased * sign;
             var axis = vertical ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
-            var rot = new RotateTransform3D(new AxisAngleRotation3D(axis, angle));
             double pullBack = Math.Sin(eased * Math.PI) * (vertical ? halfH : halfW) * 0.65;
             _camera3D.Position = new Point3D(0, 0, baseDistance + pullBack);
-            _faceA3D.Transform = rot;
-            _faceB3D.Transform = rot;
+            Update3DRotation(_rotTransformA3D, _rotAxisA3D, axis, angle, 0, 0, 0);
+            Update3DRotation(_rotTransformB3D, _rotAxisB3D, axis, angle, 0, 0, 0);
         }
         else // Door
         {
@@ -195,15 +200,35 @@ internal sealed partial class TransitionVisualEngine
             _camera3D.Position = new Point3D(0, 0, baseDistance);
             if (vertical)
             {
-                _faceA3D.Transform = new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(1, 0, 0), -openAngle), new Point3D(0, halfH, 0));
-                _faceB3D.Transform = new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(1, 0, 0), openAngle), new Point3D(0, -halfH, 0));
+                var axis = new Vector3D(1, 0, 0);
+                Update3DRotation(_rotTransformA3D, _rotAxisA3D, axis, -openAngle, 0, halfH, 0);
+                Update3DRotation(_rotTransformB3D, _rotAxisB3D, axis, openAngle, 0, -halfH, 0);
             }
             else
             {
-                _faceA3D.Transform = new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), openAngle), new Point3D(-halfW, 0, 0));
-                _faceB3D.Transform = new RotateTransform3D(new AxisAngleRotation3D(new Vector3D(0, 1, 0), -openAngle), new Point3D(halfW, 0, 0));
+                var axis = new Vector3D(0, 1, 0);
+                Update3DRotation(_rotTransformA3D, _rotAxisA3D, axis, openAngle, -halfW, 0, 0);
+                Update3DRotation(_rotTransformB3D, _rotAxisB3D, axis, -openAngle, halfW, 0, 0);
             }
         }
+    }
+
+    private static void ConfigureCachedVisualBrush(VisualBrush brush)
+    {
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.Linear);
+        RenderOptions.SetCachingHint(brush, CachingHint.Cache);
+        RenderOptions.SetCacheInvalidationThresholdMinimum(brush, 0.25);
+        RenderOptions.SetCacheInvalidationThresholdMaximum(brush, 4.0);
+    }
+
+    private static void Update3DRotation(RotateTransform3D transform, AxisAngleRotation3D axisRotation,
+        Vector3D axis, double angle, double centerX, double centerY, double centerZ)
+    {
+        axisRotation.Axis = axis;
+        axisRotation.Angle = angle;
+        transform.CenterX = centerX;
+        transform.CenterY = centerY;
+        transform.CenterZ = centerZ;
     }
 
     private void Rebuild3DMeshes(double aspect, string style, string direction)

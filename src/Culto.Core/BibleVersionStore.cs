@@ -75,8 +75,11 @@ public sealed class BibleVersionStore(string dataDirectory)
         }
     }
 
+    private enum PendingField { None, Name, Verses }
+
     private static bool TryReadHeader(string path, out string name)
     {
+        const int MaxHeaderBufferBytes = 4 * 1024 * 1024;
         name = "";
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
         var buffer = new byte[16384];
@@ -91,6 +94,7 @@ public sealed class BibleVersionStore(string dataDirectory)
         var depth = 0;
         var inVersesArray = false;
         var versesDepth = -1;
+        var pending = PendingField.None;
 
         while (true)
         {
@@ -114,50 +118,48 @@ public sealed class BibleVersionStore(string dataDirectory)
                             return true;
                         }
                     }
+                    if (depth == 1) pending = PendingField.None;
                     depth++;
                 }
                 else if (token == JsonTokenType.EndObject)
                 {
                     depth--;
+                    if (depth <= 1) pending = PendingField.None;
                 }
                 else if (token == JsonTokenType.StartArray)
                 {
+                    if (depth == 1 && pending == PendingField.Verses)
+                    {
+                        inVersesArray = true;
+                        versesDepth = 2;
+                    }
+                    if (depth == 1) pending = PendingField.None;
                     depth++;
                 }
                 else if (token == JsonTokenType.EndArray)
                 {
                     if (inVersesArray && depth == versesDepth) inVersesArray = false;
                     depth--;
+                    if (depth <= 1) pending = PendingField.None;
                 }
                 else if (depth == 1 && token == JsonTokenType.PropertyName)
                 {
-                    if (reader.ValueTextEquals("name"u8) || reader.ValueTextEquals("Name"u8))
+                    pending = reader.ValueTextEquals("name"u8) || reader.ValueTextEquals("Name"u8) ? PendingField.Name
+                        : reader.ValueTextEquals("verses"u8) || reader.ValueTextEquals("Verses"u8) ? PendingField.Verses
+                        : PendingField.None;
+                }
+                else if (depth == 1)
+                {
+                    if (token == JsonTokenType.String && pending == PendingField.Name)
                     {
-                        if (!reader.Read()) break;
-                        if (reader.TokenType == JsonTokenType.String)
+                        foundName = reader.GetString();
+                        if (hasVerses && !string.IsNullOrWhiteSpace(foundName))
                         {
-                            foundName = reader.GetString();
-                            if (hasVerses && !string.IsNullOrWhiteSpace(foundName))
-                            {
-                                name = foundName;
-                                return true;
-                            }
+                            name = foundName;
+                            return true;
                         }
                     }
-                    else if (reader.ValueTextEquals("verses"u8) || reader.ValueTextEquals("Verses"u8))
-                    {
-                        if (!reader.Read()) break;
-                        if (reader.TokenType == JsonTokenType.StartArray)
-                        {
-                            depth++;
-                            inVersesArray = true;
-                            versesDepth = depth;
-                        }
-                    }
-                    else
-                    {
-                        if (!reader.TrySkip()) break;
-                    }
+                    pending = PendingField.None;
                 }
             }
 
@@ -170,7 +172,8 @@ public sealed class BibleVersionStore(string dataDirectory)
             if (remaining > 0) Buffer.BlockCopy(buffer, consumed, buffer, 0, remaining);
             if (!progress && remaining == buffer.Length)
             {
-                var bigger = new byte[buffer.Length * 2];
+                if (buffer.Length >= MaxHeaderBufferBytes) return false;
+                var bigger = new byte[Math.Min(MaxHeaderBufferBytes, buffer.Length * 2)];
                 Buffer.BlockCopy(buffer, 0, bigger, 0, remaining);
                 buffer = bigger;
             }

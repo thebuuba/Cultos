@@ -27,7 +27,7 @@ window.connectElgatoStreamDeckSocket = function (port, uuid, registerEvent, info
     const message = JSON.parse(event.data);
     if (message.event === 'sendToPropertyInspector' && message.payload.event === 'state') {
       currentState = message.payload.state;
-      status.textContent = message.payload.error || (message.payload.connected ? 'Conectado a CultoPro' : 'Sin conexión');
+      status.textContent = message.payload.error || (message.payload.connected ? 'Conectado a Luxon' : 'Sin conexión');
       status.style.borderColor = message.payload.connected ? '#10b981' : '#f59e0b';
       render();
     }

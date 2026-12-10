@@ -62,7 +62,7 @@
       busy = true; button.disabled = true; message('Leyendo QR…');
       try {
         const target = connectionUrl(await readPhoto(file));
-        if (!target) throw new Error('Ese QR no es un enlace local de CultoPro.');
+        if (!target) throw new Error('Ese QR no es un enlace local de Luxon.');
         message('Conectando…');
         location.assign(target);
       } catch (error) {
@@ -73,5 +73,5 @@
     });
   }
 
-  window.ElevaQrScanner = { attach };
+  window.LuxonQrScanner = window.ElevaQrScanner = { attach };
 })();

@@ -37,4 +37,21 @@ public sealed class RemoteSceneTests
         using var json = JsonDocument.Parse(await client.GetStringAsync("/api/state"));
         Assert.Equal("youtube", json.RootElement.GetProperty("scenes")[0].GetProperty("id").GetString());
     }
+
+    [Fact]
+    public async Task LogosVariadosSceneSupportsPreserveOther()
+    {
+        var calls = 0;
+        await using var host = new RemoteHost();
+        await host.StartAsync(0, () => State() with
+        {
+            Scenes = [new RemoteScene("logos-variados", "Logos", "logos-variados", true, false)]
+        }, input => { calls++; return Task.FromResult(new CommandResult(true, input.ButtonId!)); }, true);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{host.Port}") };
+        var response = await client.PostAsJsonAsync("/api/command",
+            new RemoteCommand("scene", "variados-preserve", ButtonId: "logos-variados", PreserveOther: true));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True((await response.Content.ReadFromJsonAsync<CommandResult>())!.Success);
+        Assert.Equal(1, calls);
+    }
 }

@@ -10,10 +10,10 @@
     <RootNamespace>Culto.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/CultoStudio.ico</ApplicationIcon>
-    <Version>0.51.0-cultopro</Version>
-    <Authors>CultoPro</Authors>
-    <Product>CultoPro</Product>
-    <AssemblyTitle>CultoPro</AssemblyTitle>
+    <Version>0.52.0-luxon</Version>
+    <Authors>Luxon</Authors>
+    <Product>Luxon</Product>
+    <AssemblyTitle>Luxon</AssemblyTitle>
     <Description>Consola local para preparar y proyectar cultos.</Description>
     <!-- WPF owns startup/DPI; WinForms is referenced only for display enumeration. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>

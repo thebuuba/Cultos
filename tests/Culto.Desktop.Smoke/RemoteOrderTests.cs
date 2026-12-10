@@ -255,7 +255,8 @@ internal static partial class Program
                     && ReferenceEquals(reading, Field<IReadOnlyList<Cue>?>(window, "_preparedReading")), "Catalog Bible preparation lost its reading context");
                 try
                 {
-                    SetField(window, "_bibleReading", Array.Empty<Cue>());
+                    SetField(window, "_bibleReading", new LazyBibleReading(new BibleCatalog(new BibleDocument
+                    { Name = "Vacía", Verses = [new BibleVerse("Génesis", 1, 1, "Otro versículo")] })));
                     Check(Command("prepare", bible.Result.Single().Id).Success && Field<IReadOnlyList<Cue>?>(window, "_preparedReading") is null,
                         "An older catalog verse acquired another Bible version's reading context");
                 }

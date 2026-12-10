@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Culto.Core;
@@ -70,7 +71,7 @@ public sealed class PackageManagerDialog : Window
         });
         header.Children.Add(new TextBlock
         {
-            Text = "Se guardan en tu PC (no se borran al actualizar CultoPro). Importa o elimina logos animados HTML, videos Stinger, máscaras Luma o extensiones, y crea respaldos.",
+            Text = "Se guardan en tu PC (no se borran al actualizar Luxon). Importa o elimina logos animados HTML, videos Stinger, máscaras Luma o extensiones, y crea respaldos.",
             FontSize = 12,
             Foreground = Muted,
             TextWrapping = TextWrapping.Wrap,
@@ -117,6 +118,7 @@ public sealed class PackageManagerDialog : Window
         body.Children.Add(actions);
 
         _list.SelectionChanged += (_, _) => UpdateSelectionButtons();
+        AutomationProperties.SetName(_list, "Paquetes instalados");
         var listCard = new Border
         {
             Background = PanelBg,
@@ -146,6 +148,7 @@ public sealed class PackageManagerDialog : Window
         footer.Children.Add(backupGroup);
 
         var closeBtn = MakeButton("Cerrar", "ClosePackageManagerButton", () => DialogResult = true, primary: true);
+        closeBtn.IsCancel = true;
         closeBtn.Margin = new Thickness(0);
         DockPanel.SetDock(closeBtn, Dock.Right);
         footer.Children.Add(closeBtn);
@@ -328,8 +331,8 @@ public sealed class PackageManagerDialog : Window
     {
         var picker = new OpenFileDialog
         {
-            Title = "Importar paquete de CultoPro",
-            Filter = "Paquetes CultoPro (*.cultopack;*.zip;*.dll)|*.cultopack;*.zip;*.dll|Todos los archivos (*.*)|*.*",
+            Title = "Importar paquete de Luxon",
+            Filter = "Paquetes Luxon (*.cultopack;*.zip;*.dll)|*.cultopack;*.zip;*.dll|Todos los archivos (*.*)|*.*",
             CheckFileExists = true
         };
         if (picker.ShowDialog(this) != true) return;
@@ -344,7 +347,7 @@ public sealed class PackageManagerDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo importar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Paquetes", "No se pudo importar el paquete:\n" + ex.Message);
         }
     }
 
@@ -360,7 +363,7 @@ public sealed class PackageManagerDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo crear la plantilla:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Paquetes", "No se pudo crear la plantilla:\n" + ex.Message);
         }
     }
 
@@ -374,8 +377,7 @@ public sealed class PackageManagerDialog : Window
     private void RemovePackage(InstalledPackageInfo sel)
     {
         if (sel.IsBuiltInOrAppBundled) return;
-        if (MessageBox.Show(this, $"¿Eliminar el paquete «{sel.Name}» de esta PC?", "Eliminar paquete",
-                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!DarkMessageDialog.Confirm(this, "Eliminar paquete", $"¿Eliminar el paquete «{sel.Name}» de esta PC?", "Eliminar", destructive: true))
             return;
         try
         {
@@ -387,7 +389,7 @@ public sealed class PackageManagerDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo eliminar el paquete:\n" + ex.Message, "Paquetes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Paquetes", "No se pudo eliminar el paquete:\n" + ex.Message);
         }
     }
 
@@ -405,8 +407,8 @@ public sealed class PackageManagerDialog : Window
         var picker = new SaveFileDialog
         {
             Title = "Exportar respaldo completo de paquetes",
-            Filter = "Respaldo CultoPro (*.cultobackup)|*.cultobackup|ZIP (*.zip)|*.zip",
-            FileName = $"CultoPro-Paquetes-{DateTime.Now:yyyy-MM-dd}.cultobackup"
+            Filter = "Respaldo Luxon (*.cultobackup)|*.cultobackup|ZIP (*.zip)|*.zip",
+            FileName = $"Luxon-Paquetes-{DateTime.Now:yyyy-MM-dd}.cultobackup"
         };
         if (picker.ShowDialog(this) != true) return;
         try
@@ -416,7 +418,7 @@ public sealed class PackageManagerDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo crear el respaldo:\n" + ex.Message, "Respaldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Respaldo", "No se pudo crear el respaldo:\n" + ex.Message);
         }
     }
 
@@ -425,7 +427,7 @@ public sealed class PackageManagerDialog : Window
         var picker = new OpenFileDialog
         {
             Title = "Restaurar respaldo de paquetes",
-            Filter = "Respaldo CultoPro (*.cultobackup;*.zip)|*.cultobackup;*.zip",
+            Filter = "Respaldo Luxon (*.cultobackup;*.zip)|*.cultobackup;*.zip",
             CheckFileExists = true
         };
         if (picker.ShowDialog(this) != true) return;
@@ -438,7 +440,7 @@ public sealed class PackageManagerDialog : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "No se pudo restaurar el respaldo:\n" + ex.Message, "Respaldo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            DarkMessageDialog.Show(this, "Respaldo", "No se pudo restaurar el respaldo:\n" + ex.Message);
         }
     }
 
@@ -471,7 +473,7 @@ public sealed class PackageManagerDialog : Window
             Name = "Mi Logo HTML (Plantilla)",
             Kind = CultoPackageKind.LogoWeb,
             Version = "1.0.0",
-            Author = "Plantilla CultoPro",
+            Author = "Plantilla Luxon",
             Description = "Ejemplo editable en HTML/CSS/JS con fondo transparente, entrada sobre la escena viva y salida suave.",
             Catalog = "Primary",
             Entry = "index.html",
@@ -500,7 +502,7 @@ public sealed class PackageManagerDialog : Window
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<title>Mi Logo HTML - CultoPro</title>
+<title>Mi Logo HTML - Luxon</title>
 <style>
   html, body {
     margin: 0; width: 100%; height: 100%; overflow: hidden;

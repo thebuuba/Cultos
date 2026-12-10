@@ -23,6 +23,39 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
     private const double StageHeight = 1080;
 
     private static readonly CultureInfo SpanishCulture = CultureInfo.GetCultureInfo("es-ES");
+    private static readonly DropShadowEffect CardShadow = CreateFrozenShadow();
+    private static readonly SolidColorBrush ExpiredDigitBrush = CreateFrozenBrush(Color.FromRgb(255, 130, 145));
+    private static readonly SolidColorBrush ExpiredProgressBrush = CreateFrozenBrush(Color.FromRgb(239, 68, 68));
+    private static readonly ExponentialEase EnterEase = CreateFrozenExponentialEase();
+    private static readonly CubicEase ExitEase = CreateFrozenCubicEase(EasingMode.EaseIn);
+
+    private static DropShadowEffect CreateFrozenShadow()
+    {
+        var fx = new DropShadowEffect { Color = Colors.Black, BlurRadius = 42, ShadowDepth = 10, Opacity = 0.5 };
+        fx.Freeze();
+        return fx;
+    }
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static ExponentialEase CreateFrozenExponentialEase()
+    {
+        var ease = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private static CubicEase CreateFrozenCubicEase(EasingMode mode)
+    {
+        var ease = new CubicEase { EasingMode = mode };
+        ease.Freeze();
+        return ease;
+    }
 
     private sealed record PaletteColors(
         Color AccentMain,
@@ -75,6 +108,12 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
     private double _currentDigitSize = 160;
     private Brush _currentDigitBrush = Brushes.White;
     private FontWeight _currentDigitWeight = FontWeights.Bold;
+    private SolidColorBrush? _accentProgressBrush;
+    private int _lastDateDayKey = -1;
+    private string _lastHeaderText = "";
+    private string _lastStatusText = "";
+    private string _lastAmpmText = "";
+    private string _lastDateText = "";
     private int _transitionGeneration;
 
     public string DisplayText => _digits.Text;
@@ -83,15 +122,17 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
     {
         IsHitTestVisible = false;
         Stretch = Stretch.Uniform;
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
 
         _canvas = new Grid { Width = StageWidth, Height = StageHeight, ClipToBounds = true };
 
-        _fullscreenBg = new Border { IsHitTestVisible = false };
+        _fullscreenBg = new Border { IsHitTestVisible = false, CacheMode = new BitmapCache() };
         _fullscreenGridLines = new Border
         {
             IsHitTestVisible = false,
             Background = CreateStudioLinesBrush(),
-            Opacity = 0.85
+            Opacity = 0.85,
+            CacheMode = new BitmapCache()
         };
 
         var cardTransforms = new TransformGroup();
@@ -102,7 +143,7 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         {
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = cardTransforms,
-            Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 42, ShadowDepth = 10, Opacity = 0.5 }
+            Effect = CardShadow
         };
 
         _anchorHost = new Grid { Width = StageWidth, Height = StageHeight };
@@ -139,8 +180,10 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         _options = options;
         _overlay = overlay;
         _lastTimeDigits = "";
+        _lastDateDayKey = -1;
 
         var palette = ResolvePalette(options.Palette);
+        _accentProgressBrush = CreateFrozenBrush(palette.AccentMain);
 
         // Fullscreen broadcast background vs transparent corner overlay
         if (overlay)
@@ -188,7 +231,8 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             return;
         }
 
-        var ease = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
+        var generation = _transitionGeneration;
+        _cardShell.CacheMode ??= new BitmapCache { EnableClearType = true };
 
         switch (transition)
         {
@@ -199,8 +243,13 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
                 _cardTranslate.X = startX;
                 _cardTranslate.Y = 0;
                 _cardScale.ScaleX = _cardScale.ScaleY = 1;
+                var slideAnim = new DoubleAnimation(startX, 0, TimeSpan.FromMilliseconds(540)) { EasingFunction = EnterEase };
+                slideAnim.Completed += (_, _) =>
+                {
+                    if (generation == _transitionGeneration) _cardShell.CacheMode = null;
+                };
                 _cardShell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
-                _cardTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(startX, 0, TimeSpan.FromMilliseconds(540)) { EasingFunction = ease });
+                _cardTranslate.BeginAnimation(TranslateTransform.XProperty, slideAnim);
                 break;
             }
             case ClockTransition.StaggerDigits:
@@ -209,10 +258,15 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
                 _cardTranslate.X = 0;
                 _cardTranslate.Y = 28;
                 _cardScale.ScaleX = _cardScale.ScaleY = 0.97;
+                var scaleXAnim = new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(480)) { EasingFunction = EnterEase };
+                scaleXAnim.Completed += (_, _) =>
+                {
+                    if (generation == _transitionGeneration) _cardShell.CacheMode = null;
+                };
                 _cardShell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
-                _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(480)) { EasingFunction = ease });
-                _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(480)) { EasingFunction = ease });
-                _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(480)) { EasingFunction = ease });
+                _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(28, 0, TimeSpan.FromMilliseconds(480)) { EasingFunction = EnterEase });
+                _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleXAnim);
+                _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(480)) { EasingFunction = EnterEase });
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     _slots[i].AnimateStaggerIn(TimeSpan.FromMilliseconds(i * 34), _currentDigitSize * 0.65);
@@ -221,7 +275,6 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             }
             case ClockTransition.SmoothFocus:
             {
-                var generation = _transitionGeneration;
                 var blur = new BlurEffect { Radius = 12, RenderingBias = RenderingBias.Performance };
                 _cardShell.Effect = blur;
                 _cardShell.Opacity = 0;
@@ -229,17 +282,20 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
                 _cardTranslate.Y = 12;
                 _cardScale.ScaleX = _cardScale.ScaleY = 1.09;
 
-                var blurAnim = new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease };
+                var blurAnim = new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(520)) { EasingFunction = EnterEase };
                 blurAnim.Completed += (_, _) =>
                 {
                     if (generation == _transitionGeneration)
-                        _cardShell.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 42, ShadowDepth = 10, Opacity = 0.5 };
+                    {
+                        _cardShell.Effect = CardShadow;
+                        _cardShell.CacheMode = null;
+                    }
                 };
                 blur.BeginAnimation(BlurEffect.RadiusProperty, blurAnim);
                 _cardShell.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
-                _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease });
-                _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.09, 1, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease });
-                _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.09, 1, TimeSpan.FromMilliseconds(520)) { EasingFunction = ease });
+                _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(520)) { EasingFunction = EnterEase });
+                _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1.09, 1, TimeSpan.FromMilliseconds(520)) { EasingFunction = EnterEase });
+                _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1.09, 1, TimeSpan.FromMilliseconds(520)) { EasingFunction = EnterEase });
                 break;
             }
         }
@@ -255,10 +311,10 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
 
         CancelTransitions();
         var generation = _transitionGeneration;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
         var duration = TimeSpan.FromMilliseconds(300);
+        _cardShell.CacheMode ??= new BitmapCache { EnableClearType = true };
 
-        var fadeOut = new DoubleAnimation(_cardShell.Opacity, 0, duration) { EasingFunction = ease };
+        var fadeOut = new DoubleAnimation(_cardShell.Opacity, 0, duration) { EasingFunction = ExitEase };
         fadeOut.Completed += (_, _) =>
         {
             if (generation != _transitionGeneration) return;
@@ -269,16 +325,16 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         if (_options.Transition == ClockTransition.BroadcastSlide)
         {
             double endX = _overlay && _options.Position is ClockPosition.TopLeft or ClockPosition.BottomLeft ? -68 : 68;
-            _cardTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, endX, duration) { EasingFunction = ease });
+            _cardTranslate.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, endX, duration) { EasingFunction = ExitEase });
         }
         else if (_options.Transition == ClockTransition.StaggerDigits)
         {
-            _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -22, duration) { EasingFunction = ease });
+            _cardTranslate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -22, duration) { EasingFunction = ExitEase });
         }
         else if (_options.Transition == ClockTransition.SmoothFocus)
         {
-            _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.94, duration) { EasingFunction = ease });
-            _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.94, duration) { EasingFunction = ease });
+            _cardScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, 0.94, duration) { EasingFunction = ExitEase });
+            _cardScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, 0.94, duration) { EasingFunction = ExitEase });
         }
 
         _cardShell.BeginAnimation(OpacityProperty, fadeOut);
@@ -296,8 +352,9 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         _cardTranslate.X = 0;
         _cardTranslate.Y = 0;
         _cardScale.ScaleX = _cardScale.ScaleY = 1;
+        _cardShell.CacheMode = null;
         if (_cardShell.Effect is BlurEffect)
-            _cardShell.Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 42, ShadowDepth = 10, Opacity = 0.5 };
+            _cardShell.Effect = CardShadow;
     }
 
     public void Refresh() => Refresh(animateDigits: true);
@@ -332,11 +389,8 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             coreDigits = fullText;
         }
 
-        var palette = ResolvePalette(_options.Palette);
         bool expiredCountdown = _options.Mode == ProjectionClockMode.Countdown && _options.Timer.Remaining == TimeSpan.Zero;
-        var digitBrush = expiredCountdown
-            ? new SolidColorBrush(Color.FromRgb(255, 130, 145))
-            : _currentDigitBrush;
+        var digitBrush = expiredCountdown ? ExpiredDigitBrush : _currentDigitBrush;
 
         bool canRoll = animateDigits && IsLoaded && Visibility == Visibility.Visible && _lastTimeDigits.Length == coreDigits.Length;
         UpdateDigitSlots(coreDigits, digitBrush, canRoll);
@@ -344,10 +398,10 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
 
         if (!string.IsNullOrEmpty(ampm))
         {
-            _ampmText.Text = ampm;
-            _ampmBadge.Visibility = Visibility.Visible;
+            if (_lastAmpmText != ampm) { _ampmText.Text = ampm; _lastAmpmText = ampm; }
+            if (_ampmBadge.Visibility != Visibility.Visible) _ampmBadge.Visibility = Visibility.Visible;
         }
-        else
+        else if (_ampmBadge.Visibility != Visibility.Collapsed)
         {
             _ampmBadge.Visibility = Visibility.Collapsed;
         }
@@ -355,25 +409,37 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
         // Date & status metadata
         if (_options.Mode == ProjectionClockMode.CurrentTime)
         {
-            _headerText.Text = "HORA ACTUAL";
-            _statusBadgeText.Text = "EN VIVO";
+            const string header = "HORA ACTUAL";
+            const string status = "EN VIVO";
+            if (_lastHeaderText != header) { _headerText.Text = header; _lastHeaderText = header; }
+            if (_lastStatusText != status) { _statusBadgeText.Text = status; _lastStatusText = status; }
             if (_options.ShowDate)
             {
-                var date = now.ToString("dddd, d 'de' MMMM", SpanishCulture);
-                _dateText.Text = char.ToUpper(date[0], SpanishCulture) + date[1..];
-                _dateText.Visibility = Visibility.Visible;
+                int dayKey = now.Year * 1000 + now.DayOfYear;
+                if (_lastDateDayKey != dayKey)
+                {
+                    _lastDateDayKey = dayKey;
+                    var date = now.ToString("dddd, d 'de' MMMM", SpanishCulture);
+                    _lastDateText = char.ToUpper(date[0], SpanishCulture) + date[1..];
+                    _dateText.Text = _lastDateText;
+                }
+                if (_dateText.Visibility != Visibility.Visible) _dateText.Visibility = Visibility.Visible;
             }
-            else
+            else if (_dateText.Visibility != Visibility.Collapsed)
             {
                 _dateText.Visibility = Visibility.Collapsed;
             }
         }
         else
         {
-            _headerText.Text = "TIEMPO RESTANTE";
-            _statusBadgeText.Text = expiredCountdown ? "FINALIZADO" : _options.Timer.IsRunning ? "EN CURSO" : "EN PAUSA";
-            _dateText.Text = expiredCountdown ? "Tiempo cumplido" : "Cuenta regresiva";
-            _dateText.Visibility = _overlay ? Visibility.Collapsed : Visibility.Visible;
+            const string header = "TIEMPO RESTANTE";
+            var status = expiredCountdown ? "FINALIZADO" : _options.Timer.IsRunning ? "EN CURSO" : "EN PAUSA";
+            var date = expiredCountdown ? "Tiempo cumplido" : "Cuenta regresiva";
+            if (_lastHeaderText != header) { _headerText.Text = header; _lastHeaderText = header; }
+            if (_lastStatusText != status) { _statusBadgeText.Text = status; _lastStatusText = status; }
+            if (_lastDateText != date) { _dateText.Text = date; _lastDateText = date; }
+            var expectedDateVis = _overlay ? Visibility.Collapsed : Visibility.Visible;
+            if (_dateText.Visibility != expectedDateVis) _dateText.Visibility = expectedDateVis;
         }
 
         // Smooth seconds / countdown progress bar (ScaleTransform avoids ever widening Auto-sized cards)
@@ -381,9 +447,11 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             ? (now.Second + now.Millisecond / 1000.0) / 60.0
             : Math.Clamp(_options.Timer.Remaining.TotalSeconds / Math.Max(1.0, _options.DurationSeconds), 0, 1);
         _progressScale.ScaleX = Math.Clamp(fraction, 0.015, 1.0);
-        _progressFill.Background = expiredCountdown
-            ? new SolidColorBrush(Color.FromRgb(239, 68, 68))
-            : new SolidColorBrush(palette.AccentMain);
+        var targetFill = expiredCountdown
+            ? ExpiredProgressBrush
+            : (_accentProgressBrush ??= CreateFrozenBrush(ResolvePalette(_options.Palette).AccentMain));
+        if (!ReferenceEquals(_progressFill.Background, targetFill))
+            _progressFill.Background = targetFill;
     }
 
     private void UpdateDigitSlots(string text, Brush foreground, bool animateChanges)
@@ -734,6 +802,7 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
 
     private sealed class DigitSlot : Border
     {
+        private static readonly CubicEase SlotEase = CreateFrozenCubicEase(EasingMode.EaseOut);
         private readonly TextBlock _text;
         private readonly TranslateTransform _translate = new();
         private readonly double _fontSize;
@@ -760,7 +829,11 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             Child = _text;
         }
 
-        public void SetForeground(Brush brush) => _text.Foreground = brush;
+        public void SetForeground(Brush brush)
+        {
+            if (ReferenceEquals(_text.Foreground, brush)) return;
+            _text.Foreground = brush;
+        }
 
         public void SetChar(char value, bool animate)
         {
@@ -769,22 +842,20 @@ public sealed class ProjectionClockView : Viewbox, IDisposable
             _text.Text = value.ToString();
             if (!animate) return;
 
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             _translate.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(_fontSize * 0.48, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = ease });
+                new DoubleAnimation(_fontSize * 0.48, 0, TimeSpan.FromMilliseconds(260)) { EasingFunction = SlotEase });
             _text.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0.18, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+                new DoubleAnimation(0.18, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = SlotEase });
         }
 
         public void AnimateStaggerIn(TimeSpan delay, double offsetY)
         {
-            var ease = new ExponentialEase { Exponent = 5, EasingMode = EasingMode.EaseOut };
             _translate.Y = offsetY;
             _text.Opacity = 0;
             _translate.BeginAnimation(TranslateTransform.YProperty,
-                new DoubleAnimation(offsetY, 0, TimeSpan.FromMilliseconds(480)) { BeginTime = delay, EasingFunction = ease });
+                new DoubleAnimation(offsetY, 0, TimeSpan.FromMilliseconds(480)) { BeginTime = delay, EasingFunction = EnterEase });
             _text.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, _current == ':' ? 0.76 : 1.0, TimeSpan.FromMilliseconds(320)) { BeginTime = delay, EasingFunction = ease });
+                new DoubleAnimation(0, _current == ':' ? 0.76 : 1.0, TimeSpan.FromMilliseconds(320)) { BeginTime = delay, EasingFunction = EnterEase });
         }
     }
 }

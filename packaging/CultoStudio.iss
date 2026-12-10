@@ -10,11 +10,11 @@
 
 [Setup]
 AppId={{3D48BFC5-6291-45BE-99F2-6CCF9AFCA731}
-AppName=CultoPro
+AppName=Luxon
 AppVersion={#AppVersion}
-AppPublisher=CultoPro
+AppPublisher=Luxon
 DefaultDirName={localappdata}\Programs\CultoStudio
-DefaultGroupName=CultoPro
+DefaultGroupName=Luxon
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -43,12 +43,12 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el &Escritorio"; G
 Source: "{#PackageDirectory}\App\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\CultoPro"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"
-Name: "{group}\Desinstalar CultoPro"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\CultoPro"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Luxon"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"
+Name: "{group}\Desinstalar Luxon"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Luxon"; Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\CultoStudio.exe"; Description: "Abrir CultoPro"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\CultoStudio.exe"; Description: "Abrir Luxon"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\CultoStudio.exe"; WorkingDir: "{app}"; Flags: nowait postinstall skipifnotsilent
 
 [Code]

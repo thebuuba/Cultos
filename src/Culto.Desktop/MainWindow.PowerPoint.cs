@@ -277,6 +277,24 @@ public partial class MainWindow
                 if (!AdvancePowerPointWithFade(direction))
                     SetStatus("Sin más pasos en esa dirección.");
             }
+            catch (System.Runtime.InteropServices.COMException com) when (PowerPointPresentation.IsTransientComError(com.HResult))
+            {
+                System.Threading.Thread.Sleep(40);
+                try
+                {
+                    if (!AdvancePowerPointWithFade(direction))
+                        SetStatus("Sin más pasos en esa dirección.");
+                }
+                catch (System.Runtime.InteropServices.COMException retryCom) when (PowerPointPresentation.IsTransientComError(retryCom.HResult) && _powerPoint?.IsRunning == true)
+                {
+                    SetStatus("PowerPoint ocupado temporalmente; vuelve a intentar.", true);
+                }
+                catch (Exception error)
+                {
+                    StopPowerPointOutput();
+                    SetStatus("PowerPoint: " + error.Message, true);
+                }
+            }
             catch (Exception error) { StopPowerPointOutput(); SetStatus("PowerPoint: " + error.Message, true); }
             return;
         }

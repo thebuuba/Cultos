@@ -49,5 +49,5 @@ public partial class MainWindow
         return true;
     }
 
-    private void UpdateChurchWindowTitle() => Title = "CultoPro";
+    private void UpdateChurchWindowTitle() => Title = "Luxon";
 }

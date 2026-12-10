@@ -20,6 +20,38 @@ public sealed partial class ProjectionSurface
     private const double BiblePresetPadding = 32;
     private static readonly Vector[] BibleEntryDirections =
     [new(0, 1), new(0, -1), new(-1, 0), new(1, 0), new(-.707, .707), new(.707, .707), new(-.707, -.707), new(.707, -.707)];
+    private static readonly CubicEase PresetCubicEase = CreateFrozenPresetCubicEase();
+    private static readonly BounceEase PresetBounceEase = CreateFrozenPresetBounceEase();
+    private static readonly ElasticEase PresetElasticEase = CreateFrozenPresetElasticEase();
+    private static readonly KeySpline PresetWaveSpline = CreateFrozenWaveSpline();
+
+    private static CubicEase CreateFrozenPresetCubicEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private static BounceEase CreateFrozenPresetBounceEase()
+    {
+        var ease = new BounceEase { Bounces = 2, Bounciness = 3, EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private static ElasticEase CreateFrozenPresetElasticEase()
+    {
+        var ease = new ElasticEase { Oscillations = 2, Springiness = 6, EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
+
+    private static KeySpline CreateFrozenWaveSpline()
+    {
+        var spline = new KeySpline(.2, .8, .2, 1);
+        spline.Freeze();
+        return spline;
+    }
 
     private void BeginBiblePresetTransition(int milliseconds, string systemTransition)
     {
@@ -84,6 +116,8 @@ public sealed partial class ProjectionSurface
             var crop = new CroppedBitmap(bitmap, new Int32Rect(left, top, width, height)); crop.Freeze();
             var image = new Image { Source = crop, Width = width, Height = height, Opacity = 0,
                 RenderTransformOrigin = new Point(.5, .5), Tag = block };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.Linear);
+            if (preset.Motion == BibleTextMotion.Blur) image.CacheMode = new BitmapCache();
             Canvas.SetLeft(image, left); Canvas.SetTop(image, top);
             _bibleTextOverlay.Children.Add(image);
             var delay = fragments.Count == 1 ? 0 : milliseconds * .50 * index / (fragments.Count - 1);
@@ -157,9 +191,8 @@ public sealed partial class ProjectionSurface
         var direction = BibleEntryDirections[variant];
         var distance = Math.Clamp(fontSize * .6, 18, 44);
         var transforms = new TransformGroup(); image.RenderTransform = transforms;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         void Animate(IAnimatable target, DependencyProperty property, double from, double to, IEasingFunction? easing = null) =>
-            AnimateBiblePreset(target, property, PresetFade(from, to, delay, duration, easing ?? ease));
+            AnimateBiblePreset(target, property, PresetFade(from, to, delay, duration, easing ?? PresetCubicEase));
         void Move(IEasingFunction? easing = null)
         {
             var move = new TranslateTransform(direction.X * distance, direction.Y * distance); transforms.Children.Add(move);
@@ -178,13 +211,13 @@ public sealed partial class ProjectionSurface
                 direction.X == 0 ? width : 0, direction.Y == 0 ? height : 0);
             var clip = new RectangleGeometry(from); image.Clip = clip;
             AnimateBiblePreset(clip, RectangleGeometry.RectProperty, new RectAnimation(from, new Rect(0, 0, width, height), TimeSpan.FromMilliseconds(duration))
-                { BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = ease });
+                { BeginTime = TimeSpan.FromMilliseconds(delay), EasingFunction = PresetCubicEase });
         }
         switch (preset.Motion)
         {
             case BibleTextMotion.Slide: Move(); break;
-            case BibleTextMotion.Bounce: Move(new BounceEase { Bounces = 2, Bounciness = 3, EasingMode = EasingMode.EaseOut }); break;
-            case BibleTextMotion.Spring: Move(new ElasticEase { Oscillations = 2, Springiness = 6, EasingMode = EasingMode.EaseOut }); break;
+            case BibleTextMotion.Bounce: Move(PresetBounceEase); break;
+            case BibleTextMotion.Spring: Move(PresetElasticEase); break;
             case BibleTextMotion.Wipe: Wipe(); break;
             case BibleTextMotion.Unroll: Wipe(); Move(); break;
             case BibleTextMotion.Radial:
@@ -223,7 +256,7 @@ public sealed partial class ProjectionSurface
                 {
                     var animation = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(delay), Duration = TimeSpan.FromMilliseconds(duration) };
                     foreach (var (progress, value) in new[] { (0d, start), (.36, -start * .4), (.7, start * .14), (1d, 0d) })
-                        animation.KeyFrames.Add(new SplineDoubleKeyFrame(value, KeyTime.FromPercent(progress), new KeySpline(.2, .8, .2, 1)));
+                        animation.KeyFrames.Add(new SplineDoubleKeyFrame(value, KeyTime.FromPercent(progress), PresetWaveSpline));
                     AnimateBiblePreset(wave, property, animation);
                 }
                 break;

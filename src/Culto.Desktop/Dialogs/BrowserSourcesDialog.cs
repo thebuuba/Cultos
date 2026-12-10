@@ -32,7 +32,11 @@ public sealed class BrowserSourcesDialog : Window
         var edit = BrowserSourceDialog.AddAction(manage, "Propiedades", () => { if (SelectedCue is { } cue) Edit(cue); });
         var remove = BrowserSourceDialog.AddAction(manage, "Eliminar", () =>
         {
-            if (SelectedCue is { } cue) _sources.Remove(cue);
+            if (SelectedCue is not { } cue) return;
+            if (!DarkMessageDialog.Confirm(this, "Eliminar navegador",
+                    $"¿Eliminar la fuente «{cue.Title}»?", "Eliminar", destructive: true))
+                return;
+            _sources.Remove(cue);
             _list.SelectedItem = _sources.FirstOrDefault();
         });
         panel.Children.Add(new Border { Height = 220, Background = Brushes.Black,
@@ -41,10 +45,10 @@ public sealed class BrowserSourcesDialog : Window
             Style = (Style)FindResource("MutedText") }; panel.Children.Add(_detail);
         _preview.Error += message => _detail.Text = message;
         var actions = DialogUi.Actions(panel);
+        var close = BrowserSourceDialog.AddAction(actions, "Cerrar", () => DialogResult = true); close.IsCancel = true;
         var prepare = BrowserSourceDialog.AddAction(actions, "Preparar", () => Finish(BrowserSourceAction.Prepare));
         var add = BrowserSourceDialog.AddAction(actions, "+ Al orden", () => Finish(BrowserSourceAction.AddToOrder));
         var project = BrowserSourceDialog.AddAction(actions, "Proyectar", () => Finish(BrowserSourceAction.Project), true);
-        var close = BrowserSourceDialog.AddAction(actions, "Cerrar", () => DialogResult = true); close.IsCancel = true;
         _list.SelectionChanged += (_, _) =>
         {
             var enabled = SelectedCue is not null;

@@ -124,6 +124,7 @@ public partial class MainWindow : Window
         UpdatePlanCount();
         _timer.Tick += TimerTick;
         _timer.Start();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         // Warm native codecs without selecting or starting saved media.
         _standbyOutput = new ProjectionSurface(smoothTransitions: true);
         _standbyOutput.PreparePlaybackEngine();
@@ -278,9 +279,9 @@ public partial class MainWindow : Window
         }
         SaveDockLayout();
         _closing = true; _timer.Stop();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _updateCancellation.Cancel();
         UpdateBrowserCaptureCompatibility();
-        DisposeYouTube();
         DisposePresenterHotkeys();
         DisposeStreamDeckHotkeys();
         try { await DisposeStreamDeckPluginAsync(); }
@@ -289,6 +290,7 @@ public partial class MainWindow : Window
         DisposeLibraryFolders();
         try { if (_remote is not null) await _remote.DisposeAsync(); }
         catch (Exception) { /* Closing must still release the native media players. */ }
+        DisposeYouTube();
         _outputPlayerWindow?.Close();
         _previewViewer?.Close();
         _clockPanelWindow?.Close();

@@ -14,12 +14,13 @@ namespace Culto.Desktop.Projection;
 internal sealed class ObsMoveTransitionClient : IDisposable
 {
     private readonly SemaphoreSlim _requestLock = new(1, 1);
+    private readonly object _stopGate = new();
     private NamedPipeServerStream? _pipe;
     private ObsMoveProtocol? _protocol;
     private Process? _worker;
     private SharedVideoFrame? _outputMap;
     private int _width, _height;
-    private bool _disposed;
+    private volatile bool _disposed;
     private string? _lastWorkerError;
     private static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "MoveHost", "Culto.MoveHost.exe");
     private static string RuntimePath => Path.Combine(AppContext.BaseDirectory, "Runtime", "ObsMove");
@@ -113,11 +114,12 @@ internal sealed class ObsMoveTransitionClient : IDisposable
     {
         if (_worker is { HasExited: false } && _pipe?.IsConnected == true && _outputMap is not null && _width == width && _height == height) return;
         StopWorker();
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (!IsAvailable) throw new FileNotFoundException("Falta el motor OBS/Move incluido en la distribución del programa.");
         _ = ObsMoveProtocol.FrameByteCount(width, height);
-        _outputMap = SharedVideoFrame.CreateOutputReader(width, height);
+        var outputMap = SharedVideoFrame.CreateOutputReader(width, height);
         var pipeName = "CultoMove-" + Guid.NewGuid().ToString("N");
-        _pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+        var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var start = new ProcessStartInfo(WorkerPath)
         {
@@ -126,12 +128,25 @@ internal sealed class ObsMoveTransitionClient : IDisposable
         };
         foreach (var argument in new[] { "--pipe", pipeName, "--runtime", RuntimePath, "--width", width.ToString(), "--height", height.ToString() })
             start.ArgumentList.Add(argument);
-        _lastWorkerError = null;
-        _worker = Process.Start(start) ?? throw new IOException("No se pudo iniciar el motor Move.");
-        _ = DrainErrors(_worker);
-        await _pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
-        _protocol = new ObsMoveProtocol(_pipe);
-        var ready = await _protocol.ReadAsync(token).ConfigureAwait(false);
+        Process process;
+        lock (_stopGate)
+        {
+            if (_disposed) { pipe.Dispose(); outputMap.Dispose(); throw new ObjectDisposedException(nameof(ObsMoveTransitionClient)); }
+            _lastWorkerError = null;
+            _outputMap = outputMap;
+            _pipe = pipe;
+            process = _worker = Process.Start(start) ?? throw new IOException("No se pudo iniciar el motor Move.");
+            ChildProcessJob.Attach(process);
+        }
+        _ = DrainErrors(process);
+        await pipe.WaitForConnectionAsync(token).ConfigureAwait(false);
+        var protocol = new ObsMoveProtocol(pipe);
+        lock (_stopGate)
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ObsMoveTransitionClient));
+            _protocol = protocol;
+        }
+        var ready = await protocol.ReadAsync(token).ConfigureAwait(false);
         if (ready?.Type == ObsMoveMessageType.Error) throw new InvalidOperationException(Encoding.UTF8.GetString(ready.Payload));
         if (ready?.Type != ObsMoveMessageType.Ready) throw new IOException("El complemento Move no confirmó su inicio.");
         _width = width; _height = height;
@@ -149,10 +164,18 @@ internal sealed class ObsMoveTransitionClient : IDisposable
 
     private void StopWorker()
     {
-        _protocol = null;
-        _pipe?.Dispose(); _pipe = null;
-        _outputMap?.Dispose(); _outputMap = null;
-        var process = _worker; _worker = null;
+        NamedPipeServerStream? pipe;
+        SharedVideoFrame? outputMap;
+        Process? process;
+        lock (_stopGate)
+        {
+            _protocol = null;
+            pipe = _pipe; _pipe = null;
+            outputMap = _outputMap; _outputMap = null;
+            process = _worker; _worker = null;
+        }
+        pipe?.Dispose();
+        outputMap?.Dispose();
         if (process is null) return;
         try { if (!process.HasExited) process.Kill(entireProcessTree: false); }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }

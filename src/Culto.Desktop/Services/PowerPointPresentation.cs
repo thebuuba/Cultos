@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Threading;
 
 namespace Culto.Desktop.Services;
@@ -86,12 +87,18 @@ public sealed partial class PowerPointPresentation : IDisposable
         }
     }
 
+    internal static bool IsTransientComError(int hresult) => IsTransientOfficeStartupError(hresult);
+
     private static bool IsTransientOfficeStartupError(int hresult) => hresult is
         unchecked((int)0x800706B5) // RPC_S_UNKNOWN_IF
         or unchecked((int)0x800706BA) // RPC_S_SERVER_UNAVAILABLE
         or unchecked((int)0x8001010A) // RPC_E_SERVERCALL_RETRYLATER
         or unchecked((int)0x80010001) // RPC_E_CALL_REJECTED
         or unchecked((int)0x80080005); // CO_E_SERVER_EXEC_FAILURE
+
+    private static int _activeLiveShows;
+    public static bool HasActiveLiveShow => Volatile.Read(ref _activeLiveShows) > 0;
+    private bool _countedLiveShow;
 
     public void Start(DisplayInfo? display, bool keepOnScreen = true)
     {
@@ -119,6 +126,11 @@ public sealed partial class PowerPointPresentation : IDisposable
             // this show, so ownership includes an existing frame renamed by Run.
             Handle = FindOwnedShowWindow(previousWindows, (string)_presentation.Name);
             if (Handle == IntPtr.Zero) throw new InvalidOperationException("PowerPoint no entregó una ventana de presentación independiente.");
+            if (!_countedLiveShow)
+            {
+                _countedLiveShow = true;
+                Interlocked.Increment(ref _activeLiveShows);
+            }
             _toolbarSuppressor = PowerPointToolbarSuppressor.Capture(Handle);
             var style = GetWindowLong(Handle, -16);
             SetWindowLong(Handle, -16, style & ~0x00FF0000); // No frame, caption, sizing border or scrollbars.
@@ -369,6 +381,11 @@ public sealed partial class PowerPointPresentation : IDisposable
 
     public void Dispose()
     {
+        if (_countedLiveShow)
+        {
+            _countedLiveShow = false;
+            Interlocked.Decrement(ref _activeLiveShows);
+        }
         _toolbarSuppressor = null;
         _lastSlideIndex = 0;
         if (IsRunning) ShowWindow(Handle, 0);
@@ -445,7 +462,7 @@ public sealed partial class PowerPointPresentation : IDisposable
                 using var process = System.Diagnostics.Process.GetProcessById((int)processId);
                 if (!process.ProcessName.Equals("POWERPNT", StringComparison.OrdinalIgnoreCase)) return true;
             }
-            catch (ArgumentException) { return true; }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return true; }
             var type = new StringBuilder(256); GetClassName(handle, type, type.Capacity);
             var title = new StringBuilder(1024); GetWindowText(handle, title, title.Capacity);
             var existed = before.TryGetValue(handle, out var previousTitle);

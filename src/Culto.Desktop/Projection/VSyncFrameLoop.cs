@@ -10,9 +10,11 @@ namespace Culto.Desktop.Projection;
 /// </summary>
 internal sealed class VSyncFrameLoop
 {
+    private static readonly TimeSpan MinFrameInterval = TimeSpan.FromMilliseconds(11.5);
     private readonly Action _tick;
     private bool _running;
     private TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    private TimeSpan _lastTickTime = TimeSpan.MinValue;
 
     public bool IsRunning => _running;
 
@@ -26,6 +28,7 @@ internal sealed class VSyncFrameLoop
         if (_running) return;
         _running = true;
         _lastRenderingTime = TimeSpan.MinValue;
+        _lastTickTime = TimeSpan.MinValue;
         CompositionTarget.Rendering += OnRendering;
     }
 
@@ -43,6 +46,11 @@ internal sealed class VSyncFrameLoop
         {
             if (args.RenderingTime == _lastRenderingTime) return;
             _lastRenderingTime = args.RenderingTime;
+            if (_lastTickTime != TimeSpan.MinValue
+                && args.RenderingTime > _lastTickTime
+                && (args.RenderingTime - _lastTickTime) < MinFrameInterval)
+                return;
+            _lastTickTime = args.RenderingTime;
         }
         _tick();
     }

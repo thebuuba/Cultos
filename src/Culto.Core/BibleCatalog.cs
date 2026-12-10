@@ -226,7 +226,12 @@ public sealed partial class BibleCatalog
         if (!match.Success || !TrySearchBook(match.Groups["book"].Value, out var book)
             || !int.TryParse(match.Groups["chapter"].Value, out var chapter) || chapter <= 0)
             throw new ArgumentException("El capítulo bíblico es inválido. Escribe más letras del libro y su número, si corresponde. Ejemplo: Juan 3.", nameof(query));
-        if (!_versesByChapter.TryGetValue((Books[book], chapter), out var result) || result.Length == 0)
+        var canonical = Books[book];
+        if (canonical is "Abdías" or "Filemón" or "2 Juan" or "3 Juan" or "Judas"
+            && chapter > 1
+            && _chaptersByBook.TryGetValue(canonical, out var chapters) && chapters.Length == 1 && chapters[0] == 1)
+            return FindReference($"{canonical} 1:{chapter}");
+        if (!_versesByChapter.TryGetValue((canonical, chapter), out var result) || result.Length == 0)
             throw new ArgumentException("El capítulo no está disponible en la Biblia importada.", nameof(query));
         return result;
     }
@@ -246,9 +251,22 @@ public sealed partial class BibleCatalog
         }
         if (LookupHasDigitsRegex().IsMatch(query))
         {
-            if (LookupRefRegex().IsMatch(query))
-                return FindReference(query);
-            return FindChapter(query);
+            try
+            {
+                if (LookupRefRegex().IsMatch(query))
+                    return FindReference(query);
+                return FindChapter(query);
+            }
+            catch (ArgumentException)
+            {
+                var textMatches = Search(query);
+                if (textMatches.Count > 0)
+                {
+                    referenceSearch = false;
+                    return textMatches;
+                }
+                throw;
+            }
         }
         referenceSearch = false;
         return Search(query);

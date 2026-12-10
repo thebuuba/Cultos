@@ -1,5 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Culto.Desktop.Dialogs">
-  <SolidColorBrush x:Key="EditorJade" Color="#0D73E8"/>
+  <SolidColorBrush x:Key="EditorJade" Color="#24B27E"/>
   <SolidColorBrush x:Key="EditorViolet" Color="#A78BFA"/>
   <SolidColorBrush x:Key="EditorCyan" Color="#38BDF8"/>
   <Style x:Key="EditorPresetItem" TargetType="ListBoxItem">

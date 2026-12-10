@@ -86,7 +86,7 @@ const commands = () => calls.filter(call => call.url === '/api/command');
   assert.equal(context.location.hash, '');
   assert.equal(storage.has('culto.remote.token'), false);
   assert.equal(persistent.has('culto.remote.token'), false);
-  assert.equal(calls[0].options.headers.Authorization, undefined);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer ' + token);
   assert.equal(elements.get('connection').textContent, 'Conectado');
   assert.equal(elements.get('connection-tools').hidden, true);
   assert.ok(elements.has('view-live'), 'The remote must offer focused live, order, search and scenes views');

@@ -31,6 +31,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     private LibVLC? _vlc;
     private ProjectionSurface _current;
     private ProjectionSurface? _incoming, _outgoing, _retained, _background;
+    private ProjectionSurface? _warmLogoSurface;
+    private string? _warmLogoStyleId;
+    private DispatcherTimer? _warmLogoTimer;
     private Cue? _currentCue, _outgoingCue, _retainedCue, _backgroundCue;
     private Request? _loading, _blend, _queued, _visible;
     private int _volume = 80;
@@ -53,7 +56,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         _current = CreateSurface(); Children.Add(_current);
         Panel.SetZIndex(_visualEngine.OverlayRoot, 950); Children.Add(_visualEngine.OverlayRoot);
         _timer = new VSyncFrameLoop(Tick);
-        Loaded += (_, _) => WarmLiveMove();
+        Loaded += (_, _) => { WarmLiveMove(); ScheduleWarmAnimatedLogo(); };
     }
 
     public ProjectionSurface ActiveSurface => _foregroundAudioReplaced && BackgroundSurface is { } audio ? audio
@@ -84,7 +87,18 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         set { _loop = value; foreach (var surface in Surfaces()) surface.Loop = value; }
     }
     public string? BackgroundImagePath { get; set; }
-    public LogoPlaybackOptions LogoOptions { get => _logoOptions with { }; set => _logoOptions = (value ?? new()).Normalize(); }
+    public LogoPlaybackOptions LogoOptions
+    {
+        get => _logoOptions with { };
+        set
+        {
+            _logoOptions = (value ?? new()).Normalize();
+            var targetStyle = _logoOptions.IsAnimated ? _logoOptions.AnimatedStyle : null;
+            if (_warmLogoSurface is not null && !string.Equals(_warmLogoStyleId, targetStyle, StringComparison.OrdinalIgnoreCase))
+                ReleaseWarmLogo();
+            ScheduleWarmAnimatedLogo();
+        }
+    }
     public AnimatedLogoView? ActiveAnimatedLogoView => _current.ActiveAnimatedLogoView;
     public TransitionOptions Transitions { get => _options with { }; set { _options = (value ?? new()).Normalize(); WarmLiveMove(); } }
     public bool UseSeparateBibleEntryTransition { get; set; }
@@ -94,7 +108,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
 
     public void RefreshWindowCapture() { foreach(var surface in Surfaces())surface.RefreshWindowCapture(); }
 
-    private IEnumerable<ProjectionSurface> Surfaces() => new[] { _current, _incoming, _outgoing, _retained, _background, _audioOutgoing }
+    private IEnumerable<ProjectionSurface> Surfaces() => new[] { _current, _incoming, _outgoing, _retained, _background, _audioOutgoing, _warmLogoSurface }
         .OfType<ProjectionSurface>().Distinct();
     private ProjectionSurface CreateSurface()
     {
@@ -302,58 +316,98 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 return;
             }
         }
-        if (!request.AudioOnly && !request.Blackout && !request.Hidden && !DisplayedBlackout && !DisplayedHidden
-            && ReusesSource(_currentCue, request.Cue) && _current.HasLoadedMedia)
+        ProjectionSurface? incoming = null;
+        try
         {
-            // Selecting the current clip again must not reload it or jump to zero.
-            Configure(_current, request);
-            if (!request.PreserveAudio) { ReleaseBackground(); _foregroundAudioReplaced = false; }
-            _currentCue = request.Cue; _visible = request;
-            _current.SetPaused(request.PauseAfter);
-            ApplyVolumes();
-            return;
-        }
-        var incoming = !request.AudioOnly && ShowsMedia(request) && (ReusesSource(_backgroundCue, request.Cue) || SameSource(_backgroundCue, request.Cue)) ? _background : null;
-        if (incoming is not null)
-        {
-            _background = null; _backgroundCue = null;
-            request = request with { ReusedLiveMedia = true, PauseAfter = false };
-            _desiredPause = false;
-        }
-        else incoming = !request.Blackout && !request.Hidden && ReusesSource(_retainedCue, request.Cue) ? _retained : null;
-        if (incoming is not null) { _retained = null; _retainedCue = null; }
-        else incoming = CreateSurface();
-        _loading = request; _incoming = incoming;
-        Configure(incoming, request);
-        if (!request.ReusedLiveMedia) incoming.Volume = 0;
-        if (UsesAnimatedLogoEntrance(request))
-        {
-            // Animated logo enters transparently ("sin fondo") ABOVE the active outgoing scene.
-            incoming.PrepareAnimatedLogoEntrance = true;
-            Panel.SetZIndex(incoming, 100);
-            Children.Add(incoming);
-        }
-        else
-        {
-            // Incoming is under the opaque, still-moving outgoing surface.
-            Panel.SetZIndex(incoming, 0);
-            Children.Insert(0, incoming);
-        }
-        if (request.AudioOnly) incoming.Opacity = 0;
-        else
-        {
-            ResetVisual(incoming);
+            if (!request.AudioOnly && !request.Blackout && !request.Hidden && !DisplayedBlackout && !DisplayedHidden
+                && ReusesSource(_currentCue, request.Cue) && _current.HasLoadedMedia)
+            {
+                // Selecting the current clip again must not reload it or jump to zero.
+                Configure(_current, request);
+                if (!request.PreserveAudio) { ReleaseBackground(); _foregroundAudioReplaced = false; }
+                _currentCue = request.Cue; _visible = request;
+                _current.SetPaused(request.PauseAfter);
+                ApplyVolumes();
+                return;
+            }
+            bool reusedWarmLogo = false;
+            incoming = !request.AudioOnly && ShowsMedia(request) && (ReusesSource(_backgroundCue, request.Cue) || SameSource(_backgroundCue, request.Cue)) ? _background : null;
+            if (incoming is not null)
+            {
+                _background = null; _backgroundCue = null;
+                request = request with { ReusedLiveMedia = true, PauseAfter = false };
+                _desiredPause = false;
+            }
+            else if (UsesAnimatedLogoEntrance(request)
+                && _warmLogoSurface is not null
+                && string.Equals(_warmLogoStyleId, request.LogoOptions.AnimatedStyle, StringComparison.OrdinalIgnoreCase)
+                && _warmLogoSurface.HasWarmAnimatedLogoFor(request.LogoOptions.AnimatedStyle))
+            {
+                incoming = _warmLogoSurface;
+                _warmLogoSurface = null;
+                _warmLogoStyleId = null;
+                reusedWarmLogo = true;
+                incoming.IsHitTestVisible = true;
+                incoming.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                incoming = !request.Blackout && !request.Hidden && ReusesSource(_retainedCue, request.Cue) ? _retained : null;
+                if (incoming is not null) { _retained = null; _retainedCue = null; }
+                else incoming = CreateSurface();
+            }
+            _loading = request; _incoming = incoming;
+            Configure(incoming, request);
+            if (!request.ReusedLiveMedia) incoming.Volume = 0;
             if (UsesAnimatedLogoEntrance(request))
             {
-                incoming.SetMixVolume(_volume, 0, 0);
-                incoming.Opacity = 0;
+                // Animated logo enters transparently ("sin fondo") ABOVE the active outgoing scene.
+                incoming.PrepareAnimatedLogoEntrance = true;
+                Panel.SetZIndex(incoming, 100);
+                if (!reusedWarmLogo) Children.Add(incoming);
             }
+            else
+            {
+                // Incoming is under the opaque, still-moving outgoing surface.
+                Panel.SetZIndex(incoming, 0);
+                if (reusedWarmLogo) Panel.SetZIndex(incoming, 0);
+                else Children.Insert(0, incoming);
+            }
+            if (request.AudioOnly) incoming.Opacity = 0;
+            else
+            {
+                ResetVisual(incoming);
+                if (UsesAnimatedLogoEntrance(request))
+                {
+                    incoming.SetMixVolume(_volume, 0, 0);
+                    incoming.Opacity = 0;
+                }
+            }
+            _clock.Restart(); _timer.Start();
+            if (!request.ReusedLiveMedia) incoming.ShowCue(request.Cue, request.Blackout, request.Hidden);
+            if (!ReferenceEquals(_incoming, incoming)) return; // Synchronous load error.
+            if (!request.PauseAfter) incoming.SetPaused(false);
+            Tick();
         }
-        _clock.Restart(); _timer.Start();
-        if (!request.ReusedLiveMedia) incoming.ShowCue(request.Cue, request.Blackout, request.Hidden);
-        if (!ReferenceEquals(_incoming, incoming)) return; // Synchronous load error.
-        if (!request.PauseAfter) incoming.SetPaused(false);
-        Tick();
+        catch (Exception error)
+        {
+            if (_disposed) return;
+            if (ReferenceEquals(_incoming, incoming)) CancelLoading();
+            else if (incoming is not null)
+            {
+                Children.Remove(incoming);
+                Retire(incoming);
+            }
+            _manualTransition = false;
+            _manualAutoCompleting = false;
+            _manualPreviousVisible = null;
+            _desiredPause = ActiveSurface.IsPaused;
+            _pauseImmediately = _desiredPause;
+            _blackout = DisplayedBlackout;
+            _hidden = DisplayedHidden;
+            ApplyVolumes();
+            PlaybackError?.Invoke("No se pudo cargar el contenido. " + error.Message + " La salida anterior se conserva.");
+        }
     }
 
     private static void Configure(ProjectionSurface surface, Request request)
@@ -408,7 +462,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                     Panel.SetZIndex(_current, 0);
                     _outgoing.StartAnimatedLogoExit(loading.ExitLogoOptions!);
                 }
-                if (!KeepOutgoingMedia) _outgoing.BeginCathedralFade(loading.Options);
+                if (!KeepOutgoingMedia && !_manualTransition) _outgoing.BeginCathedralFade(loading.Options);
                 _clock.Restart();
                 if (UsesAnimatedLogoEntrance(loading))
                 {
@@ -425,6 +479,19 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                     }
                     else if (loading.Style.UsesTextTransition && !UsesAnimatedLogoExit(loading) && (!loading.IsBibleEntry || loading.Options.Kind == "Cut"))
                         _current.BeginBibleTextTransition(loading.SystemTransition);
+                }
+                if (UsesAnimatedLogoEntrance(loading))
+                {
+                    _outgoing.SetTransitionCache(true);
+                }
+                else if (UsesAnimatedLogoExit(loading))
+                {
+                    _current.SetTransitionCache(true);
+                }
+                else if (loading.Options.Kind is not ("Cut" or "Move"))
+                {
+                    _outgoing.SetTransitionCache(true);
+                    _current.SetTransitionCache(true);
                 }
                 _sceneAnimationsPending = true;
                 if (loading.Options.Kind == "Move") BeginLiveMove(loading);
@@ -448,10 +515,21 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
             {
                 double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, blend.LogoOptions.EffectiveEntranceMilliseconds), 0.0, 1.0);
                 var (outOpacity, outScale) = AnimatedLogoView.ComputeOutgoingTransform(blend.LogoOptions, p);
-                _outgoing.Opacity = outOpacity;
-                _outgoing.RenderTransformOrigin = new Point(0.5, 0.5);
-                _outgoing.RenderTransform = outScale > 1.0005 ? new ScaleTransform(outScale, outScale) : Transform.Identity;
-                _current.Opacity = 1;
+                if (outOpacity <= 0.001)
+                {
+                    if (_outgoing.Visibility != Visibility.Collapsed)
+                    {
+                        _outgoing.Opacity = 0;
+                        _outgoing.Visibility = Visibility.Collapsed;
+                    }
+                }
+                else
+                {
+                    if (_outgoing.Visibility != Visibility.Visible) _outgoing.Visibility = Visibility.Visible;
+                    if (Math.Abs(_outgoing.Opacity - outOpacity) > 0.0005) _outgoing.Opacity = outOpacity;
+                    ApplyScale(_outgoing, outScale);
+                }
+                if (_current.Opacity != 1) _current.Opacity = 1;
                 _current.SyncAnimatedLogoEntrance(p);
                 animatedEntranceDone = p >= 1.0;
             }
@@ -460,10 +538,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 var exitOpts = blend.ExitLogoOptions!;
                 double p = Math.Clamp(_clock.Elapsed.TotalMilliseconds / Math.Max(400.0, exitOpts.ExitMilliseconds), 0.0, 1.0);
                 var (inOpacity, inScale) = AnimatedLogoView.ComputeIncomingTransformOnExit(exitOpts, p);
-                _current.Opacity = inOpacity;
-                _current.RenderTransformOrigin = new Point(0.5, 0.5);
-                _current.RenderTransform = inScale > 1.0005 ? new ScaleTransform(inScale, inScale) : Transform.Identity;
-                _outgoing.Opacity = 1;
+                if (Math.Abs(_current.Opacity - inOpacity) > 0.0005) _current.Opacity = inOpacity;
+                ApplyScale(_current, inScale);
+                if (_outgoing.Opacity != 1) _outgoing.Opacity = 1;
                 _outgoing.SyncAnimatedLogoExit(p);
                 animatedEntranceDone = p >= 1.0;
             }
@@ -566,8 +643,31 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (_audioOutgoing is { } previous) { _audioOutgoing = null; Retire(previous); }
         _audioBlend = null;
     }
+    private static void ApplyScale(ProjectionSurface surface, double scale)
+    {
+        if (scale <= 1.0005)
+        {
+            if (!ReferenceEquals(surface.RenderTransform, Transform.Identity))
+                surface.RenderTransform = Transform.Identity;
+            return;
+        }
+        if (surface.RenderTransform is ScaleTransform st && !st.IsFrozen)
+        {
+            if (Math.Abs(st.ScaleX - scale) > 0.0002)
+            {
+                st.ScaleX = scale;
+                st.ScaleY = scale;
+            }
+            return;
+        }
+        surface.RenderTransformOrigin = new Point(0.5, 0.5);
+        surface.RenderTransform = new ScaleTransform(scale, scale);
+    }
+
     private static void ResetVisual(ProjectionSurface surface)
     {
+        surface.SetTransitionCache(false);
+        surface.Visibility = Visibility.Visible;
         surface.Opacity = 1;
         surface.OpacityMask = null;
         surface.Effect = null;
@@ -591,21 +691,41 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (completeAnimatedLogo) _current.CompleteAnimatedLogoEntrance();
         if (outgoing is not null)
         {
-            Children.Remove(outgoing); ResetVisual(outgoing);
             if (keepOutgoing)
             {
+                Children.Remove(outgoing); ResetVisual(outgoing);
                 ReleaseBackground();
                 _background = outgoing; _backgroundCue = _outgoingCue;
             }
             else if ((request is { Blackout: true } or { Hidden: true }) && SameMedia(_outgoingCue, request.Cue)
                 && outgoing.HasLoadedMedia && !outgoing.HasEnded)
             {
+                Children.Remove(outgoing); ResetVisual(outgoing);
                 ReleaseRetained();
                 RememberTail(outgoing.CathedralAudio, owned: false);
                 outgoing.Volume = 0; outgoing.SetPaused(true);
                 _retained = outgoing; _retainedCue = _outgoingCue;
             }
-            else Retire(outgoing);
+            else if (_warmLogoSurface is null && !_disposed
+                && _logoOptions.IsAnimated
+                && outgoing.HasWarmAnimatedLogoFor(_logoOptions.AnimatedStyle))
+            {
+                RememberTail(outgoing.DetachCathedralTail(), owned: true);
+                outgoing.Volume = 0;
+                ResetVisual(outgoing);
+                outgoing.ParkAnimatedLogo();
+                outgoing.IsHitTestVisible = false;
+                outgoing.Visibility = Visibility.Hidden;
+                outgoing.Opacity = 0;
+                Panel.SetZIndex(outgoing, -500);
+                _warmLogoSurface = outgoing;
+                _warmLogoStyleId = _logoOptions.AnimatedStyle;
+            }
+            else
+            {
+                Children.Remove(outgoing); ResetVisual(outgoing);
+                Retire(outgoing);
+            }
         }
         if (request is { Blackout: false, Hidden: false }) ReleaseRetained();
         if (request is not null && (ShowsMedia(request) || !request.PreserveAudio)) ReleaseBackground();
@@ -754,9 +874,69 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (!_disposed && _queued is null && _loading is null && (HasBackgroundMedia || !_blackout && !_hidden)) ActiveSurface.Seek(position);
     }
 
+    private void ScheduleWarmAnimatedLogo()
+    {
+        if (_disposed || !_logoOptions.IsAnimated
+            || !_logoOptions.AnimatedStyle.StartsWith("web:", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (string.Equals(_warmLogoStyleId, _logoOptions.AnimatedStyle, StringComparison.OrdinalIgnoreCase)
+            && _warmLogoSurface is not null)
+            return;
+        if (!IsLoaded) return;
+
+        _warmLogoTimer ??= CreateWarmLogoTimer();
+        _warmLogoTimer.Stop();
+        _warmLogoTimer.Start();
+    }
+
+    private DispatcherTimer CreateWarmLogoTimer()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(700)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            WarmAnimatedLogoCore();
+        };
+        return timer;
+    }
+
+    private void WarmAnimatedLogoCore()
+    {
+        if (_disposed || !IsLoaded || !_logoOptions.IsAnimated) return;
+        var styleId = _logoOptions.AnimatedStyle;
+        if (!styleId.StartsWith("web:", StringComparison.OrdinalIgnoreCase)) return;
+        if (_warmLogoSurface is not null && string.Equals(_warmLogoStyleId, styleId, StringComparison.OrdinalIgnoreCase)) return;
+        if (_current.HasWarmAnimatedLogoFor(styleId) || _loading?.LogoOptions.AnimatedStyle == styleId) return;
+
+        ReleaseWarmLogo();
+        var surface = CreateSurface();
+        surface.IsHitTestVisible = false;
+        surface.Visibility = Visibility.Hidden;
+        surface.Opacity = 0;
+        Panel.SetZIndex(surface, -500);
+        Children.Insert(0, surface);
+        surface.PrewarmAnimatedLogo(_logoOptions);
+        _warmLogoSurface = surface;
+        _warmLogoStyleId = styleId;
+    }
+
+    private void ReleaseWarmLogo()
+    {
+        if (_warmLogoSurface is not { } warm) { _warmLogoStyleId = null; return; }
+        _warmLogoSurface = null;
+        _warmLogoStyleId = null;
+        Children.Remove(warm);
+        Retire(warm);
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
+        _warmLogoTimer?.Stop();
+        _warmLogoTimer = null;
         CancelTransportFade();
         EndLiveMove(); _liveMoveClient?.Dispose(); _liveMoveClient = null;
         _visualEngine.Dispose();
@@ -777,6 +957,6 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                     else if (task.Exception is { } error) Debug.WriteLine(error);
                 }, TaskScheduler.Default);
         }
-        _incoming = _outgoing = _retained = _background = null; _loading = _blend = _queued = null;
+        _incoming = _outgoing = _retained = _background = _warmLogoSurface = null; _warmLogoStyleId = null; _loading = _blend = _queued = null;
     }
 }

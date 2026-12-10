@@ -63,7 +63,7 @@ public sealed class RemoteDialog : Window
     {
         Style = (Style)Application.Current.FindResource(typeof(Window));
         _host = host; _buttons = new(buttons);
-        Title = "Control remoto — CultoPro";
+        Title = "Control remoto — Luxon";
         Width = Math.Min(822, SystemParameters.WorkArea.Width - 32);
         Height = Math.Min(722, SystemParameters.WorkArea.Height - 32);
         MinHeight = 500; MinWidth = 640;
@@ -197,7 +197,7 @@ public sealed class RemoteDialog : Window
         var brand = new Grid { Margin = new Thickness(0, 0, 0, 12) }; brand.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); brand.ColumnDefinitions.Add(new ColumnDefinition());
         brand.Children.Add(new Border { Width = 27, Height = 27, CornerRadius = new CornerRadius(9), Background = (Brush)FindResource("ActionBrush"), Child = Glyph("M12 5 L12 19 M6 10 L18 10", 18, (Brush)FindResource("OnAccentBrush")) });
         var brandText = new StackPanel { Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        brandText.Children.Add(new TextBlock { Text = "Culto Deck", FontSize = 12, FontWeight = FontWeights.SemiBold });
+        brandText.Children.Add(new TextBlock { Text = "Luxon", FontSize = 12, FontWeight = FontWeights.SemiBold });
         _phonePlan.Foreground = (Brush)FindResource("MutedBrush"); _phonePlan.Margin = new Thickness(0, 2, 0, 0); brandText.Children.Add(_phonePlan);
         Grid.SetColumn(brandText, 1); brand.Children.Add(brandText); content.Children.Add(brand);
         _phoneLiveLabel.Foreground = ColorBrush("#38D399"); _phoneLiveLabel.Margin = new Thickness(2, 0, 0, 7); content.Children.Add(_phoneLiveLabel);
@@ -459,7 +459,8 @@ public sealed class RemoteDialog : Window
         RefreshDevices(); RefreshPreview();
         if (_host is null) { _url.Text = "Mando desactivado"; _qr.Source = null; _qrUrl = null; return; }
         if (address is null) { _url.Text = "Sin dirección de red disponible."; _qr.Source = null; _qrUrl = null; return; }
-        _url.Text = $"http://{address}:{_host.Port}/";
+        var tokenSuffix = string.IsNullOrEmpty(_host.Token) ? "" : $"#token={_host.Token}";
+        _url.Text = $"http://{address}:{_host.Port}/{tokenSuffix}";
         if (_qrUrl == _url.Text && _qr.Source is not null) return;
         using var data = QRCodeGenerator.GenerateQrCode(_url.Text, QRCodeGenerator.ECCLevel.M);
         using var qr = new PngByteQRCode(data);
@@ -494,10 +495,10 @@ public sealed class RemoteDialog : Window
     }
     private void SaveButton()
     {
-        if (string.IsNullOrWhiteSpace(_label.Text) || _action.SelectedIndex < 0) { MessageBox.Show(this, "Escribe un nombre y elige una acción."); return; }
-        if (_action.SelectedIndex == 7 && _cue.SelectedItem is not Cue) { MessageBox.Show(this, "Selecciona el contenido de este botón."); return; }
+        if (string.IsNullOrWhiteSpace(_label.Text) || _action.SelectedIndex < 0) { DarkMessageDialog.Show(this, "Botón del mando", "Escribe un nombre y elige una acción."); return; }
+        if (_action.SelectedIndex == 7 && _cue.SelectedItem is not Cue) { DarkMessageDialog.Show(this, "Botón del mando", "Selecciona el contenido de este botón."); return; }
         var old = _list.SelectedItem as DeckButton;
-        if (old is null && _buttons.Count >= 32) { MessageBox.Show(this, "Puedes guardar hasta 32 botones."); return; }
+        if (old is null && _buttons.Count >= 32) { DarkMessageDialog.Show(this, "Botón del mando", "Puedes guardar hasta 32 botones."); return; }
         var button = new DeckButton(old?.Id ?? Guid.NewGuid().ToString("N"), _label.Text.Trim(), _colors[Math.Max(0, _color.SelectedIndex)], _actionValues[_action.SelectedIndex], (_cue.SelectedItem as Cue)?.Id.ToString());
         if (old is not null) _buttons[_buttons.IndexOf(old)] = button; else _buttons.Add(button);
         _list.SelectedItem = button; DeckChanged?.Invoke(_buttons.ToList()); UpdateDeckCount();

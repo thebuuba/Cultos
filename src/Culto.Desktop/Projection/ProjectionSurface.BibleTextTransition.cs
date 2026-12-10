@@ -12,9 +12,17 @@ namespace Culto.Desktop.Projection;
 
 public sealed partial class ProjectionSurface
 {
+    private static readonly CubicEase BibleTextEase = CreateFrozenBibleTextEase();
     private bool _bibleTextAnimating;
     private int _bibleTextGeneration;
     private readonly List<(TextBlock Block, Effect? Effect)> _bibleTextEffects = [];
+
+    private static CubicEase CreateFrozenBibleTextEase()
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        ease.Freeze();
+        return ease;
+    }
 
     internal void BeginBibleTextTransition(string? systemTransition = null)
     {
@@ -40,8 +48,7 @@ public sealed partial class ProjectionSurface
         {
             var move = new TranslateTransform(0, 24);
             block.RenderTransform = move;
-            AnimateBiblePreset(move, TranslateTransform.YProperty, PresetFade(24, 0, 0, milliseconds,
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            AnimateBiblePreset(move, TranslateTransform.YProperty, PresetFade(24, 0, 0, milliseconds, BibleTextEase));
         }
         else if (kind == "Zoom")
         {
@@ -55,8 +62,8 @@ public sealed partial class ProjectionSurface
             _bibleTextEffects.Add((block, block.Effect));
             var blur = new BlurEffect { Radius = 9, RenderingBias = RenderingBias.Performance };
             block.Effect = blur;
-            AnimateBiblePreset(blur, BlurEffect.RadiusProperty, PresetFade(9, 0, 0, milliseconds,
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            block.CacheMode = new BitmapCache { EnableClearType = true };
+            AnimateBiblePreset(blur, BlurEffect.RadiusProperty, PresetFade(9, 0, 0, milliseconds, BibleTextEase));
         }
     }
 
@@ -66,7 +73,7 @@ public sealed partial class ProjectionSurface
         element.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(milliseconds))
         {
             BeginTime = TimeSpan.FromMilliseconds(delay),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            EasingFunction = BibleTextEase
         });
     }
 
@@ -123,6 +130,7 @@ public sealed partial class ProjectionSurface
                     if (drawing is GeometryDrawing { Brush: SolidColorBrush brush }) brush.BeginAnimation(Brush.OpacityProperty, null);
             block.RenderTransform = Transform.Identity;
             block.OpacityMask = null;
+            block.CacheMode = null;
         }
     }
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#171B22">
-<title>CultoPro · Control móvil</title>
+<title>Luxon · Control móvil</title>
 <style>
 @font-face{font-family:Lexend;src:url('/assets/lexend-regular.ttf') format('truetype');font-style:normal;font-weight:400;font-display:swap}
 @font-face{font-family:Lexend;src:url('/assets/lexend-semibold.ttf') format('truetype');font-style:normal;font-weight:600 800;font-display:swap}
@@ -37,11 +37,12 @@ button.primary{width:100%;margin-top:16px}
 button[aria-pressed=true]{background:var(--accent-bg);box-shadow:inset 0 0 0 1px #65A7FF;color:var(--accent-text)}
 :focus-visible{outline:3px solid #78B7FF;outline-offset:3px}
 @media(hover:hover){button:hover:not(:disabled){filter:brightness(1.1)}}
-.app-shell{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) calc(206px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
-.app-header{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:24px}
+.app-header{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 24px max(18px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:14px}
+.app-shell{max-width:560px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-right)) calc(206px + env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .brand-mark{width:38px;height:38px;flex-shrink:0}
 .brand-copy{display:flex;flex-direction:column;min-width:0}
+.brand-copy h1{margin:0;font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.7px}
 .brand-copy strong{font-size:24px;line-height:1.15;font-weight:600;letter-spacing:-.7px}
 .brand-copy small{margin-top:4px;color:var(--muted);font-size:12px;line-height:1.4}
 .status{display:flex;align-items:center;gap:7px;flex-shrink:0;color:var(--muted);font-size:12px;line-height:1.4}
@@ -171,9 +172,10 @@ output{color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;white-
 noscript{display:block;padding:20px;color:var(--amber)}
 [hidden]{display:none!important}
 @media(min-width:480px){.scene-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.safe-toggle{min-height:38px;padding:7px 12px;border-radius:10px;font-size:12px;font-weight:600;flex-shrink:0}
 @media(min-width:800px){
-  .app-shell{max-width:960px;padding:calc(32px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) calc(190px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
-  .app-header{margin-bottom:22px}
+  .app-header{max-width:960px;padding:calc(32px + env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) 22px max(24px,env(safe-area-inset-left))}
+  .app-shell{max-width:960px;padding:0 max(24px,env(safe-area-inset-right)) calc(190px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
   .app-view:not(#view-live){max-width:760px;margin:0 auto}
   .live-layout{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start;gap:26px}
   .preview{min-height:280px}
@@ -185,11 +187,11 @@ noscript{display:block;padding:20px;color:var(--amber)}
   #deck{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:350px){
-  .app-shell{padding-right:max(14px,env(safe-area-inset-right));padding-left:max(14px,env(safe-area-inset-left))}
+  .app-header,.app-shell{padding-right:max(14px,env(safe-area-inset-right));padding-left:max(14px,env(safe-area-inset-left))}
   .app-header{gap:10px}
   .brand{gap:8px}
   .brand-mark{width:32px;height:32px}
-  .brand-copy strong{font-size:22px}
+  .brand-copy h1,.brand-copy strong{font-size:22px}
   .brand-copy small,.status{font-size:11px}
   .preview{padding:20px;min-height:180px}
   #deck{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -201,11 +203,11 @@ noscript{display:block;padding:20px;color:var(--amber)}
 </head>
 <body>
 <noscript>Activa JavaScript para usar el mando local.</noscript>
-<main class="app-shell">
 <header class="app-header">
-  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="screen" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#34C5B5"/><stop offset=".32" stop-color="#35BDF2"/><stop offset=".65" stop-color="#7466EB"/><stop offset="1" stop-color="#ED67A0"/></linearGradient></defs><path fill="#35BDF2" d="M128,18 A110,110 0 0 1 205.782,50.218 L191.64,64.36 A90,90 0 0 0 128,38 Z"/><path fill="#5375F6" d="M205.782,50.218 A110,110 0 0 1 238,128 L218,128 A90,90 0 0 0 191.64,64.36 Z"/><path fill="#9A63E8" d="M238,128 A110,110 0 0 1 205.782,205.782 L191.64,191.64 A90,90 0 0 0 218,128 Z"/><path fill="#ED67A0" d="M205.782,205.782 A110,110 0 0 1 128,238 L128,218 A90,90 0 0 0 191.64,191.64 Z"/><path fill="#F59A51" d="M128,238 A110,110 0 0 1 50.218,205.782 L64.36,191.64 A90,90 0 0 0 128,218 Z"/><path fill="#F3CA55" d="M50.218,205.782 A110,110 0 0 1 18,128 L38,128 A90,90 0 0 0 64.36,191.64 Z"/><path fill="#8DCF72" d="M18,128 A110,110 0 0 1 50.218,50.218 L64.36,64.36 A90,90 0 0 0 38,128 Z"/><path fill="#34C5B5" d="M50.218,50.218 A110,110 0 0 1 128,18 L128,38 A90,90 0 0 0 64.36,64.36 Z"/><rect x="59" y="81" width="138" height="94" rx="14" fill="#EDF4FF"/><rect x="67" y="89" width="122" height="78" rx="7" fill="url(#screen)"/><path fill="#EDF4FF" d="M122,175H134V187H150Q154,187 154,191Q154,195 150,195H106Q102,195 102,191Q102,187 106,187H122Z"/></svg><span class="brand-copy"><strong>CultoPro</strong></span></div>
+  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" class="brand-mark" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="luxBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFFFFF"/><stop offset="100%" stop-color="#E2ECF9"/></linearGradient><radialGradient id="luxHalo" cx="0.5" cy="0.5" r="0.46"><stop offset="0%" stop-color="#56BEFF" stop-opacity="0.32"/><stop offset="100%" stop-color="#56BEFF" stop-opacity="0"/></radialGradient><linearGradient id="luxBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38A8FF"/><stop offset="100%" stop-color="#0D73E8"/></linearGradient></defs><rect x="16" y="16" width="224" height="224" rx="54" fill="url(#luxBg)" stroke="#C2D6EE" stroke-width="2"/><circle cx="128" cy="128" r="76" fill="url(#luxHalo)"/><path fill="#0F213B" d="M 58,128 L 128,58 L 152,82 L 136,98 L 128,90 L 90,128 L 98,136 L 82,152 Z"/><path fill="url(#luxBlue)" d="M 198,128 L 128,198 L 104,174 L 120,158 L 128,166 L 166,128 L 158,120 L 174,104 Z"/><path fill="#0D73E8" d="M 128,94 Q 128,128 162,128 Q 128,128 128,162 Q 128,128 94,128 Q 128,128 128,94 Z"/></svg><span class="brand-copy"><h1>Luxon</h1></span></div>
   <span id="connection" class="status" role="status">Conectando…</span>
 </header>
+<main class="app-shell">
 <p id="plan-name" class="plan-name">—</p>
 <section id="connection-tools" class="connection-tools" aria-label="Conectar mando" hidden>
   <div class="connection-actions"><button id="scanQr" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4M7 7h3v3H7zm7 0h3v3h-3zM7 14h3v3H7zm7 0h1v1h2v2h-3z"/></svg>Escanear QR</button><button id="retry" type="button">Reconectar</button></div>
@@ -239,7 +241,7 @@ noscript{display:block;padding:20px;color:var(--amber)}
 </section>
 
 <section id="view-order" class="app-view" role="tabpanel" aria-labelledby="tab-order" hidden>
-  <div class="view-heading"><div class="row"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div></div>
+  <div class="view-heading"><div class="row"><h2 id="order-label">Orden del culto</h2><span id="order-count" class="count">—</span></div><div class="row" style="margin-top:10px"><button id="order-safe-tap" type="button" class="safe-toggle" aria-pressed="false">Preparar al tocar</button></div></div>
   <ol id="order" aria-label="Elementos para proyectar"></ol><p id="order-empty" class="empty">Cargando…</p>
 </section>
 
@@ -261,13 +263,13 @@ noscript{display:block;padding:20px;color:var(--amber)}
 </section>
 
 <div id="notice" class="message" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+</main>
 <nav class="mobile-nav" role="tablist" aria-label="Control del culto">
   <button id="tab-live" class="nav-button" type="button" role="tab" aria-selected="true" aria-controls="view-live"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></svg><span>En vivo</span></button>
   <button id="tab-order" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-order" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1"/></svg><span>Orden</span></button>
   <button id="tab-search" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-search" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Buscar</span></button>
   <button id="tab-scenes" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="view-scenes" tabindex="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Escenas</span></button>
 </nav>
-</main>
 <script src="/assets/jsQR.js"></script>
 <script src="/assets/qr-scanner.js"></script>
 <script>
@@ -317,13 +319,20 @@ let clientId = requestId();
 const savedClient = remembered('culto.remote.client');
 if (/^[0-9a-f]{32}$/.test(savedClient)) clientId = savedClient;
 remember('culto.remote.client', clientId);
-if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+let authToken = '';
+if (location.hash) {
+  const tokenMatch = /^#?token=([A-Fa-f0-9]{16,128})$/.exec(location.hash);
+  if (tokenMatch) authToken = tokenMatch[1];
+  history.replaceState(null, '', location.pathname + location.search);
+}
 function message(text, error = false) {
   const notice = $('notice');
   if (notice.textContent !== text || error) {
     clearTimeout(noticeTimer); noticeTimer = null;
     notice.textContent = text;
   }
+  notice.setAttribute('role', error ? 'alert' : 'status');
+  notice.setAttribute('aria-live', error ? 'assertive' : 'polite');
   notice.hidden = !text; notice.classList.toggle('error', error);
   if (text && !error && commandNotice?.text === text && !commandNotice.error && noticeTimer === null) {
     noticeTimer = setTimeout(() => {
@@ -579,7 +588,9 @@ function renderOrder(state) {
       copy.append(title, kind);
       if (item.announcer) { const announcer = document.createElement('span'); announcer.className = 'cue-kind'; announcer.textContent = 'Anuncia: ' + item.announcer; copy.append(announcer); }
       button.append(number, copy, marker); row.appendChild(button); $('order').appendChild(row);
-      button.addEventListener('click', () => send('cue', { cueId: item.id }));
+      button.addEventListener('click', () => safeTap
+        ? send('prepare', { cueId: item.id }).then(ok => { if (ok) selectView('live'); })
+        : send('cue', { cueId: item.id }));
       const preserve = preserveButton(item.kind, 'cue', { cueId: item.id });
       if (preserve) { preserve.setAttribute('aria-label', preserve.textContent + ': ' + (item.title || 'Sin título')); row.append(preserve); }
       orderButtons.set(item.id, { button, marker, title: item.title || 'Sin título' });
@@ -592,7 +603,7 @@ function renderOrder(state) {
     const liveLabel = state.isBlackout ? 'En negro' : state.isBackground ? 'Logo' : 'En vivo';
     marker.textContent = live ? liveLabel : prepared ? 'Preparado' : '';
     marker.classList.toggle('prepared', !live && prepared);
-    button.setAttribute('aria-label', 'Proyectar ' + title + (live ? ', ' + liveLabel.toLowerCase() : prepared ? ', preparado' : ''));
+    button.setAttribute('aria-label', (safeTap ? 'Preparar ' : 'Proyectar ') + title + (live ? ', ' + liveLabel.toLowerCase() : prepared ? ', preparado' : ''));
   });
   $('order-count').textContent = order.length + (order.length === 1 ? ' elemento' : ' elementos');
   $('order-empty').hidden = order.length > 0;
@@ -630,10 +641,17 @@ async function request(path, options = {}, controller = new AbortController()) {
   const timeout = setTimeout(() => controller.abort(), 5000);
   activeRequests.add(controller);
   try {
-    const response = await fetch(path, { ...options, cache: 'no-store', credentials: 'omit', signal: controller.signal,
-      headers: { ...(options.headers || {}), 'X-Culto-Client': clientId } });
+    const headers = { ...(options.headers || {}), 'X-Culto-Client': clientId };
+    if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+    const response = await fetch(path, { ...options, cache: 'no-store', credentials: 'omit', signal: controller.signal, headers });
     if (controller.signal.aborted) throw new Error('Solicitud interrumpida.');
 
+    if (response.status === 401) {
+      commandNotice = { text: 'Escanea el código QR en Luxon para autorizar este dispositivo.', error: true };
+      const tools = $('connection-tools');
+      if (tools) tools.hidden = false;
+      throw new Error(commandNotice.text);
+    }
     if (!response.ok) throw new Error('La consola rechazó la solicitud. Revisa el mando en el equipo.');
     const result = await response.json();
     if (controller.signal.aborted) throw new Error('Solicitud interrumpida.');
@@ -826,7 +844,21 @@ for (const id of ['bible-chapter', 'bible-verse']) $(id).addEventListener('input
 $('bible-chapter').addEventListener('keydown', event => {
   if (event.key === 'Enter' || event.key === ' ' || event.key === ':') { event.preventDefault(); $('bible-verse').focus(); }
 });
-globalThis.ElevaQrScanner?.attach({ button: $('scanQr'), input: $('qrPhoto'), status: $('qrStatus') });
+let safeTap = remembered('culto.remote.safeTap') === 'true';
+function updateSafeTap() {
+  const button = $('order-safe-tap');
+  if (!button) return;
+  button.setAttribute('aria-pressed', String(safeTap));
+  button.textContent = safeTap ? 'Preparar al tocar: Activo' : 'Preparar al tocar';
+}
+$('order-safe-tap')?.addEventListener('click', () => {
+  safeTap = !safeTap;
+  remember('culto.remote.safeTap', String(safeTap));
+  updateSafeTap();
+  if (current) renderOrder(current);
+});
+updateSafeTap();
+globalThis.LuxonQrScanner?.attach({ button: $('scanQr'), input: $('qrPhoto'), status: $('qrStatus') });
 
 $('volume').addEventListener('input', queueVolume);
 $('volume').addEventListener('change', queueVolume);

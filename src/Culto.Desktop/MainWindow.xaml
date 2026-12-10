@@ -8,8 +8,8 @@
         xmlns:projection="clr-namespace:Culto.Desktop.Projection"
         xmlns:services="clr-namespace:Culto.Desktop.Services"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-        Title="CultoPro" Width="1480" Height="900"
-        MinWidth="1200" MinHeight="680" WindowStartupLocation="CenterScreen" WindowState="Maximized"
+        Title="Luxon" Width="1480" Height="900"
+        MinWidth="960" MinHeight="600" WindowStartupLocation="CenterScreen" WindowState="Maximized"
         UseLayoutRounding="True" Style="{StaticResource {x:Type Window}}">
   <Window.Resources>
     <Style x:Key="ServiceSwitch" TargetType="CheckBox">
@@ -205,7 +205,7 @@
           <local:WrappingAnchorableTabPanel x:Name="HeaderPanel" IsItemsHost="True" FlowDirection="LeftToRight" KeyboardNavigation.TabIndex="1"/>
         </Border>
         <Border x:Name="ContentPanel" Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0"
-                KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.DirectionalNavigation="Contained">
+                KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Continue" KeyboardNavigation.DirectionalNavigation="Contained">
           <ContentPresenter x:Name="PART_SelectedContentHost"
                             Content="{TemplateBinding SelectedContent}"
                             ContentTemplate="{TemplateBinding SelectedContentTemplate}"
@@ -451,13 +451,18 @@
         <DataTrigger Binding="{Binding TransitionOverride}" Value="{x:Null}"><Setter TargetName="OrderTransitionBadge" Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.IsLive)}" Value="True">
           <Setter TargetName="OrderNumber" Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+          <Setter TargetName="OrderTransitionBadge" Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsKeyboardFocusWithin}" Value="True">
+          <Setter TargetName="OrderNumber" Property="Foreground" Value="{StaticResource OnActionBrush}"/>
+          <Setter TargetName="OrderTransitionBadge" Property="Foreground" Value="{StaticResource OnActionBrush}"/>
         </DataTrigger>
         <MultiDataTrigger>
           <MultiDataTrigger.Conditions>
             <Condition Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.IsPlayed)}" Value="True"/>
             <Condition Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(local:OrderListBox.IsLive)}" Value="False"/>
           </MultiDataTrigger.Conditions>
-          <Setter TargetName="OrderItemRoot" Property="Opacity" Value="0.45"/>
+          <Setter TargetName="OrderItemRoot" Property="Opacity" Value="0.62"/>
           <Setter TargetName="OrderTitle" Property="TextDecorations" Value="Strikethrough"/>
         </MultiDataTrigger>
       </DataTemplate.Triggers>
@@ -474,6 +479,7 @@
     </DataTemplate>
 
     <Style x:Key="MediaCardItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
       <Setter Property="Padding" Value="4"/><Setter Property="Margin" Value="0,0,7,0"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
@@ -501,7 +507,7 @@
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="24"/></Grid.RowDefinitions>
         <local:AspectRatioBox><local:MediaThumbnail Cue="{Binding}" CornerRadius="7" ShowDuration="True"/></local:AspectRatioBox>
         <Border Grid.Row="1" Background="Transparent" CornerRadius="0,0,7,7" Padding="5,2">
-          <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
         </Border>
       </Grid>
     </DataTemplate>
@@ -542,9 +548,9 @@
     <Grid Margin="6,4,6,8" MinHeight="44">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="CultoPro">
-          <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de CultoPro"/>
-          <TextBlock Text="CultoPro" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Luxon">
+          <Image x:Name="BrandLogo" Source="/CultoStudio;component/Assets/CultoStudio.png" Width="28" Height="28" Stretch="Uniform" Margin="0,0,7,0" AutomationProperties.Name="Logo de Luxon"/>
+          <TextBlock Text="Luxon" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
         </StackPanel>
         <Button x:Name="FileMenuButton" Content="_Archivo" Style="{StaticResource MenuBarButton}" Click="OpenActionsClick" AutomationProperties.Name="Archivo">
           <Button.ContextMenu><ContextMenu>
@@ -644,10 +650,22 @@
               <Path Data="M 3,1 L 11,1 Q 13,1 13,3 L 13,19 Q 13,21 11,21 L 3,21 Q 1,21 1,19 L 1,3 Q 1,1 3,1 M 5,18 L 9,18" Width="11" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
             </Grid>
           </Button>
-          <Border x:Name="HeaderOutputStatusPill" Visibility="Collapsed" Background="{StaticResource LiveSurfaceBrush}" CornerRadius="22" Padding="13,10" Margin="12,0,0,0"><StackPanel Orientation="Horizontal">
+          <Border x:Name="HeaderOutputStatusPill" Visibility="Collapsed" CornerRadius="22" Padding="13,10" Margin="12,0,0,0">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource LiveSurfaceBrush}"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="SIN SALIDA"><Setter Property="Background" Value="{StaticResource RaisedBrush}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="NEGRO"><Setter Property="Background" Value="{StaticResource RaisedBrush}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="LOGO"><Setter Property="Background" Value="{StaticResource RaisedBrush}"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ENSAYO"><Setter Property="Background" Value="{StaticResource SelectedBrush}"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <StackPanel Orientation="Horizontal">
             <Ellipse x:Name="OutputIndicator" Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
               <Ellipse.Style><Style TargetType="Ellipse">
-                <Setter Property="Fill" Value="{StaticResource LiveBrush}"/>
+                <Setter Property="Fill" Value="{StaticResource LiveTextBrush}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="SIN SALIDA"><Setter Property="Fill" Value="{StaticResource MutedBrush}"/></DataTrigger>
                   <DataTrigger Binding="{Binding Text, ElementName=OutputModeText}" Value="ENSAYO"><Setter Property="Fill" Value="{StaticResource AccentTextBrush}"/></DataTrigger>
@@ -733,7 +751,7 @@
             </Grid>
             <local:AspectRatioBox x:Name="PreviewPicture" Grid.Row="1" Margin="0,6,0,6" VerticalAlignment="Top">
               <Grid>
-                <Border CornerRadius="10" Background="#000000" IsHitTestVisible="False">
+                <Border CornerRadius="10" Background="#000000" IsHitTestVisible="False" CacheMode="BitmapCache">
                   <Border.Effect><DropShadowEffect Color="Black" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.42"/></Border.Effect>
                 </Border>
                 <Border x:Name="PreviewViewport" CornerRadius="10" SizeChanged="MonitorFrameSizeChanged" BorderThickness="0" Background="#000000" MouseLeftButtonDown="PreviewMonitorMouseDown" MouseEnter="PlaybackViewportMouseEnter" MouseLeave="PlaybackViewportMouseLeave" GotKeyboardFocus="PlaybackViewportGotKeyboardFocus" LostKeyboardFocus="PlaybackViewportLostKeyboardFocus">
@@ -865,7 +883,7 @@
             </Grid>
             <local:AspectRatioBox x:Name="LivePicture" Grid.Row="1" Margin="0,6,0,6" VerticalAlignment="Top">
               <Grid>
-                <Border CornerRadius="10" Background="#000000" IsHitTestVisible="False">
+                <Border CornerRadius="10" Background="#000000" IsHitTestVisible="False" CacheMode="BitmapCache">
                   <Border.Effect><DropShadowEffect Color="Black" BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.42"/></Border.Effect>
                 </Border>
                 <Border x:Name="OutputViewport" CornerRadius="10" SizeChanged="MonitorFrameSizeChanged" BorderThickness="0" Background="#000000" MouseEnter="PlaybackViewportMouseEnter" MouseLeave="PlaybackViewportMouseLeave" GotKeyboardFocus="PlaybackViewportGotKeyboardFocus" LostKeyboardFocus="PlaybackViewportLostKeyboardFocus">
@@ -1219,7 +1237,7 @@
               <Grid Grid.Row="3" Margin="0,10,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="+ Al orden" Click="AddLibraryToPlanClick" Background="{StaticResource SelectedBrush}" BorderBrush="{StaticResource SelectedBrush}" MinHeight="36" FontSize="12" Padding="8,5"/>
-                <Button Grid.Column="1" Content="⋯" ToolTip="Lista de videos" Click="VideoCollectionsClick" Margin="6,0,0,0" Padding="10,6" MinHeight="40"/>
+                <Button Grid.Column="1" Content="⋯" ToolTip="Lista de videos" AutomationProperties.Name="Opciones de lista de videos" Click="VideoCollectionsClick" Margin="6,0,0,0" Padding="10,6" MinHeight="40"/>
               </Grid>
             </Grid>
           </Border>
@@ -1289,7 +1307,7 @@
                 <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Text="{Binding Details}" FontSize="10" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
-              <Button Grid.Column="2" Content="⋯" Click="PowerPointFileMenuClick" MinHeight="24" Height="24" Width="24" Padding="0" Background="Transparent" BorderBrush="Transparent" Foreground="{StaticResource MutedBrush}" ToolTip="Opciones de la presentación" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+              <Button Grid.Column="2" Content="⋯" Click="PowerPointFileMenuClick" MinHeight="24" Height="24" Width="24" Padding="0" Background="Transparent" BorderBrush="Transparent" Foreground="{StaticResource MutedBrush}" ToolTip="Opciones de la presentación" AutomationProperties.Name="Opciones de la presentación" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
                 <Button.ContextMenu><ContextMenu><MenuItem Header="Renombrar" Click="RenamePowerPointFileClick" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/><MenuItem Header="Quitar de la lista" Click="RemovePowerPointFileClick" Tag="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/></ContextMenu></Button.ContextMenu>
               </Button>
             </Grid></DataTemplate></ListBox.ItemTemplate>
@@ -1299,7 +1317,7 @@
       </Border>
       <StackPanel Grid.Row="2" Margin="0,10,0,5">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Content="↻" Click="RefreshPowerPointPreviewsClick" MinHeight="22" Height="22" Width="24" Padding="0" Background="Transparent" BorderBrush="Transparent" Foreground="{StaticResource MutedBrush}" ToolTip="Actualizar miniaturas"/>
+          <Button DockPanel.Dock="Right" Content="↻" Click="RefreshPowerPointPreviewsClick" MinHeight="22" Height="22" Width="24" Padding="0" Background="Transparent" BorderBrush="Transparent" Foreground="{StaticResource MutedBrush}" ToolTip="Actualizar miniaturas" AutomationProperties.Name="Actualizar miniaturas de PowerPoint"/>
           <TextBlock Text="DIAPOSITIVAS" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
         </DockPanel>
         <TextBlock x:Name="PowerPointSlideHint" Text="Selecciona una presentación" Visibility="Collapsed" Style="{StaticResource MutedText}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
@@ -1333,6 +1351,10 @@
                     </Trigger>
                     <Trigger Property="IsSelected" Value="True">
                       <Setter TargetName="SlideFrame" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                      <Setter TargetName="SlideGlow" Property="Opacity" Value="0.85"/>
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                      <Setter TargetName="SlideFrame" Property="BorderBrush" Value="{StaticResource FocusSurfaceBrush}"/>
                       <Setter TargetName="SlideGlow" Property="Opacity" Value="0.85"/>
                     </Trigger>
                   </ControlTemplate.Triggers>
@@ -1389,12 +1411,13 @@
                         ToolTip="{Binding Text, ElementName=PowerPointUsbSummary}" AutomationProperties.Name="Opciones del presentador USB">
             <ToggleButton.Template>
               <ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="UsbTrigger" Background="#2D3644" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                <Border x:Name="UsbTrigger" Background="#2D3644" BorderBrush="Transparent" BorderThickness="0" CornerRadius="8" Padding="{TemplateBinding Padding}">
                   <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
                 </Border>
                 <ControlTemplate.Triggers>
                   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="UsbTrigger" Property="Background" Value="#384456"/></Trigger>
                   <Trigger Property="IsChecked" Value="True"><Setter TargetName="UsbTrigger" Property="Background" Value="{StaticResource SelectedBrush}"/></Trigger>
+                  <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="UsbTrigger" Property="BorderBrush" Value="{StaticResource FocusSurfaceBrush}"/><Setter TargetName="UsbTrigger" Property="BorderThickness" Value="1.5"/></Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate>
             </ToggleButton.Template>
@@ -1797,6 +1820,10 @@
                           <Setter TargetName="Dot" Property="Fill" Value="#F5C85B"/>
                           <Setter TargetName="Label" Property="Foreground" Value="#FCE5B2"/>
                         </Trigger>
+                        <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True">
+                          <Setter TargetName="Pill" Property="BorderBrush" Value="{StaticResource FocusSurfaceBrush}"/>
+                          <Setter TargetName="Pill" Property="BorderThickness" Value="1.5"/>
+                        </Trigger>
                       </ControlTemplate.Triggers>
                     </ControlTemplate>
                   </ToggleButton.Template>
@@ -1866,7 +1893,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
           <CheckBox x:Name="NotesPinnedCheck" Content="Fijar" Click="NoteOptionsChanged" VerticalAlignment="Center" FontSize="11" Margin="5,0,9,0" AutomationProperties.Name="Fijar nota arriba"/>
-          <Button Content="⋯" Click="NotesMoreClick" ToolTip="Más opciones de la nota" MinWidth="32" MinHeight="32" Padding="6,2"><Button.ContextMenu><ContextMenu><MenuItem Header="Duplicar nota" Click="DuplicateNoteClick"/><Separator/><MenuItem Header="Eliminar nota" Click="DeleteNoteClick"/></ContextMenu></Button.ContextMenu></Button>
+          <Button Content="⋯" Click="NotesMoreClick" ToolTip="Más opciones de la nota" AutomationProperties.Name="Más opciones de la nota" MinWidth="32" MinHeight="32" Padding="6,2"><Button.ContextMenu><ContextMenu><MenuItem Header="Duplicar nota" Click="DuplicateNoteClick"/><Separator/><MenuItem Header="Eliminar nota" Click="DeleteNoteClick"/></ContextMenu></Button.ContextMenu></Button>
         </StackPanel>
         <Button Content="‹ Notas" Click="NotesBackClick" HorizontalAlignment="Left" FontSize="12" Padding="9,5" MinHeight="32"/>
       </DockPanel>
@@ -1895,7 +1922,7 @@
 <Border x:Name="YouTubePanel" Background="{StaticResource YouTubePanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de CultoPro." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
+              <Button x:Name="OpenProjectionYouTubeButton" Grid.Row="0" Content="Abrir YouTube para proyección" Click="OpenProjectionYouTubeClick" MinHeight="36" FontSize="12" Padding="8,5" Margin="0,0,0,8" ToolTip="Abre una ventana de Chrome que sigue dibujando aunque otras aplicaciones la tapen. Usa una sesión propia de Luxon." AutomationProperties.Name="Abrir YouTube para proyección continua"/>
               <Grid Grid.Row="1" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <Button Content="Detectar YouTube" Click="RefreshYouTubeClick" Padding="9,5" MinHeight="32" FontSize="12" AutomationProperties.Name="Detectar YouTube en Chrome"/>
@@ -1949,7 +1976,7 @@
       <Border x:Name="GuidedTourRing" IsHitTestVisible="False" CornerRadius="12" BorderBrush="#60A5FA" BorderThickness="2" Background="Transparent">
         <Border.Effect><DropShadowEffect Color="#3B82F6" BlurRadius="18" ShadowDepth="0" Opacity="0.85"/></Border.Effect>
       </Border>
-      <Grid x:Name="GuidedTourCard" Width="354">
+      <Grid x:Name="GuidedTourCard" Width="354" KeyboardNavigation.TabNavigation="Cycle">
         <Border Background="#252D38" CornerRadius="12" IsHitTestVisible="False">
           <Border.Effect><DropShadowEffect Color="Black" BlurRadius="26" ShadowDepth="8" Direction="270" Opacity="0.6"/></Border.Effect>
         </Border>

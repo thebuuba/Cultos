@@ -21,9 +21,11 @@ public sealed class RemoteHost : IAsyncDisposable
     private readonly Dictionary<string, CommandResult> completed = new(StringComparer.Ordinal);
     private readonly Queue<string> completedOrder = new();
     private readonly ConcurrentDictionary<string, (string Name, DateTimeOffset LastSeen)> clients = new();
+    private readonly ConcurrentDictionary<string, (long WindowSecond, int Count)> rateLimits = new();
     private bool started;
     private bool disposed;
     private const int BodyLimit = 16 * 1024;
+    private const int MaxApiRequestsPerSecond = 60;
     private static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
         { "prepare", "project", "next", "previous", "blackout", "background", "pause", "restart", "volume", "volume-step", "seek", "deck", "cue", "library", "scene", "return-media" };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -85,6 +87,12 @@ public sealed class RemoteHost : IAsyncDisposable
                     {
                         context.Response.StatusCode = StatusCodes.Status403Forbidden;
                         await context.Response.WriteAsJsonAsync(new CommandResult(false, "Origen no permitido."), Json);
+                        return;
+                    }
+                    if (!AllowRateLimit(context.Connection.RemoteIpAddress))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                        await context.Response.WriteAsJsonAsync(new CommandResult(false, "Demasiadas solicitudes. Espera un momento."), Json);
                         return;
                     }
                     RecordClient(context.Request);
@@ -157,7 +165,7 @@ public sealed class RemoteHost : IAsyncDisposable
             {
                 if (completed.TryGetValue(input!.RequestId, out var previous)) return Results.Json(previous, Json);
                 if (input.Action == "scene" && snapshot().Scenes?.Any(scene => scene.Id == input.ButtonId && scene.Available
-                        && (input.PreserveOther != true || scene.Kind is "logo" or "blackout" or "image" or "video" or "audio" or "text" or "bible")) != true)
+                        && (input.PreserveOther != true || scene.Kind is "logo" or "logos-variados" or "blackout" or "image" or "video" or "audio" or "text" or "bible")) != true)
                     return InvalidCommand();
                 if (input.Action == "cue" && snapshot().Order?.Any(cue =>
                         Guid.TryParse(cue.Id, out var cueId) && cueId == Guid.Parse(input.CueId!)) != true)
@@ -217,8 +225,33 @@ public sealed class RemoteHost : IAsyncDisposable
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(auth[7..]), Encoding.UTF8.GetBytes(Token));
     }
 
+    private bool AllowRateLimit(IPAddress? remoteIp)
+    {
+        var second = Environment.TickCount64 / 1000;
+        var key = remoteIp?.ToString() ?? "local";
+        if (rateLimits.Count > 128)
+        {
+            foreach (var entry in rateLimits)
+                if (second - entry.Value.WindowSecond > 5) rateLimits.TryRemove(entry.Key, out _);
+        }
+        var updated = rateLimits.AddOrUpdate(
+            key,
+            _ => (second, 1),
+            (_, existing) => existing.WindowSecond == second ? (second, existing.Count + 1) : (second, 1));
+        return updated.Count <= MaxApiRequestsPerSecond;
+    }
+
+    private static bool IsLocalHostHeader(string host)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return false;
+        if (IPAddress.TryParse(host, out _)) return true;
+        return string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool SameOrigin(HttpRequest request)
     {
+        if (!IsLocalHostHeader(request.Host.Host)) return false;
         if (request.Headers["Sec-Fetch-Site"].Any(value => string.Equals(value, "cross-site", StringComparison.OrdinalIgnoreCase))) return false;
         var origins = request.Headers.Origin;
         if (origins.Count == 0) return true;
@@ -256,6 +289,7 @@ public sealed class RemoteHost : IAsyncDisposable
         if (disposed) return;
         disposed = true;
         clients.Clear();
+        rateLimits.Clear();
         if (app is not null)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));

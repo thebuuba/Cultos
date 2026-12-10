@@ -16,6 +16,7 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     private VisualBrush? _localImage;
     private IntPtr _thumbnail, _destination, _registeredSource;
     private long _retryAfter;
+    private long _lastLayoutRefreshTick;
     private ThumbnailProperties _last;
     private bool HasVisualSource => _nativeSource == IntPtr.Zero && _mirrorSource is null
         && _source is { IsVisible: true, Content: ProjectionSurface } && ReferenceEquals(_localImage?.Visual, _source.Content);
@@ -24,11 +25,20 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
 
     public OutputMonitor()
     {
-        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
         Loaded += (_, _) => Refresh();
         Unloaded += (_, _) => Release();
-        LayoutUpdated += (_, _) => Refresh();
+        SizeChanged += (_, _) => Refresh();
+        LayoutUpdated += (_, _) => OnLayoutUpdated();
         IsVisibleChanged += (_, _) => Refresh();
+    }
+
+    private void OnLayoutUpdated()
+    {
+        if (HasVisualSource) { if (_thumbnail != IntPtr.Zero) Release(); return; }
+        var now = Environment.TickCount64;
+        if (now - _lastLayoutRefreshTick < 40) return;
+        Refresh();
     }
 
     public void SetSource(Window? source)
@@ -49,7 +59,18 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
     public void SetLocalSource(ProjectionSurface? surface)
     {
         if (ReferenceEquals(_localImage?.Visual, surface)) return;
-        _localImage = surface is null ? null : new VisualBrush(surface) { Stretch = Stretch.Uniform };
+        if (surface is null)
+        {
+            _localImage = null;
+        }
+        else
+        {
+            _localImage = new VisualBrush(surface) { Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(_localImage, BitmapScalingMode.Linear);
+            RenderOptions.SetCachingHint(_localImage, CachingHint.Cache);
+            RenderOptions.SetCacheInvalidationThresholdMinimum(_localImage, 0.5);
+            RenderOptions.SetCacheInvalidationThresholdMaximum(_localImage, 2.0);
+        }
         InvalidateVisual();
     }
 
@@ -65,7 +86,8 @@ public sealed class OutputMonitor : FrameworkElement, IDisposable
         // DWM thumbnails are composed above WPF and would hide the transport.
         // ProjectionSurface already composites video, captures and transitions
         // into a WPF visual, including while parented by the HDMI window.
-        if (HasVisualSource) { Release(); return; }
+        if (HasVisualSource) { if (_thumbnail != IntPtr.Zero) Release(); return; }
+        _lastLayoutRefreshTick = Environment.TickCount64;
         // Docked content retains its logical owner when floated. Use the visual HWND.
         var destinationSource = PresentationSource.FromVisual(this) as HwndSource;
         if (!IsLoaded || !IsVisible || destinationSource is null

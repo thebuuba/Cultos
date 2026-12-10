@@ -71,6 +71,20 @@ internal sealed class SplicedBibleReading(IReadOnlyList<Cue> source, int first, 
         }
     }
 
+    public int IndexOfCueId(Guid id)
+    {
+        if (id == combined.Id) return first;
+        if (source is LazyBibleReading lazy)
+        {
+            var idx = lazy.IndexOfCueId(id);
+            if (idx < 0 || (idx >= first && idx <= last)) return -1;
+            return idx < first ? idx : idx - (last - first);
+        }
+        for (var i = 0; i < Count; i++)
+            if (this[i].Id == id) return i;
+        return -1;
+    }
+
     public IEnumerator<Cue> GetEnumerator()
     {
         for (var i = 0; i < Count; i++) yield return this[i];
@@ -89,6 +103,17 @@ public partial class MainWindow
     private BibleVersionStore? _bibleVersions;
     private BibleVersionStore BibleVersions => _bibleVersions ??= new(_store.DirectoryPath);
     private bool _changingBibleVersion;
+
+    private static int IndexOfReadingCue(IReadOnlyList<Cue>? reading, Guid id)
+    {
+        if (reading is null || id == Guid.Empty) return -1;
+        if (reading is LazyBibleReading lazy) return lazy.IndexOfCueId(id);
+        if (reading is SplicedBibleReading spliced) return spliced.IndexOfCueId(id);
+        for (var i = 0; i < reading.Count; i++)
+            if (reading[i].Id == id) return i;
+        return -1;
+    }
+
     private void LoadSavedBible()
     {
         try

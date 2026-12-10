@@ -5,7 +5,7 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 if ($Publish) {
     $targetExe = [IO.Path]::GetFullPath((Join-Path $projectRoot (Join-Path $OutputDirectory 'CultoStudio.exe')))
     if (Get-Process -Name CultoStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $targetExe }) {
-        throw 'Cierra CultoPro antes de actualizar esta instalación. Después podrás abrirlo con el mismo acceso.'
+        throw 'Cierra Luxon antes de actualizar esta instalación. Después podrás abrirlo con el mismo acceso.'
     }
 }
 $sdk = Join-Path $projectRoot '.tools\dotnet\dotnet.exe'
@@ -27,10 +27,20 @@ try {
     }
     if ($Publish) {
         $destination = [System.IO.Path]::GetFullPath((Join-Path $projectRoot $OutputDirectory))
+        $localDataRoot = [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'CultoStudio'))
+        if ($destination.Length -le 3 -or $destination.TrimEnd('\') -eq $localDataRoot.TrimEnd('\')) {
+            throw "Ruta de destino inválida para publicar: $destination"
+        }
         $runtime = Join-Path $projectRoot 'artifacts\ObsMoveRuntime'
         if (-not (Test-Path -LiteralPath (Join-Path $runtime 'manifest.json'))) {
             throw 'Prepara primero el motor con scripts\prepare-obs-move.ps1 (no ejecuta OBS ni instala programas).'
         }
+        if (Test-Path -LiteralPath $destination) {
+            Get-ChildItem -LiteralPath $destination -Force |
+                Where-Object { $_.Name -ne 'Content' } |
+                Remove-Item -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
         & $sdk publish src/Culto.Desktop/Culto.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=true -p:DebugType=none -p:DebugSymbols=false -o $destination --nologo
         if ($LASTEXITCODE -ne 0) { throw 'Falló la publicación local.' }
         # Strip non-x64 LibVLC binaries (~193 MB) and unused CefSharp locales (~47 MB) from the win-x64 publish.

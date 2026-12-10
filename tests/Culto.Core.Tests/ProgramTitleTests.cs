@@ -65,4 +65,26 @@ public sealed class ProgramTitleTests
         session.Prepare(new Cue()); session.GoLive();
         Assert.False(session.MoveProgramTitle(1));
     }
+
+    [Fact]
+    public void MovingToProgramTitleCueExpandsItsThemePage()
+    {
+        var intro = new Cue { Title = "Bienvenida", Kind = CueKind.Text, Body = "Hola" };
+        var title = JsonSerializer.Deserialize<Cue>("""
+            {"Title":"Título","ProgramTitle":{"ThemeImagePath":"","PurposeImagePath":"",
+             "ThemeText":"Tema del Sábado","PurposeText":"Propósito del Día"}}
+            """)!;
+        var plan = new ServicePlan();
+        plan.Items.Add(intro);
+        plan.Items.Add(title);
+
+        var session = new PresentationSession();
+        session.Prepare(intro);
+        session.GoLive();
+
+        Assert.True(session.Move(plan, 1));
+        Assert.Equal(CueKind.Text, session.Live?.Kind);
+        Assert.Equal("Tema del Sábado", session.Live?.Body);
+        Assert.Equal(0, session.Live?.ProgramTitlePage);
+    }
 }

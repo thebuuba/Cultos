@@ -9,10 +9,17 @@ public partial class MainWindow
     private static bool ProgramTitleAvailable(ProgramTitle program) =>
         (string.IsNullOrWhiteSpace(program.ThemeImagePath) ? !string.IsNullOrWhiteSpace(program.ThemeText) : File.Exists(program.ThemeImagePath))
         && (string.IsNullOrWhiteSpace(program.PurposeImagePath) ? !string.IsNullOrWhiteSpace(program.PurposeText) : File.Exists(program.PurposeImagePath));
+    private long _lastRemoteYouTubeRefreshTick;
+
     private IReadOnlyList<RemoteScene> BuildRemoteScenes()
     {
         // A phone can use Scenes even while its desktop panel is hidden.
-        RefreshYouTube();
+        var now = Environment.TickCount64;
+        if (_lastRemoteYouTubeRefreshTick == 0 || now - _lastRemoteYouTubeRefreshTick >= 2000)
+        {
+            _lastRemoteYouTubeRefreshTick = now;
+            RefreshYouTube();
+        }
         return _workspace.SceneTiles.Select(scene =>
         {
             var cue = ConfiguredSceneCue(scene);
@@ -120,7 +127,7 @@ public partial class MainWindow
                 return new(_output is not null && _session.Live?.Id == browser.Id, "Navegador enviado a pantalla.");
             case "powerpoint":
                 if (_powerPoint?.IsRunning != true || _powerPointCue is not { } presentation)
-                    return new(false, "Inicia una presentación desde PowerPoint en CultoPro.");
+                    return new(false, "Inicia una presentación desde PowerPoint en Luxon.");
                 PrepareCue(presentation.Copy()); ProjectPrepared();
                 return new(_session.Live?.Kind == CueKind.PowerPoint, "PowerPoint enviado a pantalla sin reiniciar.");
             default:

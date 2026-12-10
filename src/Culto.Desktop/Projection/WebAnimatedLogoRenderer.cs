@@ -5,11 +5,14 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CefSharp;
+using CefSharp.Handler;
 using CefSharp.Wpf;
 using Culto.Core;
 using Culto.Desktop.Services;
@@ -33,6 +36,8 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     private readonly Stopwatch _loadClock = new();
     private ChromiumWebBrowser? _browser;
     private CathedralAudioOutput? _nativeAudio;
+    private readonly object _audioGate = new();
+    private int _audioStartGeneration;
     private LogoPlaybackOptions _options = new();
     private bool _disposed;
     private bool _loaded;
@@ -45,11 +50,13 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     private bool _externalEntranceSync;
     private bool _externalExitSync;
     private bool _pendingEntranceStart;
-    private bool _audioMuted = true;
-    private int _audioVolume = 85;
+    private volatile bool _audioMuted = true;
+    private volatile int _audioVolume = 85;
+    private int _renderWidth = 1280, _renderHeight = 720;
     private double _entranceProgress = 1.0;
     private double _exitProgress;
     private double _liveTimeSeconds;
+    private double _lastTickElapsed;
     public int PaintCount { get; private set; }
     public string? LastError { get; private set; }
     public string? LastConsoleMessage { get; private set; }
@@ -60,39 +67,62 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     public void SetAudioState(bool muted, int volume)
     {
-        bool changed = _audioMuted != muted || _audioVolume != Math.Clamp(volume, 0, 100);
+        int clampedVolume = Math.Clamp(volume, 0, 100);
+        bool changed = _audioMuted != muted || _audioVolume != clampedVolume;
         _audioMuted = muted;
-        _audioVolume = Math.Clamp(volume, 0, 100);
+        _audioVolume = clampedVolume;
         var gain = EffectiveNativeGain;
-        if (_nativeAudio is { } audio)
+        lock (_audioGate)
         {
-            audio.SetMasterGain(gain);
-            if (!audio.HasTail) audio.SetGain(gain);
+            if (_nativeAudio is { } audio)
+            {
+                audio.SetMasterGain(gain);
+                if (!audio.HasTail) audio.SetGain(gain);
+            }
         }
         if (_loaded && changed) PushConfig();
     }
 
     internal void BeginAudioFadeOut(TransitionOptions options)
     {
-        if (_nativeAudio is not { } audio || audio.HasTail || !audio.HasMemoryAudioRemaining) return;
-        var gain = EffectiveNativeGain;
-        if (gain <= 0.0001) { DisposeNativeAudio(); return; }
-        bool useCathedral = string.Equals(options.AudioFadeEffect, "Cathedral", StringComparison.OrdinalIgnoreCase)
-            && options.CathedralIntensityPercent > 0;
-        int fadeMs = Math.Clamp(Math.Max(options.AudioFadeOutMilliseconds, 450), 250, 4000);
-        int tailMs = useCathedral ? options.CathedralTailMilliseconds : 120;
-        int intensity = useCathedral ? options.CathedralIntensityPercent : 0;
-        audio.SetMasterGain(gain);
-        audio.SetGain(gain);
-        audio.BeginAutoFadeOut(fadeMs, tailMs, intensity);
+        lock (_audioGate)
+        {
+            if (_nativeAudio is not { } audio || audio.HasTail || !audio.HasMemoryAudioRemaining) return;
+            var gain = EffectiveNativeGain;
+            if (gain <= 0.0001)
+            {
+                Interlocked.Increment(ref _audioStartGeneration);
+                _nativeAudio = null;
+                try { audio.Dispose(); } catch { }
+                return;
+            }
+            bool useCathedral = string.Equals(options.AudioFadeEffect, "Cathedral", StringComparison.OrdinalIgnoreCase)
+                && options.CathedralIntensityPercent > 0;
+            int fadeMs = Math.Clamp(Math.Max(options.AudioFadeOutMilliseconds, 450), 250, 4000);
+            int tailMs = useCathedral ? options.CathedralTailMilliseconds : 120;
+            int intensity = useCathedral ? options.CathedralIntensityPercent : 0;
+            audio.SetMasterGain(gain);
+            audio.SetGain(gain);
+            audio.BeginAutoFadeOut(fadeMs, tailMs, intensity);
+        }
     }
 
     internal CathedralAudioOutput? DetachAudioTail()
     {
-        if (_nativeAudio is not { HasTail: true } tail) return null;
-        _nativeAudio = null;
-        // Memory-buffered CathedralAudioOutput keeps its PCM array in RAM and fades out cleanly on its own.
-        return tail;
+        lock (_audioGate)
+        {
+            if (_nativeAudio is not { HasTail: true } tail) return null;
+            _nativeAudio = null;
+            // Memory-buffered CathedralAudioOutput keeps its PCM array in RAM and fades out cleanly on its own.
+            return tail;
+        }
+    }
+
+    public void SetRenderSize(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return;
+        _renderWidth = Math.Clamp(width, 640, 1920);
+        _renderHeight = Math.Clamp(height, 360, 1080);
     }
 
     public void BeginEntrancePlayback()
@@ -103,6 +133,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _exitProgress = 0.0;
         _liveTimeSeconds = 0.0;
         _clock.Restart();
+        _lastTickElapsed = 0;
         _pendingEntranceStart = !_loaded;
         _pendingSettledPlay = false;
         StartNativeEntranceAudio();
@@ -131,6 +162,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch
         };
+        RenderOptions.SetBitmapScalingMode(_host, BitmapScalingMode.Linear);
         _timer = new VSyncFrameLoop(OnTick);
     }
 
@@ -140,6 +172,28 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         PrewarmNativeAudio();
         EnsureBrowser();
         PushConfig();
+    }
+
+    internal void Prewarm(LogoPlaybackOptions options)
+    {
+        if (_disposed) return;
+        _options = (options ?? new()).Normalize();
+        _timer.Stop();
+        _clock.Stop();
+        _running = false;
+        _exiting = false;
+        _externalEntranceSync = false;
+        _externalExitSync = false;
+        _pendingEntranceStart = false;
+        _pendingSettledPlay = false;
+        _nativeRafActive = false;
+        PrewarmNativeAudio();
+        EnsureBrowser();
+        if (_loaded)
+        {
+            PushConfig();
+            PushStop();
+        }
     }
 
     public void StartEntrance(LogoPlaybackOptions options, bool externalProgressSync = false)
@@ -155,6 +209,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _liveTimeSeconds = 0.0;
         _running = true;
         _clock.Restart();
+        _lastTickElapsed = 0;
         _pendingEntranceStart = !externalProgressSync && !_loaded;
         _pendingSettledPlay = false;
         _nativeRafActive = false;
@@ -164,8 +219,11 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
             StartNativeEntranceAudio();
             if (_loaded) PushStartEntrance();
         }
-        if (!_nativeRafActive) PushFrame();
-        _timer.Start();
+        if (!_nativeRafActive)
+        {
+            PushFrame();
+            _timer.Start();
+        }
     }
 
     public void ShowSettled(LogoPlaybackOptions options)
@@ -183,10 +241,14 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _liveTimeSeconds = 0.0;
         _running = true;
         _clock.Restart();
+        _lastTickElapsed = 0;
         PushConfig();
         if (_loaded) PushShowSettled();
-        if (!_nativeRafActive) PushFrame();
-        _timer.Start();
+        if (!_nativeRafActive)
+        {
+            PushFrame();
+            _timer.Start();
+        }
     }
 
     public void SyncEntranceProgress(double progress)
@@ -211,16 +273,18 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _exitProgress = 0.0;
         _running = true;
         _clock.Restart();
+        _lastTickElapsed = 0;
         if (_loaded && _nativeRafSupported)
         {
             PushStartExit();
+            if (!_externalExitSync) _timer.Start();
         }
         else
         {
             _nativeRafActive = false;
             PushFrame();
+            _timer.Start();
         }
-        _timer.Start();
     }
 
     public void SyncExitProgress(double progress)
@@ -266,8 +330,9 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _nativeRafActive = false;
         _pendingEntranceStart = false;
         _pendingSettledPlay = false;
-        if (_nativeAudio is { HasTail: false })
-            DisposeNativeAudio();
+        bool hasTail;
+        lock (_audioGate) hasTail = _nativeAudio is { HasTail: true };
+        if (!hasTail) DisposeNativeAudio();
         PushStop();
     }
 
@@ -312,7 +377,9 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
             if (string.Equals(opt.Type, "audio", StringComparison.OrdinalIgnoreCase))
             {
                 var custom = _options.GetExtensionSetting(opt.Key);
-                if (!string.IsNullOrWhiteSpace(custom) && File.Exists(custom))
+                if (!string.IsNullOrWhiteSpace(custom)
+                    && Path.GetExtension(custom).ToLowerInvariant() is ".mp3" or ".wav" or ".ogg" or ".flac" or ".m4a"
+                    && File.Exists(custom))
                     return custom;
             }
         }
@@ -320,7 +387,10 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         // 2) Bundled manifest audio (fullAudio / logoOnlyAudio)
         var rel = isLogoOnly ? _manifest.LogoOnlyAudio : _manifest.FullAudio;
         if (string.IsNullOrWhiteSpace(rel) || string.IsNullOrWhiteSpace(_packageDirectory)) return null;
-        var candidate = Path.Combine(_packageDirectory, rel.Replace('/', Path.DirectorySeparatorChar));
+        var root = Path.GetFullPath(_packageDirectory);
+        if (!root.EndsWith(Path.DirectorySeparatorChar)) root += Path.DirectorySeparatorChar;
+        var candidate = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+        if (!candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
         return File.Exists(candidate) ? candidate : null;
     }
 
@@ -337,38 +407,87 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     private void PrewarmNativeAudio()
     {
+        int fadeInMs = ResolveAudioFadeInMilliseconds();
         var path = ResolveActiveAudioPath();
-        if (path is not null) LogoAudioDecoder.PreloadAsync(path, ResolveAudioFadeInMilliseconds());
+        if (path is not null) LogoAudioDecoder.PreloadAsync(path, fadeInMs);
+        PrewarmManifestRelativeAudio(_manifest.FullAudio, fadeInMs);
+        PrewarmManifestRelativeAudio(_manifest.LogoOnlyAudio, Math.Min(fadeInMs, 1200));
+    }
+
+    private void PrewarmManifestRelativeAudio(string? rel, int fadeInMs)
+    {
+        if (string.IsNullOrWhiteSpace(rel) || string.IsNullOrWhiteSpace(_packageDirectory)) return;
+        try
+        {
+            var root = Path.GetFullPath(_packageDirectory);
+            if (!root.EndsWith(Path.DirectorySeparatorChar)) root += Path.DirectorySeparatorChar;
+            var candidate = Path.GetFullPath(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(candidate))
+                LogoAudioDecoder.PreloadAsync(candidate, fadeInMs);
+        }
+        catch { }
     }
 
     private void StartNativeEntranceAudio()
     {
-        DisposeNativeAudio();
+        int generation = Interlocked.Increment(ref _audioStartGeneration);
+        DisposeNativeAudioInstance();
         if (_disposed || _audioMuted || _audioVolume <= 0) return;
         var path = ResolveActiveAudioPath();
         if (path is null) return;
-        var pcm = LogoAudioDecoder.TryDecode(path, ResolveAudioFadeInMilliseconds());
-        if (pcm is null || pcm.Length == 0) return;
-        try
+        int fadeInMs = ResolveAudioFadeInMilliseconds();
+        double gain = EffectiveNativeGain;
+
+        _ = Task.Run(() =>
         {
-            var audio = new CathedralAudioOutput();
-            var gain = EffectiveNativeGain;
-            audio.SetMasterGain(gain);
-            audio.SetGain(gain);
-            audio.StartMemoryBuffer(pcm);
-            _nativeAudio = audio;
-        }
-        catch (Exception ex)
-        {
-            LastError = "LogoAudio: " + ex.Message;
-            DisposeNativeAudio();
-        }
+            if (_disposed || Volatile.Read(ref _audioStartGeneration) != generation) return;
+            var pcm = LogoAudioDecoder.TryDecode(path, fadeInMs);
+            if (pcm is null || pcm.Length == 0) return;
+            if (_disposed || Volatile.Read(ref _audioStartGeneration) != generation) return;
+
+            CathedralAudioOutput? audio = null;
+            try
+            {
+                audio = new CathedralAudioOutput();
+                audio.SetMasterGain(gain);
+                audio.SetGain(gain);
+                audio.StartMemoryBuffer(pcm);
+                lock (_audioGate)
+                {
+                    if (_disposed || Volatile.Read(ref _audioStartGeneration) != generation)
+                    {
+                        audio.Dispose();
+                        return;
+                    }
+                    var currentGain = EffectiveNativeGain;
+                    audio.SetMasterGain(currentGain);
+                    audio.SetGain(currentGain);
+                    _nativeAudio?.Dispose();
+                    _nativeAudio = audio;
+                }
+            }
+            catch (Exception ex)
+            {
+                try { audio?.Dispose(); } catch { }
+                LastError = "LogoAudio: " + ex.Message;
+            }
+        });
     }
 
     private void DisposeNativeAudio()
     {
-        var audio = _nativeAudio;
-        _nativeAudio = null;
+        Interlocked.Increment(ref _audioStartGeneration);
+        DisposeNativeAudioInstance();
+    }
+
+    private void DisposeNativeAudioInstance()
+    {
+        CathedralAudioOutput? audio;
+        lock (_audioGate)
+        {
+            audio = _nativeAudio;
+            _nativeAudio = null;
+        }
         try { audio?.Dispose(); } catch { }
     }
 
@@ -396,11 +515,15 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         var uri = new Uri(_entryHtmlPath).AbsoluteUri;
         var browser = new ChromiumWebBrowser
         {
-            Width = 1920,
-            Height = 1080,
+            Width = _renderWidth,
+            Height = _renderHeight,
             Background = Brushes.Transparent,
             Focusable = false,
             BrowserSettings = new BrowserSettings { BackgroundColor = 0, WindowlessFrameRate = 60 },
+            DownloadHandler = new LogoDownloadHandler(),
+            JsDialogHandler = new LogoDialogHandler(),
+            LifeSpanHandler = new LogoLifeSpanHandler(),
+            RequestHandler = new LogoRequestHandler(_packageDirectory, () => _options.CustomSymbolPath),
             Address = uri
         };
         browser.IsBrowserInitializedChanged += (_, _) =>
@@ -454,7 +577,14 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
                     _pendingSettledPlay = false;
                     PushShowSettled();
                 }
-                if (!_nativeRafActive) PushFrame();
+                else if (_running)
+                {
+                    if (!_nativeRafActive) PushFrame();
+                }
+                else
+                {
+                    PushStop();
+                }
                 try
                 {
                     if (browser.IsBrowserInitialized)
@@ -480,21 +610,28 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     {
         if (_disposed || !_running) return;
         double elapsed = _clock.Elapsed.TotalSeconds;
+        double dt = Math.Clamp(elapsed - _lastTickElapsed, 0.0, 0.1);
+        _lastTickElapsed = elapsed;
         if (_exiting)
         {
             if (!_externalExitSync)
                 _exitProgress = Math.Clamp(elapsed / Math.Max(0.4, _options.ExitMilliseconds / 1000.0), 0.0, 1.0);
-            _liveTimeSeconds += 0.016;
+            _liveTimeSeconds += dt;
             if (!_nativeRafActive) PushFrame();
             if (!_externalExitSync && _exitProgress >= 1.0)
                 Stop();
             return;
         }
 
+        if (_nativeRafActive)
+        {
+            _timer.Stop();
+            return;
+        }
         _liveTimeSeconds = elapsed;
         if (!_externalEntranceSync && _entranceProgress < 1.0)
             _entranceProgress = Math.Clamp(elapsed / Math.Max(0.4, _options.EffectiveEntranceMilliseconds / 1000.0), 0.0, 1.0);
-        if (!_nativeRafActive) PushFrame();
+        PushFrame();
     }
 
     private void PushConfig()
@@ -531,6 +668,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         if (_nativeRafSupported)
         {
             _nativeRafActive = true;
+            _timer.Stop();
             _browser.ExecuteScriptAsync($"if(window.CultoLogo&&typeof window.CultoLogo.playEntrance==='function')window.CultoLogo.playEntrance({durMs},{skip});");
         }
         else
@@ -546,6 +684,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         if (_nativeRafSupported)
         {
             _nativeRafActive = true;
+            _timer.Stop();
             _browser.ExecuteScriptAsync("if(window.CultoLogo&&typeof window.CultoLogo.playSettled==='function')window.CultoLogo.playSettled();");
         }
         else
@@ -562,6 +701,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         if (_nativeRafSupported)
         {
             _nativeRafActive = true;
+            if (_externalExitSync) _timer.Stop();
             _browser.ExecuteScriptAsync($"if(window.CultoLogo&&typeof window.CultoLogo.playExit==='function')window.CultoLogo.playExit({exitMs});");
         }
     }
@@ -600,5 +740,66 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _browser = null;
         _host.Child = null;
         try { b?.Dispose(); } catch { }
+    }
+
+    private sealed class LogoDownloadHandler : DownloadHandler
+    {
+        protected override bool CanDownload(IWebBrowser chromiumWebBrowser, IBrowser browser, string url, string requestMethod) => false;
+    }
+
+    private sealed class LogoDialogHandler : JsDialogHandler
+    {
+        protected override bool OnJSDialog(IWebBrowser chromiumWebBrowser, IBrowser browser, string originUrl, CefJsDialogType dialogType, string messageText, string defaultPromptText, IJsDialogCallback callback, ref bool suppressMessage)
+        { suppressMessage = true; return false; }
+
+        protected override bool OnBeforeUnloadDialog(IWebBrowser chromiumWebBrowser, IBrowser browser, string messageText, bool isReload, IJsDialogCallback callback)
+        { callback.Continue(true); return true; }
+    }
+
+    private sealed class LogoLifeSpanHandler : LifeSpanHandler
+    {
+        protected override bool OnBeforePopup(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, string targetUrl, string targetFrameName, WindowOpenDisposition targetDisposition, bool userGesture, IPopupFeatures popupFeatures, IWindowInfo windowInfo, IBrowserSettings browserSettings, ref bool noJavascriptAccess, out IWebBrowser newBrowser)
+        { newBrowser = null!; return true; }
+    }
+
+    private sealed class LogoRequestHandler(string packageDirectory, Func<string?> customSymbolPath) : RequestHandler
+    {
+        private readonly string _root = EnsureTrailingSeparator(packageDirectory);
+
+        internal bool IsAllowedUrl(string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (url.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("blob:", StringComparison.OrdinalIgnoreCase)
+                || url.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !uri.IsFile) return false;
+            try
+            {
+                var local = Path.GetFullPath(uri.LocalPath);
+                if (local.StartsWith(_root, StringComparison.OrdinalIgnoreCase)) return true;
+                var custom = customSymbolPath();
+                return !string.IsNullOrWhiteSpace(custom) && string.Equals(local, Path.GetFullPath(custom), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static string EnsureTrailingSeparator(string path)
+        {
+            var full = Path.GetFullPath(path);
+            return full.EndsWith(Path.DirectorySeparatorChar) ? full : full + Path.DirectorySeparatorChar;
+        }
+
+        protected override bool OnBeforeBrowse(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, bool userGesture, bool isRedirect)
+            => !IsAllowedUrl(request.Url);
+
+        protected override IResourceRequestHandler GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
+            => new LogoResourceRequestHandler(this);
+    }
+
+    private sealed class LogoResourceRequestHandler(LogoRequestHandler parent) : ResourceRequestHandler
+    {
+        protected override CefReturnValue OnBeforeResourceLoad(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, IRequestCallback callback)
+            => parent.IsAllowedUrl(request.Url) ? CefReturnValue.Continue : CefReturnValue.Cancel;
     }
 }

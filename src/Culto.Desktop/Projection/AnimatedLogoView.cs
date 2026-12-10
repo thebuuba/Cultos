@@ -28,8 +28,10 @@ public sealed class AnimatedLogoView : Grid, IDisposable
     private bool _audioMuted = true;
     private int _audioVolume = 85;
     private bool _disposed;
+    internal (int Width, int Height) PreferredRenderSize { get; set; }
 
     public bool IsReady => _activeExtension is WebAnimatedLogoRenderer web ? web.IsReady : true;
+    internal string? ActiveStyleId => _activeExtensionStyleId;
 
     public void SetAudioState(bool muted, int volume)
     {
@@ -91,6 +93,15 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         _options = (options ?? new()).Normalize();
         EnsureRendererFor(_options.AnimatedStyle);
         if (_activeExtension is not null) _activeExtension.Configure(_options);
+        else _builtIn.Configure(_options);
+    }
+
+    internal void Prewarm(LogoPlaybackOptions options)
+    {
+        if (_disposed) return;
+        _options = (options ?? new()).Normalize();
+        EnsureRendererFor(_options.AnimatedStyle);
+        if (_activeExtension is WebAnimatedLogoRenderer web) web.Prewarm(_options);
         else _builtIn.Configure(_options);
     }
 
@@ -197,7 +208,11 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         _activeExtension = renderer;
         _activeExtensionStyleId = normalized;
         if (renderer is WebAnimatedLogoRenderer webRenderer)
+        {
+            if (PreferredRenderSize is { Width: > 0, Height: > 0 } size)
+                webRenderer.SetRenderSize(size.Width, size.Height);
             webRenderer.SetAudioState(_audioMuted, _audioVolume);
+        }
         Children.Add(renderer.Visual);
     }
 
@@ -242,6 +257,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         private double _entranceProgress = 1.0;
         private double _exitProgress;
         private double _liveTimeSeconds;
+        private double _lastTickSeconds;
 
         public bool IsAnimating => _running;
         public bool IsExiting => _exiting;
@@ -269,6 +285,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
             _entranceProgress = 0.0;
             _exitProgress = 0.0;
             _liveTimeSeconds = 0.0;
+            _lastTickSeconds = 0.0;
             _running = true;
             _clock.Restart();
             _timer.Start();
@@ -285,6 +302,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
             _entranceProgress = 1.0;
             _exitProgress = 0.0;
             _liveTimeSeconds = 0.0;
+            _lastTickSeconds = 0.0;
             _running = true;
             _clock.Restart();
             _timer.Start();
@@ -310,6 +328,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
             _exiting = true;
             _externalExitSync = externalProgressSync;
             _exitProgress = 0.0;
+            _lastTickSeconds = 0.0;
             _running = true;
             _clock.Restart();
             _timer.Start();
@@ -350,6 +369,7 @@ public sealed class AnimatedLogoView : Grid, IDisposable
         {
             _timer.Stop();
             _clock.Stop();
+            _lastTickSeconds = 0.0;
             _running = false;
             _exiting = false;
         }
@@ -362,11 +382,14 @@ public sealed class AnimatedLogoView : Grid, IDisposable
             {
                 if (!_externalExitSync)
                     _exitProgress = Math.Clamp(elapsed / Math.Max(0.4, _options.ExitMilliseconds / 1000.0), 0.0, 1.0);
-                _liveTimeSeconds += 0.016;
+                double dt = Math.Clamp(elapsed - _lastTickSeconds, 0.0, 0.1);
+                _lastTickSeconds = elapsed;
+                _liveTimeSeconds += dt;
                 InvalidateVisual();
                 if (!_externalExitSync && _exitProgress >= 1.0) Stop();
                 return;
             }
+            _lastTickSeconds = elapsed;
             _liveTimeSeconds = elapsed;
             if (!_externalEntranceSync && _entranceProgress < 1.0)
                 _entranceProgress = Math.Clamp(elapsed / Math.Max(0.4, _options.EntranceMilliseconds / 1000.0), 0.0, 1.0);

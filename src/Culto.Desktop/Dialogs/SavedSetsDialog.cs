@@ -95,6 +95,9 @@ public sealed class SavedSetsDialog : Window
     private void Delete()
     {
         if (SelectedSet is not { } set) return;
+        if (!DarkMessageDialog.Confirm(this, "Eliminar culto guardado",
+                $"¿Eliminar «{set.Name}» de los cultos guardados?", "Eliminar", destructive: true))
+            return;
         Sets.Remove(set); RefreshSets(null);
     }
     private void Move(int delta)

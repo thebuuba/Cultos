@@ -158,7 +158,7 @@ public partial class MainWindow
             if (!ReferenceEquals(output, _output) || !ReferenceEquals(requested, _session.Live)) return;
             if (output.IsTransitioning) { SetStatus(message, true); return; }
             _session.RestoreOutput(displayed, blackout, hidden);
-            if (_liveReading?.Any(cue => cue.Id == displayed?.Id) != true) _liveReading = null;
+            if (displayed is null || IndexOfReadingCue(_liveReading, displayed.Id) < 0) _liveReading = null;
             _isPaused = output.IsPaused;
             UpdateSessionLabels();
             SetStatus(message, true);
@@ -301,7 +301,7 @@ public partial class MainWindow
         }
         else if (_liveReading is not null && _session.Live is not null)
         {
-            var currentReadingIndex = _liveReading.ToList().FindIndex(c => c.Id == _session.Live.Id);
+            var currentReadingIndex = IndexOfReadingCue(_liveReading, _session.Live.Id);
             if (currentReadingIndex < 0) { SetStatus("El contenido en vivo no pertenece a esta lectura. Prepara un pasaje y pulsa Proyectar."); return; }
             var readingIndex = currentReadingIndex + delta;
             if (readingIndex < 0 || readingIndex >= _liveReading.Count) { SetStatus("Has llegado al final de la lectura preparada."); return; }
@@ -445,8 +445,37 @@ public partial class MainWindow
         UpdatePowerPointPanel();
         if (++_displayTick < 10) return;
         _displayTick = 0;
-        if (_outputDisplay is not null && !DisplayService.GetDisplays().Any(d => d.DeviceName == _outputDisplay.DeviceName))
-        { CloseExternalOutput(); SetStatus("HDMI desconectado · reproducción local.", true); }
+        CheckOutputDisplayChange();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (_closing) return;
+        Dispatcher.BeginInvoke(new Action(CheckOutputDisplayChange));
+    }
+
+    private void CheckOutputDisplayChange()
+    {
+        if (_closing) return;
+        if (_outputDisplay is { } expected)
+        {
+            var current = DisplayService.GetDisplays().FirstOrDefault(d => d.DeviceName == expected.DeviceName);
+            if (current is null)
+            {
+                CloseExternalOutput();
+                SetStatus("HDMI desconectado · reproducción local.", true);
+            }
+            else if (!_outputIsTest && _outputWindow is not null
+                && (current.Width != expected.Width || current.Height != expected.Height
+                    || current.Left != expected.Left || current.Top != expected.Top))
+            {
+                _outputDisplay = current;
+                DisplayService.PlaceWindow(_outputWindow, current, fullscreen: true);
+                RoutePowerPointOutput();
+                OutputStatusText.Text = $"Salida HDMI · {current.Width} × {current.Height}";
+                UpdateMonitorGeometry();
+            }
+        }
         UpdateOutputSwitchLabel();
     }
 }

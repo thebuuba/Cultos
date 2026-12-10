@@ -221,7 +221,7 @@ public partial class MainWindow
     }
     private void OpenPlanClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "Abrir orden de culto", Filter = "CultoPro|*.culto.json;*.json" };
+        var dialog = new OpenFileDialog { Title = "Abrir orden de culto", Filter = "Luxon|*.culto.json;*.json" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
@@ -237,7 +237,7 @@ public partial class MainWindow
     }
     private void SavePlanClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog { Title = "Guardar una copia del culto", Filter = "CultoPro|*.culto.json", FileName = "Mi culto.culto.json" };
+        var dialog = new SaveFileDialog { Title = "Guardar una copia del culto", Filter = "Luxon|*.culto.json", FileName = "Mi culto.culto.json" };
         if (dialog.ShowDialog(this) != true) return;
         try { ExportPlan(dialog.FileName); }
         catch (Exception ex) { SetStatus("No se pudo guardar la copia: " + ex.Message, true); }
