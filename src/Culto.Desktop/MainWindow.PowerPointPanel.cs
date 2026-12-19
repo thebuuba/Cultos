@@ -171,8 +171,11 @@ public partial class MainWindow
             if (!probing)
             {
                 PowerPointUsbIndicator.Fill = enabled ? new SolidColorBrush(Color.FromRgb(18, 140, 118)) : Brushes.Gray;
-                PowerPointUsbStatus.Text = enabled
-                    ? "2.º plano activo solo con PowerPoint en pantalla" : "Activo al proyectar · 2.º plano apagado";
+                PowerPointUsbStatus.Text = !enabled
+                    ? "Activo al proyectar · 2.º plano apagado"
+                    : mode == PresenterKeyMode.Auto
+                        ? "2.º plano activo (Av Pág/Re Pág) · Si usa flechas, elige Flechas"
+                        : "2.º plano activo solo con PowerPoint en pantalla";
             }
         }
         finally { _updatingPowerPointPanel = false; }

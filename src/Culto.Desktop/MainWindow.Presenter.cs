@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,6 +15,13 @@ public partial class MainWindow
     private PresenterHotkeys? _presenterHotkeys;
     private string? _startupPresenterError;
     private bool _presenterLocalKeysReady;
+    private readonly uint _presenterProcessId = (uint)Environment.ProcessId;
+    private volatile nint _presenterConsoleHandle;
+    private volatile nint _presenterModeratorHandle;
+    private volatile bool _presenterTypingInConsole;
+    private volatile bool _presenterNonPowerPointNavFocused;
+    private volatile bool _presenterPowerPointControllable;
+    private volatile int _presenterModeCache = (int)PresenterKeyMode.Auto;
 
     private PresenterKeyMode CurrentPresenterMode =>
         PresenterKeyMapping.ParseMode(_workspace.PresenterMode, _workspace.PresenterUsesArrows);
@@ -32,11 +40,42 @@ public partial class MainWindow
         if (_presenterLocalKeysReady) return;
         _presenterLocalKeysReady = true;
         PreviewKeyDown += OnMainWindowPresenterPreviewKeyDown;
+        Keyboard.AddGotKeyboardFocusHandler(this, OnPresenterFocusChanged);
+        Keyboard.AddLostKeyboardFocusHandler(this, OnPresenterFocusChanged);
+        Activated += (_, _) => UpdatePresenterFocusCache();
+        Deactivated += (_, _) => UpdatePresenterFocusCache();
+    }
+
+    private void OnPresenterFocusChanged(object sender, KeyboardFocusChangedEventArgs e) =>
+        UpdatePresenterFocusCache();
+
+    private void UpdatePresenterFocusCache()
+    {
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        _presenterTypingInConsole = focused is TextBoxBase or PasswordBox
+            || (focused is not null && FindAncestor<TextBoxBase>(focused) is not null);
+        _presenterNonPowerPointNavFocused = focused is not null && IsNonPowerPointNavigationControl(focused);
+    }
+
+    private void UpdatePresenterContextCache()
+    {
+        if (!Dispatcher.CheckAccess()) return;
+        _presenterConsoleHandle = new WindowInteropHelper(this).Handle;
+        _presenterModeratorHandle = _powerPointModerator is { IsLoaded: true } mod
+            ? new WindowInteropHelper(mod).Handle
+            : 0;
+        _presenterPowerPointControllable = _session.Live?.Kind == CueKind.PowerPoint
+            && _powerPoint?.IsRunning == true
+            && !_session.IsBlackout
+            && !_session.IsTextHidden;
+        _presenterModeCache = (int)CurrentPresenterMode;
+        UpdatePresenterFocusCache();
     }
 
     private void SetupPresenterHotkeys()
     {
         InitializePresenterLocalKeys();
+        UpdatePresenterContextCache();
         if (_presenterHotkeys is not null) return;
         _presenterHotkeys = new PresenterHotkeys(
             new WindowInteropHelper(this).Handle,
@@ -48,30 +87,79 @@ public partial class MainWindow
         ApplyPresenterSettings(isStartup: true);
     }
 
-    private bool IsTypingInConsoleTextInput()
+    private bool IsConsoleOrModeratorForegroundWin32(out bool isOurDialogForeground)
     {
-        if (!IsActive && _powerPointModerator?.IsActive != true) return false;
-        var focused = Keyboard.FocusedElement as DependencyObject;
-        return focused is TextBoxBase or PasswordBox
-            || (focused is not null && FindAncestor<TextBoxBase>(focused) is not null);
+        var fg = PresenterGetForegroundWindow();
+        isOurDialogForeground = false;
+        if (fg == 0) return false;
+        var consoleHandle = _presenterConsoleHandle;
+        var moderatorHandle = _presenterModeratorHandle;
+        if (fg == consoleHandle || (moderatorHandle != 0 && fg == moderatorHandle))
+            return true;
+        _ = PresenterGetWindowThreadProcessId(fg, out var pid);
+        if (pid == _presenterProcessId)
+            isOurDialogForeground = true;
+        return false;
     }
 
-    private bool IsPowerPointControllable() =>
-        _session.Live?.Kind == CueKind.PowerPoint
-        && _powerPoint?.IsRunning == true
-        && !_session.IsBlackout
-        && !_session.IsTextHidden;
+    private bool IsTypingInConsoleTextInput()
+    {
+        if (!Dispatcher.CheckAccess())
+            return IsConsoleOrModeratorForegroundWin32(out _) && _presenterTypingInConsole;
+
+        if (!IsActive && _powerPointModerator?.IsActive != true) return false;
+        var focused = Keyboard.FocusedElement as DependencyObject;
+        var typing = focused is TextBoxBase or PasswordBox
+            || (focused is not null && FindAncestor<TextBoxBase>(focused) is not null);
+        _presenterTypingInConsole = typing;
+        return typing;
+    }
+
+    private bool IsPowerPointControllable()
+    {
+        if (!Dispatcher.CheckAccess())
+            return _presenterPowerPointControllable;
+
+        var controllable = _session.Live?.Kind == CueKind.PowerPoint
+            && _powerPoint?.IsRunning == true
+            && !_session.IsBlackout
+            && !_session.IsTextHidden;
+        _presenterPowerPointControllable = controllable;
+        return controllable;
+    }
 
     private bool ShouldPassThroughPresenterKey(uint virtualKey)
     {
+        var isArrowKey = virtualKey is PresenterKeyMapping.VkLeft or PresenterKeyMapping.VkRight
+            or PresenterKeyMapping.VkUp or PresenterKeyMapping.VkDown;
+        var isPageKey = virtualKey is PresenterKeyMapping.VkPageUp or PresenterKeyMapping.VkPageDown;
+
+        if (!Dispatcher.CheckAccess())
+        {
+            // Dedicated WH_KEYBOARD_LL thread path: 100% Win32 + volatile cache (zero WPF calls, <0.05 ms).
+            var isConsoleForeground = IsConsoleOrModeratorForegroundWin32(out var isDialogForeground);
+            if (isDialogForeground) return true;
+
+            var live = _presenterPowerPointControllable;
+            var mode = (PresenterKeyMode)_presenterModeCache;
+
+            if (!isConsoleForeground)
+            {
+                if (!live) return true;
+                if (isArrowKey && mode == PresenterKeyMode.Auto) return true;
+                return false;
+            }
+
+            if (isArrowKey && (!live || _presenterNonPowerPointNavFocused)) return true;
+            if (isPageKey && !live && _presenterNonPowerPointNavFocused) return true;
+            return false;
+        }
+
         // Any open dialog (Transitions, Bible Style, Logo Settings, etc.) owns its keyboard input.
         if (Application.Current?.Windows.OfType<Window>()
             .Any(w => w.IsActive && !ReferenceEquals(w, this) && !ReferenceEquals(w, _powerPointModerator)) == true)
             return true;
 
-        var isArrowKey = virtualKey is PresenterKeyMapping.VkLeft or PresenterKeyMapping.VkRight
-            or PresenterKeyMapping.VkUp or PresenterKeyMapping.VkDown;
-        var isPageKey = virtualKey is PresenterKeyMapping.VkPageUp or PresenterKeyMapping.VkPageDown;
         var powerPointLive = IsPowerPointControllable();
 
         // When another application is in the foreground (Chrome, YouTube, media players, etc.),
@@ -103,11 +191,16 @@ public partial class MainWindow
         return false;
     }
 
-    private bool IsPresenterBlackoutContext() =>
-        _session.Live?.Kind == CueKind.PowerPoint
-        && _powerPoint?.IsRunning == true
-        && (IsActive || _powerPointModerator?.IsActive == true)
-        && !IsTypingInConsoleTextInput();
+    private bool IsPresenterBlackoutContext()
+    {
+        if (!Dispatcher.CheckAccess())
+            return _presenterPowerPointControllable && IsConsoleOrModeratorForegroundWin32(out _) && !_presenterTypingInConsole;
+
+        return _session.Live?.Kind == CueKind.PowerPoint
+            && _powerPoint?.IsRunning == true
+            && (IsActive || _powerPointModerator?.IsActive == true)
+            && !IsTypingInConsoleTextInput();
+    }
 
     private void OnMainWindowPresenterPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -167,6 +260,7 @@ public partial class MainWindow
     {
         if (_presenterHotkeys is null) return false;
         _startupPresenterError = null;
+        UpdatePresenterContextCache();
         if (!_workspace.PresenterEnabled) _presenterHotkeys.Disable();
         else if (!_presenterHotkeys.TryEnable(CurrentPresenterMode, out var error))
         {
@@ -251,8 +345,14 @@ public partial class MainWindow
         var label = PresenterKeyMapping.DescribeKey(virtualKey);
         var mode = CurrentPresenterMode;
         var accepted = PresenterKeyMapping.Resolve(virtualKey, mode, allowBlackoutKeys: true) != PresenterAction.None;
-        var suggestion = !accepted && PresenterKeyMapping.SuggestMode(virtualKey) is not null
-            ? " · Usa Automático" : accepted ? " ✓" : "";
+        var suggested = PresenterKeyMapping.SuggestMode(virtualKey);
+        var isArrow = virtualKey is PresenterKeyMapping.VkLeft or PresenterKeyMapping.VkRight
+            or PresenterKeyMapping.VkUp or PresenterKeyMapping.VkDown;
+        var suggestion = !accepted && suggested is not null
+            ? $" · Cambia a «{PresenterKeyMapping.ModeSummary(suggested.Value)}»"
+            : isArrow && mode == PresenterKeyMode.Auto && suggested is not null
+                ? $" · Para 2.º plano elige «{PresenterKeyMapping.ModeSummary(suggested.Value)}»"
+                : accepted ? " ✓" : "";
         if (FindName("PowerPointUsbStatus") is TextBlock status) status.Text = "Detectado: " + label + suggestion;
         SetStatus("Control USB detectado: " + label + suggestion);
     }
@@ -270,4 +370,10 @@ public partial class MainWindow
         _presenterHotkeys?.Dispose();
         _presenterHotkeys = null;
     }
+
+    [DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
+    private static extern nint PresenterGetForegroundWindow();
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")]
+    private static extern uint PresenterGetWindowThreadProcessId(nint hWnd, out uint processId);
 }

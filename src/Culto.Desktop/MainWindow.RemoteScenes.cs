@@ -9,6 +9,10 @@ public partial class MainWindow
     private static bool ProgramTitleAvailable(ProgramTitle program) =>
         (string.IsNullOrWhiteSpace(program.ThemeImagePath) ? !string.IsNullOrWhiteSpace(program.ThemeText) : File.Exists(program.ThemeImagePath))
         && (string.IsNullOrWhiteSpace(program.PurposeImagePath) ? !string.IsNullOrWhiteSpace(program.PurposeText) : File.Exists(program.PurposeImagePath));
+
+    private static bool ImagePagesAvailable(Cue cue) => cue.ImagePages is { Count: > 0 } pages
+        ? pages.All(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+        : File.Exists(cue.FilePath);
     private long _lastRemoteYouTubeRefreshTick;
 
     private IReadOnlyList<RemoteScene> BuildRemoteScenes()
@@ -35,7 +39,8 @@ public partial class MainWindow
                 "blackout" => true,
                 _ => cue?.Kind switch
                 {
-                    CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.PowerPoint => File.Exists(cue.FilePath),
+                    CueKind.Image => ImagePagesAvailable(cue),
+                    CueKind.Video or CueKind.Audio or CueKind.PowerPoint => File.Exists(cue.FilePath),
                     CueKind.WindowCapture => cue.Capture is { } capture && WindowCaptureCatalog.WindowStillExists(capture),
                     CueKind.BrowserSource => cue.Browser is not null,
                     CueKind.Scene => SceneSourcesAvailable(cue.Scene),
@@ -60,15 +65,18 @@ public partial class MainWindow
         });
     }
 
-    private CommandResult ExecuteRemoteSceneMode(string? id, bool preserve)
+    private CommandResult ExecuteRemoteSceneMode(string? id, bool preserve) =>
+        ExecuteRemoteSceneModeAtPage(id, preserve, 0);
+
+    private CommandResult ExecuteRemoteSceneModeAtPage(string? id, bool preserve, int initialPage)
     {
         CommandResult result = new(false, "Esta escena ya no está disponible.");
         if (_workspace.SceneTiles.FirstOrDefault(scene => scene.Id == id) is not { } configured) return result;
-        WithSceneTransition(configured, () => result = ExecuteRemoteSceneModeCore(id, preserve));
+        WithSceneTransition(configured, () => result = ExecuteRemoteSceneModeCore(id, preserve, initialPage));
         return result;
     }
 
-    private CommandResult ExecuteRemoteSceneModeCore(string? id, bool preserve)
+    private CommandResult ExecuteRemoteSceneModeCore(string? id, bool preserve, int initialPage = 0)
     {
         var scene = BuildRemoteScenes().FirstOrDefault(item => item.Id == id);
         if (scene is null) return new(false, "Esta escena ya no está disponible.");
@@ -80,7 +88,10 @@ public partial class MainWindow
             if (!CheckMedia(fixedCue)) return new(false, "Revisa el contenido de esta escena en la PC.");
             if (!preserve && fixedCue.Kind == CueKind.Video)
                 return new(ShowSceneVideo(fixedCue), "Video en pantalla.");
-            PrepareCue(CopyCue(fixedCue));
+            var copy = CopyCue(fixedCue);
+            if (initialPage > 0 && copy.HasMultiplePages)
+                copy.ProgramTitlePage = Math.Clamp(initialPage, 0, copy.PageCount - 1);
+            PrepareCue(copy);
             if (preserve) return new(ProjectPreparedPreservingOther(), StatusText.Text);
             ProjectPrepared();
             return new(IsCueOnAir(fixedCue), StatusText.Text);

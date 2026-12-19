@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Culto.Core;
 using Culto.Desktop.Dialogs;
+using Culto.Desktop.Projection;
 using Culto.Desktop.Services;
 
 namespace Culto.Desktop;
@@ -49,6 +50,7 @@ public partial class MainWindow
         YouTubePanel.IsVisibleChanged -= YouTubePanelVisibilityChanged;
         ScenesPanel.IsVisibleChanged -= YouTubePanelVisibilityChanged;
         WorkspaceDock.ActiveContentChanged -= YouTubeActiveContentChanged;
+        ObsWindowCaptureClient.DisposeStandby();
     }
 
     private void YouTubeTimerTick(object? sender, EventArgs e)
@@ -102,6 +104,7 @@ public partial class MainWindow
             }
             finally { _refreshingYouTube = false; }
             var available = sources.Count(source => source.IsAvailable);
+            if (available > 0 && !_closing) ObsWindowCaptureClient.WarmStandby(1920, 1080);
             YouTubeCountText.Text = $"{available} ventanas de YouTube";
             YouTubeCountText.Visibility = Visibility.Collapsed;
             YouTubeEmpty.Visibility = sources.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -155,11 +158,34 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
         if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var refreshCapture = new MenuItem { Header = "Reconectar captura en vivo" };
+        refreshCapture.Click += (_, _) =>
+        {
+            UpdateBrowserCaptureCompatibility();
+            EnsureCapturedBrowsersBehindConsole();
+            _output?.RefreshWindowCapture();
+            _preview?.RefreshWindowCapture();
+            SetStatus("Captura de YouTube reconectada.");
+        };
+        menu.Items.Add(refreshCapture);
         var choose = new MenuItem { Header = "Actualizar YouTube" };
         choose.Click += ChooseSceneYouTubeClick;
         menu.Items.Add(choose);
         var open = new MenuItem { Header = "Abrir YouTube para proyección…" };
         open.Click += OpenProjectionYouTubeClick; menu.Items.Add(open);
+    }
+
+    private void ProjectYouTubeSourceCue(Cue sourceCue)
+    {
+        var cue = CopyCue(sourceCue);
+        // Preserve _preview's live 1920x1080 worker for instant 0 ms handoff if already warm,
+        // and otherwise avoid spawning a throwaway preview worker milliseconds before output starts.
+        _preparedScene = null;
+        _independentScenePreview = false;
+        _previewAnimatedLogo = false;
+        _preparedReading = null;
+        _session.Prepare(cue);
+        ProjectPrepared();
     }
 
     private void ProjectSceneYouTube(YouTubeSource source)
@@ -173,8 +199,7 @@ public partial class MainWindow
         try { YouTubeList.SelectedItem = source; }
         finally { _refreshingYouTube = false; }
         UpdateYouTubeActions();
-        PrepareCue(CopyCue(source.Cue));
-        ProjectPrepared();
+        ProjectYouTubeSourceCue(source.Cue);
     }
 
     private void ChooseSceneYouTubeClick(object sender, RoutedEventArgs e)
@@ -206,8 +231,7 @@ public partial class MainWindow
     {
         if (YouTubeList.SelectedItem is not YouTubeSource { IsAvailable: true } source)
         { SetStatus("Selecciona una ventana disponible de YouTube."); return; }
-        PrepareCue(CopyCue(source.Cue));
-        ProjectPrepared();
+        ProjectYouTubeSourceCue(source.Cue);
     }
 
     private void AddYouTubeToPlanClick(object sender, RoutedEventArgs e)

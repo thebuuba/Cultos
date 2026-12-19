@@ -74,7 +74,7 @@ public sealed partial class PowerPointPresentation : IDisposable
                 }
                 finally { Release(slides); }
                 if (SlideCount == 0) throw new InvalidDataException("La presentación no contiene diapositivas.");
-                CaptureAudioChannels();
+                CaptureAudioChannels(fullPath);
                 return;
             }
             catch (COMException error) when (attempt < 4 && IsTransientOfficeStartupError(error.HResult))
@@ -126,11 +126,6 @@ public sealed partial class PowerPointPresentation : IDisposable
             // this show, so ownership includes an existing frame renamed by Run.
             Handle = FindOwnedShowWindow(previousWindows, (string)_presentation.Name);
             if (Handle == IntPtr.Zero) throw new InvalidOperationException("PowerPoint no entregó una ventana de presentación independiente.");
-            if (!_countedLiveShow)
-            {
-                _countedLiveShow = true;
-                Interlocked.Increment(ref _activeLiveShows);
-            }
             _toolbarSuppressor = PowerPointToolbarSuppressor.Capture(Handle);
             var style = GetWindowLong(Handle, -16);
             SetWindowLong(Handle, -16, style & ~0x00FF0000); // No frame, caption, sizing border or scrollbars.
@@ -145,6 +140,17 @@ public sealed partial class PowerPointPresentation : IDisposable
     public void Place(DisplayInfo? display, bool keepOnScreen = false)
     {
         if (!IsRunning) return;
+        bool onAir = display is not null || keepOnScreen;
+        if (onAir && !_countedLiveShow)
+        {
+            _countedLiveShow = true;
+            Interlocked.Increment(ref _activeLiveShows);
+        }
+        else if (!onAir && _countedLiveShow)
+        {
+            _countedLiveShow = false;
+            Interlocked.Decrement(ref _activeLiveShows);
+        }
         var screens = System.Windows.Forms.SystemInformation.VirtualScreen;
         var primary = System.Windows.Forms.Screen.PrimaryScreen?.Bounds;
         var width = display?.Width ?? Math.Max(1920, primary?.Width ?? 1920);
@@ -178,10 +184,15 @@ public sealed partial class PowerPointPresentation : IDisposable
         var desiredExtended = display is null && keepOnScreen
             ? ((extended | 0x080000A0) & ~0x00040000) // NOACTIVATE, TOOLWINDOW, TRANSPARENT (click-through)
             : ((extended | 0x08000080) & ~0x00040020);
-        if (desiredExtended != extended) SetWindowLong(Handle, -20, desiredExtended);
-        if (!SetWindowPos(Handle, zOrder, left, top, width, height, 0x0010 | 0x0020 | 0x0040))
+        var styleChanged = desiredExtended != extended;
+        if (styleChanged) SetWindowLong(Handle, -20, desiredExtended);
+        uint flags = display is null && !keepOnScreen
+            ? (uint)(0x0010 | (styleChanged ? 0x0020 : 0)) // Offscreen park: avoid SWP_SHOWWINDOW redraw flash
+            : (uint)(0x0010 | 0x0020 | 0x0040);
+        if (!SetWindowPos(Handle, zOrder, left, top, width, height, flags))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        Projection.NativePresentationWindow.FitContent(Handle);
+        if (display is not null || keepOnScreen)
+            Projection.NativePresentationWindow.FitContent(Handle);
     }
 
     public bool Advance(int direction)
@@ -191,8 +202,9 @@ public sealed partial class PowerPointPresentation : IDisposable
         dynamic view = _show.View;
         try
         {
-            // PowerPoint's screenClass can auto-pause (ppSlideShowPaused) when hidden or reparented.
-            if (!_isPaused && (int)view.State == 2) view.State = 1;
+            // PowerPoint's screenClass can auto-pause (ppSlideShowPaused) or drift out of running
+            // state when hidden or reparented. Restore ppSlideShowRunning before advancing.
+            if (!_isPaused && (int)view.State != 1) view.State = 1;
             int rawSlide = (int)view.CurrentShowPosition;
             int slide = ReadSlidePosition(view);
             int click = 0, count = 0;
@@ -456,6 +468,14 @@ public sealed partial class PowerPointPresentation : IDisposable
         var frames = new List<IntPtr>();
         EnumWindows((handle, _) =>
         {
+            // Check lightweight window class name first before opening process handles for 100+ windows.
+            var type = new StringBuilder(64);
+            GetClassName(handle, type, type.Capacity);
+            var className = type.ToString();
+            var isScreen = className.Equals("screenClass", StringComparison.OrdinalIgnoreCase);
+            var isFrame = !isScreen && className == "PPTFrameClass";
+            if (!isScreen && !isFrame) return true;
+
             GetWindowThreadProcessId(handle, out var processId);
             try
             {
@@ -463,14 +483,19 @@ public sealed partial class PowerPointPresentation : IDisposable
                 if (!process.ProcessName.Equals("POWERPNT", StringComparison.OrdinalIgnoreCase)) return true;
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return true; }
-            var type = new StringBuilder(256); GetClassName(handle, type, type.Capacity);
-            var title = new StringBuilder(1024); GetWindowText(handle, title, title.Capacity);
+
             var existed = before.TryGetValue(handle, out var previousTitle);
-            if (!existed && type.ToString().Equals("screenClass", StringComparison.OrdinalIgnoreCase))
+            if (isScreen && !existed)
+            {
                 screens.Add(handle);
-            else if (type.ToString() == "PPTFrameClass" && title.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)
-                && (!existed || !string.Equals(previousTitle, title.ToString(), StringComparison.Ordinal)))
-                frames.Add(handle);
+            }
+            else if (isFrame)
+            {
+                var title = new StringBuilder(1024); GetWindowText(handle, title, title.Capacity);
+                if (title.ToString().Contains(name, StringComparison.OrdinalIgnoreCase)
+                    && (!existed || !string.Equals(previousTitle, title.ToString(), StringComparison.Ordinal)))
+                    frames.Add(handle);
+            }
             return true;
         }, IntPtr.Zero);
         if (screens.Count == 1) return screens[0];

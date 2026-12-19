@@ -51,6 +51,9 @@ public sealed class WorkspaceData
     public string? VariedLogoImagePath { get; set; }
     public List<string> VariedLogoImages { get; set; } = [];
     public LogoPlaybackOptions VariedLogoPlayback { get; set; } = LogoPlaybackOptions.CreateDefaultVaried();
+    public bool AutoLogoAfterVideo { get; set; }
+    public bool AutoLogoAfterVideoVaried { get; set; }
+    public string? AutoAfterVideoTarget { get; set; }
     public BibleVisualStyle BibleStyle { get; set; } = new();
     public TransitionOptions Transitions { get; set; } = new();
     public List<TransitionPreset> TransitionPresets { get; set; } = [];

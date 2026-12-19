@@ -34,7 +34,7 @@ public partial class MainWindow
     private Brush _youtubePanelBrush = Brushes.Transparent, _hymnPanelBrush = Brushes.Transparent;
     private Brush _panelBorderBrush = Brushes.Transparent, _selectedBrush = Brushes.Transparent;
     private FontFamily? _consoleFont;
-    private ControlTemplate? _anchorablePaneTemplate, _sourceIconTemplate, _sourceTabTemplate;
+    private ControlTemplate? _sourceIconTemplate, _sourceTabTemplate;
     private Brush DockCardBrush(string? id) => id switch
     { "youtube" => _youtubePanelBrush, "sources" => _hymnPanelBrush, _ => _dockPanelBrush };
     private double _dockPanelRadius = 8;
@@ -49,7 +49,6 @@ public partial class MainWindow
         _panelBorderBrush = (Brush)FindResource("PanelBorderBrush");
         _selectedBrush = (Brush)FindResource("SelectedBrush");
         _consoleFont = (FontFamily)FindResource("ConsoleFont");
-        _anchorablePaneTemplate = (ControlTemplate)FindResource("WorkspaceAnchorablePaneTemplate");
         _sourceIconTemplate = (ControlTemplate)FindResource("WorkspaceSourceIconTemplate");
         _sourceTabTemplate = (ControlTemplate)FindResource("WorkspaceSourceTabTemplate");
         _dockPanelRadius = ((CornerRadius)FindResource("WorkspacePanelRadius")).TopLeft;
@@ -94,6 +93,16 @@ public partial class MainWindow
         UpdatePrincipalWorkspaceForWidth();
     }
 
+    private void InitializeWorkspacePaneStyle()
+    {
+        // Resolve the Arc theme before the first measure. Keep its headers and
+        // content templates while supplying the final host for every new pane.
+        WorkspaceDock.ApplyTemplate();
+        var style = new Style(typeof(LayoutAnchorablePaneControl), WorkspaceDock.AnchorablePaneControlStyle);
+        style.Setters.Add(new Setter(Control.TemplateProperty, FindResource("WorkspaceAnchorablePaneTemplate")));
+        WorkspaceDock.AnchorablePaneControlStyle = style;
+    }
+
     private void WorkspaceDockLayoutUpdated(object? sender, EventArgs e)
     {
         if (_closing || _stylingWorkspace || !WorkspaceDock.IsLoaded || Dispatcher.HasShutdownStarted) return;
@@ -130,13 +139,8 @@ public partial class MainWindow
             if (!_roundedDockPanes.TryGetValue(pane, out _))
             {
                 _roundedDockPanes.Add(pane, new object());
-                // Apply our wrapping-tab pane template while keeping AvalonDock's
-                // ArcDarkTheme ItemTemplate, ContentTemplate, selection and drag handlers.
-                if (_anchorablePaneTemplate is not null && !ReferenceEquals(pane.Template, _anchorablePaneTemplate))
-                {
-                    pane.Template = _anchorablePaneTemplate;
-                    pane.ApplyTemplate();
-                }
+                // DockingManager supplies the final template before the first measure.
+                // Replacing it here detaches a native items host during layout.
                 pane.Margin = new Thickness(0);
                 pane.Background = _dockPanelBrush;
                 pane.BorderThickness = new Thickness(0);
@@ -358,6 +362,7 @@ public partial class MainWindow
         WorkspaceLayouts.MergeMonitors(document);
         WorkspaceLayouts.AddVideoLists(document);
         WorkspaceLayouts.AddPowerPoint(document);
+        WorkspaceLayouts.AddOfrenda30(document);
         var ids = document.Descendants().Attributes("ContentId").Select(a => a.Value).ToArray();
         if (document.Root?.Name != "LayoutRoot" || ids.Length != _dockContents.Count || !ids.Order().SequenceEqual(_dockContents.Keys.Order())
             || document.Descendants().Any(e => e.Attribute("ContentId") is not null && e.Name != "LayoutAnchorable"))

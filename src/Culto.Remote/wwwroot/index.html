@@ -347,8 +347,10 @@ function enableControls() {
   if (!current?.canReturnToMedia) $('return-media').disabled = true;
   if (connected && !pending && (!current || current.duration <= 0)) $('position').disabled = true;
   if (current?.canPause === false) document.querySelectorAll('[data-action="pause"],[data-action="restart"],[data-playback],#position').forEach(element => element.disabled = true);
-  $('program-title-previous').disabled = !connected || pending || current?.programTitlePage !== 1;
-  $('program-title-next').disabled = !connected || pending || current?.programTitlePage !== 0;
+  const pageCount = Math.max(2, Number(current?.programTitlePageCount || 2));
+  const hasMultiPage = Number.isInteger(current?.programTitlePage) && current.programTitlePage >= 0 && current.programTitlePage < pageCount;
+  $('program-title-previous').disabled = !connected || pending || !hasMultiPage || current.programTitlePage <= 0;
+  $('program-title-next').disabled = !connected || pending || !hasMultiPage || current.programTitlePage >= pageCount - 1;
   const context = contextualControls(current);
   $('prepared-project').disabled = $('prepared-preserve').disabled = !connected || pending || !context.prepared;
   document.querySelectorAll('[data-preserve-other="true"]').forEach(button => {
@@ -415,7 +417,9 @@ function contextualControls(state) {
   const hasOutput = state.hasOutput !== false;
   const transport = hasOutput && state.canPause !== false
     && (state.duration > 0 || ['video', 'audio', 'powerpoint'].includes(kind) || !!state.canReturnToMedia);
-  const sequence = hasOutput && !state.isBlackout && !state.isBackground && ![0, 1].includes(state.programTitlePage)
+  const pageCount = Math.max(2, Number(state.programTitlePageCount || 2));
+  const hasMultiPage = Number.isInteger(state.programTitlePage) && state.programTitlePage >= 0 && state.programTitlePage < pageCount;
+  const sequence = hasOutput && !state.isBlackout && !state.isBackground && !hasMultiPage
     && (index >= 0 || ['bible', 'powerpoint'].includes(kind));
   // PowerPoint navigation changes slides before advancing to the next order item.
   const slides = kind === 'powerpoint';
@@ -483,8 +487,12 @@ function preserveButton(kind, action, extra) {
   return button;
 }
 function renderPreview(state) {
-  $('program-title-controls').hidden = ![0, 1].includes(state.programTitlePage);
-  $('program-title-page').textContent = state.programTitlePage === 1 ? '2/2 · Propósito' : '1/2 · Tema';
+  const pageCount = Math.max(2, Number(state.programTitlePageCount || 2));
+  const hasMultiPage = Number.isInteger(state.programTitlePage) && state.programTitlePage >= 0 && state.programTitlePage < pageCount;
+  $('program-title-controls').hidden = !hasMultiPage;
+  $('program-title-page').textContent = hasMultiPage
+    ? (state.programTitlePageLabel || (state.programTitlePage === 1 ? '2/2 · Propósito' : '1/2 · Tema'))
+    : '';
   const live = Array.isArray(state.order) ? state.order.find(item => item.id === state.liveCueId) : null;
   const kind = contentKind(state.liveKind ?? live?.kind), hidden = state.isBlackout || state.hasOutput === false;
   const body = !hidden && !state.isBackground && ['text', 'bible'].includes(kind) ? state.liveBody : '';

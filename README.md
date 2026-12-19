@@ -8,7 +8,7 @@ Consola nativa para Windows (WPF / .NET 10) diseñada para preparar, proyectar y
 - **Desde esta carpeta de desarrollo:** abre `Abrir Luxon.cmd` (ejecuta la compilación publicada en `artifacts/CultoPro/CultoStudio.exe`).
 - **Datos personales:** tus cultos, ajustes, Biblias y biblioteca local se guardan por separado en `%LOCALAPPDATA%\CultoStudio` y se conservan al actualizar o desinstalar el programa.
 
-## Funciones principales (v0.52.0)
+## Funciones principales (v0.53.0)
 
 - **Proyección en vivo a 60 FPS y doble monitor:** Vista previa y Programa independientes, salidas HDMI/pantalla completa, fondos animados y modo Negro/Logo.
 - **Biblia completa y modo Biblia abierta:** búsqueda por libro/capítulo/verso o frase, múltiples versiones locales, estilos tipográficos y efecto fotorrealista de Biblia abierta con pase inteligente de hojas y zoom adaptativo.

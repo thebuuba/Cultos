@@ -13,7 +13,7 @@ public sealed partial class ProjectionSurface
 {
     private BibleVisualStyle _bibleStyle = new();
     private BibleVisualStyle _presentedBibleStyle = new();
-    private static (string Path, DateTime Modified, long Length, BitmapImage Image)? _bibleBackground;
+    private static (string Path, DateTime Modified, long Length, BitmapSource Image)? _bibleBackground;
     private readonly Border _bibleDim = new() { Background = Brushes.Black, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private OpenBibleView? _openBibleView;
 
@@ -156,7 +156,7 @@ public sealed partial class ProjectionSurface
         }
     }
 
-    private static BitmapImage ReadBibleBackground(string path)
+    private static BitmapSource ReadBibleBackground(string path)
     {
         // Preview and successive output surfaces share one frozen bitmap. Keep
         // only the current background and reload when its file changes.

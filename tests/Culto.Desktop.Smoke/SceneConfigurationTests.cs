@@ -55,6 +55,71 @@ internal static partial class Program
             Call(window, "CloseOutput");
             Call(window, "RemoveSceneTile", program.Id);
         });
+        Test("Multi-image Titulos scene persists gallery and navigates in preview and live output", () =>
+        {
+            string MakeImage(string name, byte b, byte g, byte r)
+            {
+                var path = Path.Combine(store.DirectoryPath, name);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgra32, null,
+                    new byte[] { b, g, r, 255, b, g, r, 255, b, g, r, 255, b, g, r, 255 }, 8)));
+                using var stream = File.Create(path);
+                png.Save(stream);
+                return path;
+            }
+            var img1 = MakeImage("titulo-1.png", 255, 100, 0);
+            var img2 = MakeImage("titulo-2.png", 0, 200, 50);
+            var img3 = MakeImage("titulo-3.png", 50, 80, 255);
+            var titulos = new SceneTile { Id = "titulos-test", Label = "Títulos", Action = "image", Color = "#E6F1FE" };
+            var dialog = new SceneTileDialog(titulos, []) { Owner = window };
+            Exception? callbackError = null;
+            dialog.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                try
+                {
+                    var pages = Field<List<string>>(dialog, "_imagePages");
+                    pages.AddRange([img1, img2, img3]);
+                    Call(dialog, "RefreshImageGallery", 0);
+                    dialog.UpdateLayout();
+                    Check(Field<TextBlock>(dialog, "_imageGalleryCount").Text.StartsWith("3 imágenes"), "Gallery count badge did not update");
+                    Call(dialog, "Save");
+                }
+                catch (Exception error) { callbackError = error; }
+                finally { if (dialog.IsVisible) dialog.DialogResult = false; }
+            }));
+            Check(dialog.ShowDialog() == true && dialog.Result?.Cue?.ImagePages is { Count: 3 }, "Multi-image scene did not save all 3 images");
+            if (callbackError is not null) throw callbackError;
+            var savedTile = dialog.Result!;
+            Check((bool)Call(window, "SaveSceneTile", savedTile)!, "Multi-image scene was not saved to workspace");
+            var reloaded = store.Load().SceneTiles.Single(s => s.Id == savedTile.Id);
+            Check(reloaded.Cue!.ImagePages!.SequenceEqual([img1, img2, img3]), "ImagePages did not survive reload");
+
+            Call(window, "PreviewConfiguredScene", savedTile);
+            var previewBar = (FrameworkElement)window.FindName("PreviewPagesControls");
+            var previewPrev = (Button)window.FindName("PreviewPagePrevious");
+            var previewNext = (Button)window.FindName("PreviewPageNext");
+            var previewText = (TextBlock)window.FindName("PreviewPageText");
+            Check(previewBar.Visibility == Visibility.Visible && !previewPrev.IsEnabled && previewNext.IsEnabled, "Preview multi-image controls missing");
+            Check(previewText.Text.StartsWith("1 / 3"), "Preview label did not start at 1 / 3");
+            Call(window, "StepPreparedPage", 1);
+            Check(session.Prepared!.FilePath == img2 && previewPrev.IsEnabled && previewNext.IsEnabled, "Preview step did not advance to image 2");
+
+            var cmdNext = (CommandResult)Call(window, "ExecuteRemote", new RemoteCommand("scene", Guid.NewGuid().ToString("N"), ButtonId: savedTile.Id))!;
+            Check(cmdNext.Success && session.Live!.FilePath == img1, "Scene projection did not open on image 1");
+            var liveBar = (FrameworkElement)window.FindName("ProgramTitleControls");
+            var livePrev = (Button)window.FindName("ProgramTitlePrevious");
+            var liveNext = (Button)window.FindName("ProgramTitleNext");
+            var liveText = (TextBlock)window.FindName("ProgramTitlePageText");
+            Check(liveBar.Visibility == Visibility.Visible && !livePrev.IsEnabled && liveNext.IsEnabled && liveText.Text.StartsWith("1 / 3"), "Live chevron controls invalid at page 1");
+            Check(((CommandResult)Call(window, "ExecuteRemote", new RemoteCommand("next", Guid.NewGuid().ToString("N")))!).Success && session.Live!.FilePath == img2, "Next did not move to image 2");
+            Check(livePrev.IsEnabled && liveNext.IsEnabled && liveText.Text.StartsWith("2 / 3"), "Live chevron controls invalid at page 2");
+            Check(((CommandResult)Call(window, "ExecuteRemote", new RemoteCommand("next", Guid.NewGuid().ToString("N")))!).Success && session.Live!.FilePath == img3, "Next did not move to image 3");
+            Check(livePrev.IsEnabled && !liveNext.IsEnabled && liveText.Text.StartsWith("3 / 3"), "Live chevron controls invalid at page 3");
+            Check(!((CommandResult)Call(window, "ExecuteRemote", new RemoteCommand("next", Guid.NewGuid().ToString("N")))!).Success, "Next moved past last image");
+            Check(((CommandResult)Call(window, "ExecuteRemote", new RemoteCommand("previous", Guid.NewGuid().ToString("N")))!).Success && session.Live!.FilePath == img2, "Previous did not return to image 2");
+            Call(window, "CloseOutput");
+            Call(window, "RemoveSceneTile", savedTile.Id);
+        });
         Test("Program title scene edits, persists and advances from theme to purpose", () =>
         {
             var themeImage = Path.Combine(store.DirectoryPath, "tema.png");

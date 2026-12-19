@@ -20,15 +20,22 @@ public partial class MainWindow
     private void BrowserCaptureActivated()
     {
         BrowserCaptureLayoutChanged();
+        EnsureCapturedBrowsersBehindConsole();
+    }
+
+    private void EnsureCapturedBrowsersBehindConsole()
+    {
         if (_closing || _captureCompatibilityWindow == 0 || !IsActive || Topmost) return;
         // An opaque application left between the console and Chrome still makes
         // Chromium suspend rendering. Keep the selected browser behind us without
         // activating, resizing, restoring or making it a topmost window.
-        foreach (var cue in new[] { _preview?.DisplayedCue, _output?.DisplayedCue, _output?.RetainedMediaCue })
+        var seen = new HashSet<nint>();
+        foreach (var cue in new[] { _session.Live, _session.Prepared, _preview?.DisplayedCue, _output?.DisplayedCue, _output?.RetainedMediaCue })
         {
             if (!IsChromiumCapture(cue) || cue?.Capture is not { } source
                 || !WindowCaptureCatalog.WindowStillExists(source)) continue;
             var browser = (nint)source.WindowHandle;
+            if (!seen.Add(browser)) continue;
             if (BrowserIsIconic(browser) || (BrowserGetWindowStyle(browser, -20) & 8) != 0) continue;
             BrowserSetWindowPos(browser, _captureCompatibilityWindow, 0, 0, 0, 0, 0x0213);
         }

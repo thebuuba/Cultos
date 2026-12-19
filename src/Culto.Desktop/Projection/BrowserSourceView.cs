@@ -21,6 +21,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
     private readonly BrowserAudioOutput _audio = new();
     internal long AudioPacketsReceived => _audio.PacketsReceived;
     private volatile bool _cssReady;
+    private int _readyPaintCount;
     private int _readyQueued;
     private readonly DispatcherTimer _timeout;
     public bool IsReady { get; private set; }
@@ -40,7 +41,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         options = options.Normalize(); options.Validate();
         if (_browser is not null && _options == options) { SetMuted(muted); return; }
-        CloseBrowser(); _options = options; _muted = muted; _readyQueued = 0;
+        CloseBrowser(); _options = options; _muted = muted; _readyQueued = 0; _readyPaintCount = 0;
         try
         {
             BrowserSourceRuntime.EnsureInitialized();
@@ -55,7 +56,15 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
             };
             _browser = browser;
             browser.IsBrowserInitializedChanged += (_, _) => { if (!_disposed && ReferenceEquals(browser, _browser)) SetMuted(_muted); };
-            browser.FrameLoadStart += (_, args) => { if (args.Frame.IsMain) _cssReady = false; };
+            browser.FrameLoadStart += (_, args) =>
+            {
+                if (args.Frame.IsMain)
+                {
+                    _cssReady = false;
+                    System.Threading.Interlocked.Exchange(ref _readyPaintCount, 0);
+                    System.Threading.Interlocked.Exchange(ref _readyQueued, 0);
+                }
+            };
             browser.FrameLoadEnd += async (_, args) =>
             {
                 if (!args.Frame.IsMain || _disposed || !ReferenceEquals(browser, _browser)) return;
@@ -63,10 +72,20 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
                 try
                 {
                     var css = JsonSerializer.Serialize(options.CustomCss);
-                    var result = await args.Frame.EvaluateScriptAsync("(()=>{let s=document.getElementById('culto-source-css');if(!s){s=document.createElement('style');s.id='culto-source-css';(document.head||document.documentElement).appendChild(s)}s.textContent=" + css + ";return true})()");
+                    var script =
+                        "return (async()=>{" +
+                        "let s=document.getElementById('culto-source-css');" +
+                        "if(!s){s=document.createElement('style');s.id='culto-source-css';(document.head||document.documentElement).appendChild(s)}" +
+                        "s.textContent=" + css + ";" +
+                        "if(window.__cultoReadyPromise){try{await Promise.race([window.__cultoReadyPromise,new Promise(r=>setTimeout(r,900))])}catch(_){}}" +
+                        "await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));" +
+                        "return true})();";
+                    var result = await args.Frame.EvaluateScriptAsPromiseAsync(script);
                     if (!result.Success) { Fail("No se pudo aplicar el CSS de la fuente. " + result.Message); return; }
+                    if (_disposed || !ReferenceEquals(browser, _browser)) return;
+                    System.Threading.Interlocked.Exchange(ref _readyPaintCount, 0);
                     _cssReady = true;
-                    browser.GetBrowser().GetHost().Invalidate(PaintElementType.View);
+                    browser.GetBrowser()?.GetHost()?.Invalidate(PaintElementType.View);
                 }
                 catch (Exception ex) { if (!_disposed) Fail(ex.Message); }
             };
@@ -74,11 +93,22 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
             browser.Paint += (_, args) =>
             {
                 if (args.IsPopup || !_cssReady || _disposed || IsReady) return;
-                if (System.Threading.Interlocked.Exchange(ref _readyQueued, 1) != 0) return;
-                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                // Wait for a post-CSS invalidated frame to actually paint into CefSharp's buffer
+                // so ProjectionMixer never transitions onto an empty/black background first.
+                var paints = System.Threading.Interlocked.Increment(ref _readyPaintCount);
+                if (paints == 1)
                 {
-                    if (_disposed || !ReferenceEquals(browser, _browser) || !_cssReady || IsReady) return;
-                    IsReady = true; _timeout.Stop(); SetMuted(_muted); FrameReady?.Invoke();
+                    try { browser.GetBrowser()?.GetHost()?.Invalidate(PaintElementType.View); } catch { }
+                    return;
+                }
+                if (System.Threading.Interlocked.Exchange(ref _readyQueued, 1) != 0) return;
+                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+                {
+                    Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                    {
+                        if (_disposed || !ReferenceEquals(browser, _browser) || !_cssReady || IsReady) return;
+                        IsReady = true; _timeout.Stop(); SetMuted(_muted); FrameReady?.Invoke();
+                    }));
                 }));
             };
             Child = browser;
@@ -99,6 +129,7 @@ public sealed class BrowserSourceView : Viewbox, IDisposable
     {
         if (_disposed || _browser is null) return;
         System.Threading.Interlocked.Exchange(ref _readyQueued, 0);
+        System.Threading.Interlocked.Exchange(ref _readyPaintCount, 0);
         IsReady = false; _cssReady = false; SetMuted(_muted); _timeout.Start();
         _browser.Reload(ignoreCache: true);
     }

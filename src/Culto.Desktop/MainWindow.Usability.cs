@@ -108,6 +108,10 @@ public partial class MainWindow
         if (live is null) return "Sin contenido en salida";
         if (live.Kind == CueKind.PowerPoint && _powerPoint?.IsRunning == true)
             return $"Diapositiva {_powerPointSlideIndex} de {_powerPoint.SlideCount}";
+        if (live.HasMultiplePages)
+            return live.ProgramTitle is not null
+                ? $"Pantalla {live.ProgramTitlePage + 1} de {live.PageCount}"
+                : $"Imagen {live.ProgramTitlePage + 1} de {live.PageCount}";
         var orderIndex = _plan.ToList().FindIndex(cue => cue.Id == live.Id);
         if (orderIndex >= 0)
             return _plan.Skip(orderIndex + 1).FirstOrDefault(cue => cue.Kind != CueKind.Note) is { } next

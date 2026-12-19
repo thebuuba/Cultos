@@ -31,8 +31,14 @@ public sealed class Cue
     public string Notes { get; set; } = "";
     public string Announcer { get; set; } = "";
     public ProgramTitle? ProgramTitle { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ImagePages { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public int ProgramTitlePage { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int PageCount => ProgramTitle is not null ? 2 : ImagePages is { Count: > 1 } pages ? pages.Count : 0;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasMultiplePages => PageCount > 1;
     [System.Text.Json.Serialization.JsonIgnore]
     public BiblePageContext? BiblePage { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -50,6 +56,7 @@ public sealed class Cue
         copy.Capture = Capture is { } capture ? capture with { } : null;
         copy.Browser = Browser is { } browser ? browser with { } : null;
         copy.Scene = Scene?.Copy();
+        copy.ImagePages = ImagePages is { Count: > 0 } pages ? [.. pages] : null;
         copy.Clock = newId ? Clock?.Copy() : Clock;
         return copy;
     }

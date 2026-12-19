@@ -248,6 +248,7 @@
     <Geometry x:Key="SourceIcon_youtube">M 6,5 H 18 Q 22,5 22,9 V 15 Q 22,19 18,19 H 6 Q 2,19 2,15 V 9 Q 2,5 6,5 Z M 10,8 L 16,12 L 10,16 Z</Geometry>
     <Geometry x:Key="SourceIcon_text">M 5,2 H 15 L 21,8 V 22 H 5 Z M 15,2 V 8 H 21 M 9,12 H 17 M 9,16 H 17</Geometry>
     <Geometry x:Key="SourceIcon_powerpoint">M 3,3 H 21 V 16 H 3 Z M 12,16 V 22 M 7,22 L 12,19 L 17,22 M 8,12 V 7 H 12 C 16,7 16,11 12,11 H 8</Geometry>
+    <Geometry x:Key="SourceIcon_ofrenda30">M 12,2 L 14.9,8.6 L 22,9.3 L 16.6,14 L 18.2,21 L 12,17.3 L 5.8,21 L 7.4,14 L 2,9.3 L 9.1,8.6 Z</Geometry>
     <Geometry x:Key="SourceIcon_default">M 3,3 H 10 V 10 H 3 Z M 14,3 H 21 V 10 H 14 Z M 3,14 H 10 V 21 H 3 Z M 14,14 H 21 V 21 H 14 Z</Geometry>
     <ControlTemplate x:Key="WorkspaceSourceIconTemplate" TargetType="{x:Type adc:LayoutAnchorableTabItem}">
       <StackPanel Orientation="Horizontal" Background="Transparent">
@@ -605,6 +606,7 @@
               <MenuItem Header="Medios" Tag="media" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
               <MenuItem Header="Lista de videos" Tag="playlists" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
               <MenuItem Header="PowerPoint" Tag="powerpoint" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
+              <MenuItem Header="30 Años" Tag="ofrenda30" IsCheckable="True" StaysOpenOnClick="True" Click="ShowWorkspacePanelClick"/>
               <Separator/>
               <MenuItem Header="Mostrar todos los paneles" Click="ShowAllWorkspacePanelsClick"/>
             </MenuItem>
@@ -792,17 +794,33 @@
                 </Border>
               </Grid>
             </local:AspectRatioBox>
-            <Grid Grid.Row="2">
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBlock x:Name="PreparedTitleText" Text="Sin contenido" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
-                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-                  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
-                  <Trigger Property="Text" Value="Sin contenido"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
-                  <Trigger Property="Text" Value="Sin salida"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
-                </Style.Triggers></Style></TextBlock.Style>
-              </TextBlock>
-
-            </Grid>
+            <StackPanel Grid.Row="2">
+              <Border x:Name="PreviewPagesControls" Visibility="Collapsed" Margin="0,0,0,6" Padding="6,4"
+                      Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Button x:Name="PreviewPagePrevious" Content="&#xE76B;" Click="PreviewPagePreviousClick" Style="{StaticResource PlayerButton}"
+                          Width="28" Height="26" MinHeight="26" Background="#2D3644" Foreground="{StaticResource TextBrush}" FontSize="12"
+                          ToolTip="Imagen anterior en vista previa" AutomationProperties.Name="Imagen anterior en vista previa"/>
+                  <TextBlock Grid.Column="1" x:Name="PreviewPageText" VerticalAlignment="Center" HorizontalAlignment="Center"
+                             FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="8,0"
+                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                  <Button Grid.Column="2" x:Name="PreviewPageNext" Content="&#xE76C;" Click="PreviewPageNextClick" Style="{StaticResource PlayerButton}"
+                          Width="28" Height="26" MinHeight="26" Background="#2D3644" Foreground="{StaticResource TextBrush}" FontSize="12"
+                          ToolTip="Siguiente imagen en vista previa" AutomationProperties.Name="Siguiente imagen en vista previa"/>
+                </Grid>
+              </Border>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBlock x:Name="PreparedTitleText" Text="Sin contenido" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}">
+                  <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+                    <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                    <Trigger Property="Text" Value="Sin contenido"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                    <Trigger Property="Text" Value="Sin salida"><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                  </Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+              </Grid>
+            </StackPanel>
 
               <Border Grid.Row="3" x:Name="StopBackgroundMediaRow" Visibility="Collapsed" Margin="0,8,0,0"
                       Background="{StaticResource InputBrush}" CornerRadius="8" Padding="10,5">
@@ -932,11 +950,21 @@
             </local:AspectRatioBox>
             <ScrollViewer Grid.Row="2" x:Name="LiveScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" CanContentScroll="False" MaxHeight="200">
             <StackPanel x:Name="OutputDetails">
-            <WrapPanel x:Name="ProgramTitleControls" Visibility="Collapsed" Margin="0,0,0,8">
-              <Button x:Name="ProgramTitlePrevious" Content="‹ Anterior" Click="ProgramTitlePreviousClick" MinWidth="0" MinHeight="30" Padding="9,4" FontSize="12" Margin="0,0,6,0"/>
-              <TextBlock x:Name="ProgramTitlePageText" VerticalAlignment="Center" FontSize="12" Margin="0,0,6,0"/>
-              <Button x:Name="ProgramTitleNext" Content="Siguiente ›" Click="ProgramTitleNextClick" MinWidth="0" MinHeight="30" Padding="9,4" FontSize="12"/>
-            </WrapPanel>
+            <Border x:Name="ProgramTitleControls" Visibility="Collapsed" Margin="0,0,0,8" Padding="6,4"
+                    Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="8">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Button x:Name="ProgramTitlePrevious" Content="&#xE76B;" Click="ProgramTitlePreviousClick" Style="{StaticResource PlayerButton}"
+                        Width="30" Height="28" MinHeight="28" Background="#2D3644" Foreground="{StaticResource TextBrush}" FontSize="12"
+                        ToolTip="Imagen o pantalla anterior" AutomationProperties.Name="Imagen o pantalla anterior"/>
+                <TextBlock Grid.Column="1" x:Name="ProgramTitlePageText" VerticalAlignment="Center" HorizontalAlignment="Center"
+                           FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="8,0"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                <Button Grid.Column="2" x:Name="ProgramTitleNext" Content="&#xE76C;" Click="ProgramTitleNextClick" Style="{StaticResource PlayerButton}"
+                        Width="30" Height="28" MinHeight="28" Background="#2D3644" Foreground="{StaticResource TextBrush}" FontSize="12"
+                        ToolTip="Siguiente imagen o pantalla" AutomationProperties.Name="Siguiente imagen o pantalla"/>
+              </Grid>
+            </Border>
             <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <StackPanel Margin="0,2,0,0">
@@ -965,9 +993,49 @@
 
               <Border x:Name="OutputConnectionBar" Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,1,0,0" Padding="4,4,0,0">
                 <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <TextBlock x:Name="OutputStatusText" Text="HDMI apagado" Visibility="Collapsed" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                  <Border Grid.Column="1" x:Name="OutputSelectorPill" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="4,0,6,0">
+                  <Border Grid.Column="1" x:Name="AutoLogoAfterVideoPill" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="3,0,4,0" Margin="0,0,6,0" MouseRightButtonUp="AutoLogoAfterVideoRightClick">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem x:Name="AutoLogoMenuLogo" Header="Logo" IsCheckable="True" IsChecked="True" Click="AutoLogoAfterVideoSelectLogoClick"/>
+                        <MenuItem x:Name="AutoLogoMenuVaried" Header="Logos variados" IsCheckable="True" Click="AutoLogoAfterVideoSelectVariedClick"/>
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <StackPanel Orientation="Horizontal">
+                      <ToggleButton x:Name="AutoLogoAfterVideoToggle" Click="AutoLogoAfterVideoToggleClick" Width="30" Height="34" Margin="0" Padding="0" AutomationProperties.Name="Auto logo al terminar video" ToolTip="Al terminar un video → Logo (desactivado)">
+                        <ToggleButton.Template>
+                          <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="DotSurface" Background="Transparent" CornerRadius="15" BorderThickness="1" BorderBrush="Transparent">
+                              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="DotSurface" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+                              <Trigger Property="IsPressed" Value="True"><Setter TargetName="DotSurface" Property="Background" Value="{StaticResource RaisedBrush}"/></Trigger>
+                              <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="DotSurface" Property="BorderBrush" Value="{StaticResource FocusSurfaceBrush}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </ToggleButton.Template>
+                        <Ellipse x:Name="AutoLogoAfterVideoDot" Width="11" Height="11" Fill="{StaticResource MutedBrush}"/>
+                      </ToggleButton>
+                      <Button x:Name="AutoLogoAfterVideoTargetButton" Click="AutoLogoAfterVideoTargetClick" Width="22" Height="34" Margin="0" Padding="0" AutomationProperties.Name="Elegir destino al terminar video" ToolTip="Elegir destino: Logo, Logos variados o Títulos">
+                        <Button.Template>
+                          <ControlTemplate TargetType="Button">
+                            <Border x:Name="ChevronSurface" Background="Transparent" CornerRadius="12" BorderThickness="1" BorderBrush="Transparent">
+                              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChevronSurface" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+                              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChevronSurface" Property="Background" Value="{StaticResource RaisedBrush}"/></Trigger>
+                              <Trigger Property="local:KeyboardFocusCue.IsVisible" Value="True"><Setter TargetName="ChevronSurface" Property="BorderBrush" Value="{StaticResource FocusSurfaceBrush}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                          </ControlTemplate>
+                        </Button.Template>
+                        <Path Stroke="{StaticResource MutedBrush}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 0,0 L 3.5,3.5 L 7,0"/>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="2" x:Name="OutputSelectorPill" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="18" Padding="4,0,6,0">
                     <StackPanel Orientation="Horizontal">
                       <Button x:Name="ChooseOutputButton" Click="DisplayClick" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" MinHeight="34" Padding="8,0,8,0" Margin="0" AutomationProperties.Name="Elegir pantalla de salida" ToolTip="Elegir pantalla de salida">
                         <Button.Template>
@@ -1463,6 +1531,110 @@
     </Grid>
   </Border>
 
+</ad:LayoutAnchorable>
+<ad:LayoutAnchorable Title="30 Años" ContentId="ofrenda30" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
+  <Border x:Name="Ofrenda30Panel" Background="{StaticResource PanelBrush}" Padding="{StaticResource SourcePanelPadding}">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+
+      <!-- Header: Project & Add to Order -->
+      <Grid Grid.Row="0" Margin="0,0,0,10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Button x:Name="Ofrenda30ProjectButton" Content="▶ Proyectar 30 Años (Pantalla limpia)" Click="Ofrenda30ProjectClick"
+                Background="{StaticResource AccentBrush}" Foreground="White" BorderBrush="{StaticResource AccentBrush}"
+                FontWeight="SemiBold" FontSize="13.5" MinHeight="40" Padding="12,8"/>
+        <Button Grid.Column="1" Content="+ Al orden" Click="Ofrenda30AddToOrderClick"
+                Background="{StaticResource SelectedBrush}" BorderBrush="{StaticResource SelectedBrush}"
+                Margin="6,0,0,0" MinHeight="40" FontSize="12.5" Padding="12,8"/>
+      </Grid>
+
+      <!-- Live Status Card -->
+      <Border Grid.Row="1" Background="{StaticResource RaisedBrush}" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+          <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Ofrenda30LiveTitle" Text="30 Años · Portada" FontWeight="SemiBold" FontSize="14.5" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="Ofrenda30TimeText" Grid.Column="1" Text="0:00 / 0:00" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="8,0,0,0" VerticalAlignment="Center"/>
+          </Grid>
+          <TextBlock x:Name="Ofrenda30StatusText" Grid.Row="1" Text="Listo · Haz clic en Proyectar para enviar a pantalla" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+        </Grid>
+      </Border>
+
+      <!-- Transport Controls -->
+      <WrapPanel Grid.Row="2" Margin="0,0,0,10">
+        <Button Content="◀ Ant" Click="Ofrenda30PrevClick" MinHeight="36" Padding="12,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button x:Name="Ofrenda30PlayButton" Content="▶ Play" Click="Ofrenda30PlayClick" Background="#D61F2C" Foreground="White" BorderBrush="#D61F2C" FontWeight="SemiBold" MinHeight="36" Padding="14,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button Content="Sig ▶" Click="Ofrenda30NextClick" MinHeight="36" Padding="12,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button x:Name="Ofrenda30VideoButton" Content="🎬 Video" Click="Ofrenda30VideoClick" MinHeight="36" Padding="12,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button Content="★ Coro" Click="Ofrenda30BestClick" MinHeight="36" Padding="11,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button Content="↺ 0:00" Click="Ofrenda30ZeroClick" MinHeight="36" Padding="11,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button x:Name="Ofrenda30MuteButton" Content="🔊" Click="Ofrenda30MuteClick" ToolTip="Silenciar / Activar audio" MinHeight="36" Padding="11,6" Margin="0,0,6,6" FontSize="13"/>
+        <Button Content="★ 2026 en Grande" Click="Ofrenda30Finale2026Click" ToolTip="Poner el video de 2026 a pantalla completa hasta el final"
+                Background="#B91C1C" Foreground="White" BorderBrush="#B91C1C" FontWeight="SemiBold" MinHeight="36" Padding="13,6" Margin="0,0,6,6" FontSize="13"/>
+      </WrapPanel>
+
+      <!-- Clickable 1996–2026 Slides List -->
+      <ListBox x:Name="Ofrenda30SlidesList" Grid.Row="3" Background="Transparent" BorderThickness="0"
+               SelectionChanged="Ofrenda30SlideSelected" PreviewMouseLeftButtonUp="Ofrenda30SlideMouseUp"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Background" Value="{StaticResource RaisedBrush}"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                  <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                    <ContentPresenter/>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsSelected" Value="True">
+                      <Setter TargetName="Bd" Property="Background" Value="#3A1D24"/>
+                      <Setter TargetName="Bd" Property="BorderBrush" Value="#D61F2C"/>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </Style>
+        </ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="84"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Badge}" Foreground="#F87171" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </Border>
 </ad:LayoutAnchorable>
 <ad:LayoutAnchorable Title="Biblia" ContentId="bible" CanClose="False" CanHide="True" CanAutoHide="False" CanDockAsTabbedDocument="False">
 <Border x:Name="BiblePanel" Background="{StaticResource PanelBrush}" CornerRadius="0" Padding="{StaticResource SourcePanelPadding}">

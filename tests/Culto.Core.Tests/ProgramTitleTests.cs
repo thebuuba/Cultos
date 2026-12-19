@@ -87,4 +87,63 @@ public sealed class ProgramTitleTests
         Assert.Equal("Tema del Sábado", session.Live?.Body);
         Assert.Equal(0, session.Live?.ProgramTitlePage);
     }
+
+    [Fact]
+    public void ImagePagesAdvanceForwardAndBackwardAndRoundTripInJson()
+    {
+        var cue = new Cue
+        {
+            Title = "Títulos",
+            Kind = CueKind.Image,
+            FilePath = "titulo-1.png",
+            ImagePages = ["titulo-1.png", "titulo-2.png", "titulo-3.png"]
+        };
+        Assert.True(cue.HasMultiplePages);
+        Assert.Equal(3, cue.PageCount);
+
+        var session = new PresentationSession();
+        session.Prepare(cue);
+        Assert.True(session.MovePreparedPage(1));
+        Assert.Equal(1, session.Prepared!.ProgramTitlePage);
+        Assert.Equal("titulo-2.png", session.Prepared.FilePath);
+        Assert.False(session.MovePreparedPage(0));
+
+        session.GoLive();
+        Assert.Equal("titulo-2.png", session.Live!.FilePath);
+        Assert.True(session.PreviewFollowsLive);
+        Assert.True(session.MovePreparedPage(1));
+        Assert.False(session.PreviewFollowsLive);
+
+        Assert.True(session.MoveProgramTitle(1));
+        Assert.Equal(2, session.Live.ProgramTitlePage);
+        Assert.Equal("titulo-3.png", session.Live.FilePath);
+        Assert.False(session.MoveProgramTitle(1));
+
+        Assert.True(session.MoveProgramTitle(-1));
+        Assert.True(session.MoveProgramTitle(-1));
+        Assert.Equal(0, session.Live.ProgramTitlePage);
+        Assert.Equal("titulo-1.png", session.Live.FilePath);
+        Assert.False(session.MoveProgramTitle(-1));
+
+        var copy = cue.Copy(newId: true);
+        Assert.Equal(cue.ImagePages, copy.ImagePages);
+        copy.ImagePages!.Add("titulo-4.png");
+        Assert.Equal(3, cue.ImagePages.Count);
+
+        var restored = JsonSerializer.Deserialize<Cue>(JsonSerializer.Serialize(cue))!;
+        Assert.Equal(["titulo-1.png", "titulo-2.png", "titulo-3.png"], restored.ImagePages);
+    }
+
+    [Fact]
+    public void SingleImageCueDoesNotExposeMultiPageNavigation()
+    {
+        var single = new Cue { Title = "Imagen", Kind = CueKind.Image, FilePath = "unica.png" };
+        Assert.False(single.HasMultiplePages);
+        Assert.Equal(0, single.PageCount);
+        var session = new PresentationSession();
+        session.Prepare(single);
+        Assert.False(session.MovePreparedPage(1));
+        session.GoLive();
+        Assert.False(session.MoveProgramTitle(1));
+    }
 }

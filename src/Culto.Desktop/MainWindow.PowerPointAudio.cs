@@ -31,14 +31,16 @@ public partial class MainWindow
     private void CommitPendingCue(long token)
     {
         if (!_pendingCuePlayback.Matches(token) || _pendingCuePlayback.IsPresented) return;
-        ShowLiveCueCore(_pendingCuePlayback.Transitions, _pendingCuePlayback.BibleStyle, _pendingCuePlayback.UseSeparateBibleEntry);
-        if (!_pendingCuePlayback.MarkPresented(token)) return;
-        _isPaused = _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused;
-        if (_session.Live?.Kind == CueKind.PowerPoint) return; // Keep intent until the delayed native Start.
-        if (_pendingCuePlayback.Complete(token) is not { } intent) return;
-        if (intent.Restart) _output?.Restart();
-        if (!_preserveAudioForBackdrop && (!_logoSlides.IsRunning || !_session.IsTextHidden || _session.IsBlackout)) _output?.SetPaused(_isPaused);
-        UpdateSessionLabels();
+        ShowLiveCueCore(_pendingCuePlayback.Transitions, _pendingCuePlayback.BibleStyle, _pendingCuePlayback.UseSeparateBibleEntry, () =>
+        {
+            if (!_pendingCuePlayback.MarkPresented(token)) return;
+            _isPaused = _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused;
+            if (_session.Live?.Kind == CueKind.PowerPoint) return; // Keep intent until the delayed native Start.
+            if (_pendingCuePlayback.Complete(token) is not { } intent) return;
+            if (intent.Restart) _output?.Restart();
+            if (!_preserveAudioForBackdrop && (!_logoSlides.IsRunning || !_session.IsTextHidden || _session.IsBlackout)) _output?.SetPaused(_isPaused);
+            UpdateSessionLabels();
+        });
     }
 
     private bool TogglePendingCuePause()
@@ -158,7 +160,20 @@ public partial class MainWindow
             completed = true;
             if (!ReferenceEquals(_powerPoint, presentation)) return;
             var advanced = false;
-            while (steps.TryDequeue(out var step)) advanced |= presentation.Advance(step);
+            int lastStep = direction;
+            try
+            {
+                while (steps.TryDequeue(out var step))
+                {
+                    lastStep = step;
+                    advanced |= presentation.Advance(step);
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException com) when (PowerPointPresentation.IsTransientComError(com.HResult))
+            {
+                _ = RetryPowerPointAdvanceAsync(presentation, lastStep);
+                return;
+            }
             if (!advanced)
             { FadePowerPointIn(transitions.AudioFadeInMilliseconds); SetStatus("Sin más pasos en esa dirección."); return; }
             var wasPaused = _isPaused || presentation.IsPaused;

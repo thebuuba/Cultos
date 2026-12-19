@@ -1,18 +1,21 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using Culto.Core;
+using Microsoft.Win32;
 
 namespace Culto.Desktop.Services;
 
-/// <summary>Captures a USB slide presenter's keyboard events globally without changing focus or conflicting with RegisterHotKey.</summary>
+/// <summary>Captures a USB slide presenter's keyboard events globally on a dedicated Win32 hook thread so UI/COM work never causes Windows to drop the hook.</summary>
 public sealed class PresenterHotkeys : IDisposable
 {
     private const int NextId = 0x4351;
     private const int PreviousId = 0x4352;
     private const int WmHotkey = 0x0312;
+    private const int WmQuit = 0x0012;
+    private const uint WmReinstallHook = 0x8001;
     private const int WhKeyboardLl = 13;
     private const int WmKeyDown = 0x0100;
     private const int WmKeyUp = 0x0101;
@@ -27,14 +30,21 @@ public sealed class PresenterHotkeys : IDisposable
     private readonly Func<uint, bool>? _shouldPassThroughKey;
     private readonly Func<bool>? _allowBlackoutKeys;
     private readonly LowLevelKeyboardProc _hookProc;
+    private readonly object _keysLock = new();
+    private readonly object _hookLifecycleLock = new();
     private readonly HashSet<uint> _pressedKeys = [];
+    private Thread? _hookThread;
+    private uint _hookThreadId;
     private nint _hook;
-    private Action<uint>? _probeCallback;
-    private bool _disposed;
+    private volatile bool _isEnabled;
+    private volatile int _mode = (int)PresenterKeyMode.Auto;
+    private volatile Action<uint>? _probeCallback;
+    private volatile bool _disposed;
+    private bool _systemEventsRegistered;
 
-    public bool IsEnabled { get; private set; }
+    public bool IsEnabled => _isEnabled;
     public bool IsProbing => _probeCallback is not null;
-    public PresenterKeyMode Mode { get; private set; } = PresenterKeyMode.Auto;
+    public PresenterKeyMode Mode => (PresenterKeyMode)_mode;
 
     public PresenterHotkeys(
         nint handle,
@@ -53,6 +63,7 @@ public sealed class PresenterHotkeys : IDisposable
         _shouldPassThroughKey = shouldPassThroughKey;
         _hookProc = HookCallback;
         _source.AddHook(HandleMessage);
+        RegisterSystemEvents();
     }
 
     public bool TryEnable(bool useArrows, out string? error) =>
@@ -62,21 +73,21 @@ public sealed class PresenterHotkeys : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         error = null;
-        Mode = mode;
-        _pressedKeys.Clear();
+        _mode = (int)mode;
+        ClearPressedKeys();
         if (!EnsureHookInstalled(out error))
         {
-            IsEnabled = false;
+            _isEnabled = false;
             return false;
         }
-        IsEnabled = true;
+        _isEnabled = true;
         return true;
     }
 
     public void Disable()
     {
-        IsEnabled = false;
-        _pressedKeys.Clear();
+        _isEnabled = false;
+        ClearPressedKeys();
         ReleaseHookIfUnused();
     }
 
@@ -85,7 +96,7 @@ public sealed class PresenterHotkeys : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         error = null;
         _probeCallback = onKeyDetected;
-        _pressedKeys.Clear();
+        ClearPressedKeys();
         if (!EnsureHookInstalled(out error))
         {
             _probeCallback = null;
@@ -97,33 +108,52 @@ public sealed class PresenterHotkeys : IDisposable
     public void StopProbe()
     {
         _probeCallback = null;
-        _pressedKeys.Clear();
+        ClearPressedKeys();
         ReleaseHookIfUnused();
     }
 
-    public bool ProcessVirtualKey(uint virtualKey, bool isKeyUp, bool hasModifier, bool asyncDispatch = false)
+    /// <summary>Clears any stale key state and asks the dedicated hook thread to refresh its WH_KEYBOARD_LL handle.</summary>
+    public void RefreshHook()
+    {
+        if (_disposed || (!_isEnabled && _probeCallback is null)) return;
+        ClearPressedKeys();
+        lock (_hookLifecycleLock)
+        {
+            if (_hookThread is { IsAlive: true } && _hookThreadId != 0)
+            {
+                PostThreadMessage(_hookThreadId, WmReinstallHook, 0, 0);
+                return;
+            }
+        }
+        EnsureHookInstalled(out _);
+    }
+
+    public bool ProcessVirtualKey(uint virtualKey, bool isKeyUp, bool hasModifier, bool asyncDispatch = false) =>
+        ProcessVirtualKeyCore(virtualKey, isKeyUp, hasModifier, asyncDispatch, checkStaleKeyState: false);
+
+    private bool ProcessVirtualKeyCore(uint virtualKey, bool isKeyUp, bool hasModifier, bool asyncDispatch, bool checkStaleKeyState)
     {
         if (isKeyUp)
         {
-            _pressedKeys.Remove(virtualKey);
+            lock (_keysLock) _pressedKeys.Remove(virtualKey);
             return false;
         }
         if (_probeCallback is { } probe)
         {
-            if (!_pressedKeys.Add(virtualKey)) return true;
+            if (!TryMarkKeyPressed(virtualKey, checkStaleKeyState)) return true;
             if (asyncDispatch) _dispatcher.BeginInvoke(DispatcherPriority.Send, () => probe(virtualKey));
             else probe(virtualKey);
             return true;
         }
-        if (!IsEnabled || hasModifier) return false;
+        if (!_isEnabled || hasModifier) return false;
         if (_shouldPassThrough?.Invoke() == true || _shouldPassThroughKey?.Invoke(virtualKey) == true) return false;
         var allowBlackout = _blackout is not null && _allowBlackoutKeys?.Invoke() == true;
         var action = PresenterKeyMapping.Resolve(virtualKey, Mode, allowBlackout);
         if (action == PresenterAction.None) return false;
-        if (!_pressedKeys.Add(virtualKey)) return true;
+        if (!TryMarkKeyPressed(virtualKey, checkStaleKeyState)) return true;
         void Execute()
         {
-            if (_disposed || !IsEnabled) return;
+            if (_disposed || !_isEnabled) return;
             switch (action)
             {
                 case PresenterAction.Next: _advance(1); break;
@@ -136,28 +166,129 @@ public sealed class PresenterHotkeys : IDisposable
         return true;
     }
 
+    private bool TryMarkKeyPressed(uint virtualKey, bool checkStaleKeyState)
+    {
+        lock (_keysLock)
+        {
+            if (_pressedKeys.Add(virtualKey)) return true;
+            // In WH_KEYBOARD_LL, HookCallback runs before Windows updates GetAsyncKeyState for the
+            // incoming KeyDown. If Windows reports the key was NOT already down, a previous KeyUp
+            // was missed (e.g. elevated window or RF hiccup) — accept this press instead of eating it.
+            if (checkStaleKeyState && (GetAsyncKeyState((int)virtualKey) & 0x8000) == 0)
+                return true;
+            return false;
+        }
+    }
+
+    private void ClearPressedKeys()
+    {
+        lock (_keysLock) _pressedKeys.Clear();
+    }
+
     private bool EnsureHookInstalled(out string? error)
     {
         error = null;
-        if (_hook != 0) return true;
-        using var process = Process.GetCurrentProcess();
-        var module = GetModuleHandle(process.MainModule?.ModuleName);
-        _hook = SetWindowsHookEx(WhKeyboardLl, _hookProc, module, 0);
-        if (_hook != 0) return true;
-        error = new Win32Exception(Marshal.GetLastWin32Error()).Message;
-        return false;
+        lock (_hookLifecycleLock)
+        {
+            if (_hookThread is { IsAlive: true } && _hook != 0) return true;
+            StopHookThreadLocked();
+
+            using var ready = new ManualResetEventSlim(false);
+            string? installError = null;
+            bool installed = false;
+
+            var thread = new Thread(() =>
+            {
+                // Force creation of this thread's Win32 message queue before signaling ready.
+                PeekMessage(out _, 0, 0, 0, 0);
+                _hookThreadId = GetCurrentThreadId();
+                var module = GetModuleHandle(null);
+                var handle = SetWindowsHookEx(WhKeyboardLl, _hookProc, module, 0);
+                if (handle == 0)
+                {
+                    installError = new Win32Exception(Marshal.GetLastWin32Error()).Message;
+                    _hookThreadId = 0;
+                    ready.Set();
+                    return;
+                }
+
+                _hook = handle;
+                installed = true;
+                ready.Set();
+
+                try
+                {
+                    while (GetMessage(out var msg, 0, 0, 0) > 0)
+                    {
+                        if (msg.Message == WmReinstallHook)
+                        {
+                            var previous = _hook;
+                            if (previous != 0)
+                            {
+                                UnhookWindowsHookEx(previous);
+                                _hook = 0;
+                            }
+                            var refreshed = SetWindowsHookEx(WhKeyboardLl, _hookProc, module, 0);
+                            if (refreshed != 0) _hook = refreshed;
+                            continue;
+                        }
+                        TranslateMessage(ref msg);
+                        DispatchMessage(ref msg);
+                    }
+                }
+                finally
+                {
+                    var current = _hook;
+                    _hook = 0;
+                    _hookThreadId = 0;
+                    if (current != 0) UnhookWindowsHookEx(current);
+                }
+            })
+            {
+                IsBackground = true,
+                Priority = ThreadPriority.AboveNormal,
+                Name = "Luxon USB Presenter Hook"
+            };
+
+            thread.Start();
+            if (!ready.Wait(TimeSpan.FromSeconds(3)))
+            {
+                error = "Tiempo de espera agotado al iniciar el gancho del presentador USB.";
+                return false;
+            }
+            if (!installed)
+            {
+                error = installError ?? "No se pudo instalar el gancho global de teclado.";
+                return false;
+            }
+            _hookThread = thread;
+            return true;
+        }
     }
 
     private void ReleaseHookIfUnused()
     {
-        if (IsEnabled || _probeCallback is not null || _hook == 0) return;
-        UnhookWindowsHookEx(_hook);
-        _hook = 0;
+        if (_isEnabled || _probeCallback is not null) return;
+        lock (_hookLifecycleLock)
+        {
+            if (_isEnabled || _probeCallback is not null) return;
+            StopHookThreadLocked();
+        }
+    }
+
+    private void StopHookThreadLocked()
+    {
+        var thread = _hookThread;
+        var threadId = _hookThreadId;
+        _hookThread = null;
+        if (threadId != 0) PostThreadMessage(threadId, WmQuit, 0, 0);
+        if (thread is { IsAlive: true } && thread != Thread.CurrentThread)
+            thread.Join(500);
     }
 
     private nint HookCallback(int code, nint wParam, nint lParam)
     {
-        if (code >= 0 && (IsEnabled || _probeCallback is not null))
+        if (code >= 0 && (_isEnabled || _probeCallback is not null))
         {
             int message = (int)wParam;
             bool isDown = message is WmKeyDown or WmSysKeyDown;
@@ -166,7 +297,7 @@ public sealed class PresenterHotkeys : IDisposable
             {
                 var info = Marshal.PtrToStructure<KeyboardHookStruct>(lParam);
                 bool hasModifier = isDown && IsModifierPressed();
-                if (ProcessVirtualKey(info.VkCode, isUp, hasModifier, asyncDispatch: true))
+                if (ProcessVirtualKeyCore(info.VkCode, isUp, hasModifier, asyncDispatch: true, checkStaleKeyState: true))
                     return 1;
             }
         }
@@ -181,7 +312,7 @@ public sealed class PresenterHotkeys : IDisposable
 
     private nint HandleMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
-        if (!IsEnabled || message != WmHotkey) return 0;
+        if (!_isEnabled || message != WmHotkey) return 0;
         var key = (uint)((long)lParam >> 16) & 0xffff;
         var action = PresenterKeyMapping.Resolve(key, Mode, allowBlackoutKeys: false);
         var direction = (int)wParam == NextId && action == PresenterAction.Next ? 1
@@ -192,19 +323,49 @@ public sealed class PresenterHotkeys : IDisposable
         return 0;
     }
 
+    private void RegisterSystemEvents()
+    {
+        if (_systemEventsRegistered) return;
+        try
+        {
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            _systemEventsRegistered = true;
+        }
+        catch { }
+    }
+
+    private void OnSessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect)
+            RefreshHook();
+    }
+
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+            RefreshHook();
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
-        IsEnabled = false;
-        _probeCallback = null;
-        _pressedKeys.Clear();
-        if (_hook != 0)
-        {
-            UnhookWindowsHookEx(_hook);
-            _hook = 0;
-        }
-        _source.RemoveHook(HandleMessage);
         _disposed = true;
+        _isEnabled = false;
+        _probeCallback = null;
+        ClearPressedKeys();
+        if (_systemEventsRegistered)
+        {
+            try
+            {
+                SystemEvents.SessionSwitch -= OnSessionSwitch;
+                SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            }
+            catch { }
+            _systemEventsRegistered = false;
+        }
+        lock (_hookLifecycleLock) StopHookThreadLocked();
+        _source.RemoveHook(HandleMessage);
     }
 
     private delegate nint LowLevelKeyboardProc(int code, nint wParam, nint lParam);
@@ -219,6 +380,18 @@ public sealed class PresenterHotkeys : IDisposable
         public nint ExtraInfo;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Win32Msg
+    {
+        public nint Hwnd;
+        public uint Message;
+        public nint WParam;
+        public nint LParam;
+        public uint Time;
+        public int PtX;
+        public int PtY;
+    }
+
     [DllImport("user32.dll", SetLastError = true)]
     private static extern nint SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, nint hMod, uint dwThreadId);
 
@@ -231,6 +404,27 @@ public sealed class PresenterHotkeys : IDisposable
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern int GetMessage(out Win32Msg lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(out Win32Msg lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool TranslateMessage(ref Win32Msg lpMsg);
+
+    [DllImport("user32.dll")]
+    private static extern nint DispatchMessage(ref Win32Msg lpMsg);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostThreadMessage(uint idThread, uint msg, nint wParam, nint lParam);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern nint GetModuleHandle(string? moduleName);

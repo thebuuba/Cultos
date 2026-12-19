@@ -65,7 +65,7 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
     internal void StartDirect()
     {
         lock (_gate) { _requirePrime = true; }
-        StartOutput();
+        StartOutput(latencyMilliseconds: 25);
     }
 
     internal void StartMemoryBuffer(float[] interleavedStereo48k)
@@ -90,7 +90,7 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
             _masterTarget = _master;
             _masterRampFrames = 0;
         }
-        StartOutput();
+        StartOutput(latencyMilliseconds: 25);
     }
 
     internal bool HasMemoryAudioRemaining
@@ -125,10 +125,10 @@ internal sealed class CathedralAudioOutput : IDisposable, IWaveProvider
         }
     }
 
-    private void StartOutput()
+    private void StartOutput(int latencyMilliseconds = 60)
     {
         lock (_gate) { ObjectDisposedException.ThrowIf(_closed, this); if (_output is not null) return; }
-        var output = new DefaultAudioWaveOutput(this, 60);
+        var output = new DefaultAudioWaveOutput(this, latencyMilliseconds);
         bool keep = false;
         bool closed;
         lock (_gate)

@@ -261,15 +261,15 @@ public partial class MainWindow
 
     private bool ShowVariedLogo() => ShowLogoCore(varied: true);
 
-    private bool ShowLogoCore(bool varied)
+    private bool ShowLogoCore(bool varied, bool skipEntranceAnimation = false)
     {
         _preserveAudioForBackdrop = false;
-        return StartLogoPresentation(InitialLogoPath(varied), varied);
+        return StartLogoPresentation(InitialLogoPath(varied), varied, skipEntranceAnimation);
     }
 
     private void ShowStartupLogo()
     {
-        if (ShowLogo()) return;
+        if (ShowLogoCore(varied: false, skipEntranceAnimation: true)) return;
         // An unavailable logo must never cause a saved hymn to start instead.
         if (EnsureOutput())
         {
@@ -279,12 +279,12 @@ public partial class MainWindow
         SetStatus("Logo no disponible. Configura una imagen en Logo; el inicio permanece en negro y sin audio.", true);
     }
 
-    private bool StartLogoPresentation(string? preferredPath, bool varied = false)
+    private bool StartLogoPresentation(string? preferredPath, bool varied = false, bool skipEntranceAnimation = false)
     {
         var logoOptions = ConfiguredLogoOptions(varied);
         if (logoOptions.IsAnimated)
         {
-            if (!varied && CultoPackageManager.Instance.SupportsPhraseOnce(logoOptions.AnimatedStyle))
+            if (!skipEntranceAnimation && !varied && CultoPackageManager.Instance.SupportsPhraseOnce(logoOptions.AnimatedStyle))
             {
                 bool skipPhrase = CultoPackageManager.Instance.ShouldSkipPhrase(logoOptions, _phraseMorphPlayedOnce);
                 logoOptions = logoOptions with { PhraseMorphSkipPhrase = skipPhrase };
@@ -301,11 +301,21 @@ public partial class MainWindow
             _logoCurrentPath = null;
             _output!.LogoOptions = logoOptions;
             _session.ShowBackground();
-            _logoAwaitingOutput = true;
-            ApplyBackdropTransition();
+            if (skipEntranceAnimation)
+            {
+                _output.BackgroundImagePath = null;
+                _output.ShowCue(null, blackout: false, hideText: true);
+                _logoAwaitingOutput = false;
+                _isPaused = true;
+            }
+            else
+            {
+                _logoAwaitingOutput = true;
+                ApplyBackdropTransition();
+            }
             UpdateSessionLabels();
             UpdateNextTransitionIndicator();
-            SetStatus(varied ? "Logos variados" : "Logo animado");
+            SetStatus(skipEntranceAnimation ? "Logo" : (varied ? "Logos variados" : "Logo animado"));
             return true;
         }
 
@@ -347,7 +357,14 @@ public partial class MainWindow
         _session.ShowBackground();
         _logoClock.Restart();
         _logoAwaitingOutput = wasAwaitingOutput;
-        if (!wasActive || !_preserveAudioForBackdrop || !string.Equals(previousPath, _logoCurrentPath, StringComparison.OrdinalIgnoreCase))
+        if (skipEntranceAnimation)
+        {
+            _output.BackgroundImagePath = CurrentBackgroundPath;
+            _output.ShowCue(null, blackout: false, hideText: true);
+            _logoAwaitingOutput = false;
+            _isPaused = true;
+        }
+        else if (!wasActive || !_preserveAudioForBackdrop || !string.Equals(previousPath, _logoCurrentPath, StringComparison.OrdinalIgnoreCase))
         {
             _logoAwaitingOutput = true;
             ApplyBackdropTransition();

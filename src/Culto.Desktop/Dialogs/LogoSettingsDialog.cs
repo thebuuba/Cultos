@@ -114,11 +114,11 @@ public sealed class LogoSettingsDialog : Window
             Source = new Uri("/CultoStudio;component/Dialogs/TransitionEditorTheme.xaml", UriKind.Relative)
         });
         Title = _catalogMode == LogoCatalogMode.Varied ? "Logos variados" : "Logo";
-        Width = Math.Min(1040, SystemParameters.WorkArea.Width - 48);
-        Height = Math.Min(700, SystemParameters.WorkArea.Height - 48);
-        MinWidth = Math.Min(820, SystemParameters.WorkArea.Width - 48);
-        MinHeight = Math.Min(560, SystemParameters.WorkArea.Height - 48);
-        MaxHeight = SystemParameters.WorkArea.Height - 24;
+        Width = Math.Min(1220, SystemParameters.WorkArea.Width - 36);
+        Height = Math.Min(960, SystemParameters.WorkArea.Height - 24);
+        MinWidth = Math.Min(860, SystemParameters.WorkArea.Width - 48);
+        MinHeight = Math.Min(640, SystemParameters.WorkArea.Height - 48);
+        MaxHeight = SystemParameters.WorkArea.Height - 16;
         Background = CanvasBg;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
@@ -272,8 +272,8 @@ public sealed class LogoSettingsDialog : Window
         _imagesGroup.Children.Add(rightImagesCard);
 
         // ==================== GROUP 2: LIVE ANIMATED LOGO (2-COLUMN STUDIO) ====================
-        _animatedGroup.Margin = new Thickness(20, 16, 20, 16);
-        _animatedGroup.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.08, GridUnitType.Star), MinWidth = 370 });
+        _animatedGroup.Margin = new Thickness(20, 12, 20, 12);
+        _animatedGroup.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.12, GridUnitType.Star), MinWidth = 400 });
         _animatedGroup.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
         _animatedGroup.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star), MinWidth = 340 });
 
@@ -313,23 +313,23 @@ public sealed class LogoSettingsDialog : Window
             BorderThickness = new Thickness(1),
             Child = stageGrid
         };
-        var previewBox = new AspectRatioBox { Child = stageBorder, MaxHeight = 210, Margin = new Thickness(0, 8, 0, 8) };
+        var previewBox = new AspectRatioBox { Child = stageBorder, MaxHeight = 190, Margin = new Thickness(0, 6, 0, 6) };
         previewCardStack.Children.Add(previewBox);
 
-        var previewButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var previewButtons = new WrapPanel { Margin = new Thickness(0, 0, 0, 2) };
         var replayButton = StudioButton("▶ Entrada", "PreviewAnimatedLogo", ReplayAnimatedPreview, primary: true);
-        replayButton.Height = 32; replayButton.MinHeight = 32; replayButton.Padding = new Thickness(12, 0, 12, 0);
-        replayButton.Margin = new Thickness(0, 0, 6, 4);
+        replayButton.Height = 30; replayButton.MinHeight = 30; replayButton.Padding = new Thickness(12, 0, 12, 0);
+        replayButton.Margin = new Thickness(0, 0, 6, 2);
         _previewLogoOnlyButton = StudioButton("▶ Solo logo", "PreviewAnimatedLogoSkipPhrase", ReplayAnimatedLogoOnlyPreview);
-        _previewLogoOnlyButton.Height = 32; _previewLogoOnlyButton.MinHeight = 32; _previewLogoOnlyButton.Padding = new Thickness(11, 0, 11, 0);
-        _previewLogoOnlyButton.Margin = new Thickness(0, 0, 6, 4);
+        _previewLogoOnlyButton.Height = 30; _previewLogoOnlyButton.MinHeight = 30; _previewLogoOnlyButton.Padding = new Thickness(11, 0, 11, 0);
+        _previewLogoOnlyButton.Margin = new Thickness(0, 0, 6, 2);
         _previewLogoOnlyButton.Visibility = Visibility.Collapsed;
         var settledButton = StudioButton("■ Ver final", "PreviewAnimatedLogoSettled", ShowSettledPreview);
-        settledButton.Height = 32; settledButton.MinHeight = 32; settledButton.Padding = new Thickness(11, 0, 11, 0);
-        settledButton.Margin = new Thickness(0, 0, 6, 4);
+        settledButton.Height = 30; settledButton.MinHeight = 30; settledButton.Padding = new Thickness(11, 0, 11, 0);
+        settledButton.Margin = new Thickness(0, 0, 6, 2);
         var exitButton = StudioButton("▶ Salida", "PreviewAnimatedLogoExit", ReplayAnimatedExitPreview);
-        exitButton.Height = 32; exitButton.MinHeight = 32; exitButton.Padding = new Thickness(11, 0, 11, 0);
-        exitButton.Margin = new Thickness(0, 0, 6, 4);
+        exitButton.Height = 30; exitButton.MinHeight = 30; exitButton.Padding = new Thickness(11, 0, 11, 0);
+        exitButton.Margin = new Thickness(0, 0, 6, 2);
         _rearmPhraseButton = StudioButton("↺ Armar frase de nuevo", "ResetPhraseMorphOnce", () =>
         {
             ResetPhraseOnceRequested = true;
@@ -341,8 +341,8 @@ public sealed class LogoSettingsDialog : Window
             SetInlineStatus("Frase lista: volverá a reproducirse en la próxima proyección del logo.", isError: false);
             ReplayAnimatedPreview();
         });
-        _rearmPhraseButton.Height = 32; _rearmPhraseButton.MinHeight = 32; _rearmPhraseButton.Padding = new Thickness(11, 0, 11, 0);
-        _rearmPhraseButton.Margin = new Thickness(0, 0, 0, 4);
+        _rearmPhraseButton.Height = 30; _rearmPhraseButton.MinHeight = 30; _rearmPhraseButton.Padding = new Thickness(11, 0, 11, 0);
+        _rearmPhraseButton.Margin = new Thickness(0, 0, 0, 2);
         _rearmPhraseButton.Visibility = Visibility.Collapsed;
         previewButtons.Children.Add(replayButton);
         previewButtons.Children.Add(_previewLogoOnlyButton);
@@ -352,11 +352,11 @@ public sealed class LogoSettingsDialog : Window
         previewCardStack.Children.Add(previewButtons);
 
         var previewHint = Text("Entra y sale sin fondo sobre la escena en vivo.", 11.5, Muted);
-        previewHint.Margin = new Thickness(0, 2, 0, 0);
+        previewHint.Margin = new Thickness(0, 1, 0, 0);
         previewCardStack.Children.Add(previewHint);
 
-        var previewCard = StudioCard(previewCardStack, 12);
-        previewCard.Margin = new Thickness(0, 0, 0, 10);
+        var previewCard = StudioCard(previewCardStack, 10);
+        previewCard.Margin = new Thickness(0, 0, 0, 8);
         leftColumn.Children.Add(previewCard);
 
         // Styles list card (fills remaining left column height with its own scroll)
@@ -364,7 +364,7 @@ public sealed class LogoSettingsDialog : Window
         stylesCardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         stylesCardGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var stylesHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var stylesHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         _restoreHiddenStylesButton = StudioButton("Restaurar ocultos", "RestoreHiddenLogoStyles", RestoreHiddenStylesClick);
         _restoreHiddenStylesButton.Height = 28; _restoreHiddenStylesButton.MinHeight = 28;
         _restoreHiddenStylesButton.Padding = new Thickness(10, 0, 10, 0);
@@ -391,7 +391,8 @@ public sealed class LogoSettingsDialog : Window
         Grid.SetRow(stylesScroll, 1);
         stylesCardGrid.Children.Add(stylesScroll);
 
-        var stylesCard = StudioCard(stylesCardGrid, 14);
+        var stylesCard = StudioCard(stylesCardGrid, 12);
+        stylesCard.MinHeight = 260;
         Grid.SetRow(stylesCard, 1);
         leftColumn.Children.Add(stylesCard);
         _animatedGroup.Children.Add(leftColumn);
@@ -595,7 +596,7 @@ public sealed class LogoSettingsDialog : Window
         {
             var currentStyle = style;
             var styleId = currentStyle.Id;
-            var rowGrid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            var rowGrid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -633,8 +634,8 @@ public sealed class LogoSettingsDialog : Window
                 Name = "LogoStyle_" + SanitizeControlName(styleId),
                 Content = rowContent,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(11, 7, 10, 7),
-                MinHeight = 34,
+                Padding = new Thickness(10, 5, 10, 5),
+                MinHeight = 31,
                 BorderThickness = new Thickness(1)
             };
             selectBtn.SetResourceReference(StyleProperty, "EditorButton");
@@ -653,9 +654,9 @@ public sealed class LogoSettingsDialog : Window
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = HorizontalAlignment.Center
                 },
-                Width = 34,
-                Height = 34,
-                MinHeight = 34,
+                Width = 31,
+                Height = 31,
+                MinHeight = 31,
                 Padding = new Thickness(0),
                 Margin = new Thickness(6, 0, 0, 0),
                 Background = Brush("#361E24"),

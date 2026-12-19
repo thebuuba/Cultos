@@ -10,7 +10,7 @@
     <RootNamespace>Culto.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/CultoStudio.ico</ApplicationIcon>
-    <Version>0.52.0-luxon</Version>
+    <Version>0.53.0-luxon</Version>
     <Authors>Luxon</Authors>
     <Product>Luxon</Product>
     <AssemblyTitle>Luxon</AssemblyTitle>

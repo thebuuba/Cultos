@@ -17,6 +17,7 @@ public partial class MainWindow
     private void ProjectPreparedCore(bool activate, bool preserve = false, bool resolveYouTube = true)
     {
         if (resolveYouTube && TryHandlePreparedScene(activate, preserve, out _)) return;
+        CancelPendingPowerPointLaunch();
         _preserveAudioForNextCue = false;
         var cue = _session.Prepared;
         if (cue is null) { SetStatus("Selecciona primero un contenido para preparar."); return; }
@@ -26,6 +27,12 @@ public partial class MainWindow
             if (cue.YouTubeUrl is not null && (cue.Capture is null || _preparedYouTubeLink is not { } prepared
                 || prepared.Id != cue.Id || prepared.YouTubeUrl != cue.YouTubeUrl || prepared.Capture != cue.Capture))
             { _ = ProjectYouTubeLinkAsync(cue, activate, preserve); return; }
+        }
+        if (IsOfrenda30Cue(cue) && !IsOfrenda30LiveOnAir)
+        {
+            var liveOfrenda = CreateOfrenda30LiveCue(_ofrendaPreparedSlideIndex, preserveId: cue.Id);
+            _session.Prepare(liveOfrenda);
+            cue = liveOfrenda;
         }
         if (!CheckMedia(cue)) return;
         if (cue.Clock?.Overlay == true && ClockOverlayBlockedByPowerPoint)
@@ -42,6 +49,11 @@ public partial class MainWindow
         }
         _clockOverlayOrderCursor = null;
         if (cue.Clock is not null) { _output!.SetClockOverlay(null); _activeClockOverlayCue = null; }
+        if (cue.Kind == CueKind.PowerPoint && !HasReadyPowerPointForCue(cue))
+        {
+            _ = ProjectPowerPointColdAsync(cue, activate, preserve);
+            return;
+        }
         if (!PreparePowerPointOutput(cue)) return;
         _preserveAudioForBackdrop = false;
         _preserveAudioForNextCue = preserve;
@@ -52,6 +64,12 @@ public partial class MainWindow
         _independentScenePreview = false;
         _previewAnimatedLogo = false;
         _preparedScene = null;
+        if (cue.Kind == CueKind.WindowCapture && cue.Capture is not null)
+        {
+            _preview.StageWindowCaptureForHandoff(cue.Capture);
+            UpdateBrowserCaptureCompatibility();
+            EnsureCapturedBrowsersBehindConsole();
+        }
         _session.GoLive();
         ShowLiveCue();
         SchedulePlayedSearchReset(cue);
@@ -86,6 +104,15 @@ public partial class MainWindow
         }
         if (cue.ProgramTitle is { } program && !ProgramTitleAvailable(program))
         { SetStatus("Completa el tema y el propósito con una imagen disponible o texto. Edita la escena.", true); return false; }
+        if (cue.ImagePages is { Count: > 0 } imagePages)
+        {
+            var missing = imagePages.FirstOrDefault(path => string.IsNullOrWhiteSpace(path) || !File.Exists(path));
+            if (missing is not null)
+            {
+                SetStatus("Falta una imagen en «" + cue.Title + "»: " + Path.GetFileName(missing) + ". Edita la escena.", true);
+                return false;
+            }
+        }
         if (cue.Kind == CueKind.BrowserSource)
         {
             try
@@ -108,6 +135,7 @@ public partial class MainWindow
             { SetStatus("Captura: " + error.Message, true); return false; }
         }
         if (cue.Kind is not (CueKind.Image or CueKind.Video or CueKind.Audio or CueKind.PowerPoint)) return true;
+        if (cue.Kind == CueKind.Image && ProjectionSurface.IsMemoryImage(cue.FilePath)) return true;
         try
         {
             if (string.IsNullOrWhiteSpace(cue.FilePath) || !File.Exists(cue.FilePath))
@@ -234,7 +262,11 @@ public partial class MainWindow
         _activeVideoListItem = null;
         StopLogo();
         ClearLiveLogoState();
+        CancelPendingPowerPointLaunch(waitForInFlight: true);
+        DisposeWarmPowerPoint(waitForInFlight: true);
         StopPowerPointOutput();
+        ProjectionSurface.ClearStagedWindowCaptureHandoff();
+        ObsWindowCaptureClient.DisposeStandby();
         CloseExternalOutput();
         LiveMonitor.SetLocalSource(null);
         PreviewLiveMonitor.SetLocalSource(null);
@@ -275,11 +307,19 @@ public partial class MainWindow
         if (_output is null || _session.Live is null && clockCursor is null) { SetStatus("Proyecta primero un elemento del culto."); return; }
         _workspace.Plan.Items = _plan.ToList();
         var index = _plan.ToList().FindIndex(c => c.Id == (clockCursor?.CueId ?? _session.Live?.Id));
-        if (clockCursor is null && _session.Live?.ProgramTitle is not null)
+        var steppedMultiPage = false;
+        if (clockCursor is null && _session.Live?.HasMultiplePages == true)
         {
             if (!CheckMedia(_session.Live)) return;
-            if (!_session.MoveProgramTitle(delta)) { SetStatus("El título del programa tiene dos pantallas: Tema y Propósito."); return; }
+            if (!_session.MoveProgramTitle(delta))
+            {
+                SetStatus(_session.Live.ProgramTitle is not null
+                    ? "El título del programa tiene dos pantallas: Tema y Propósito."
+                    : "Has llegado al límite de imágenes de esta escena.");
+                return;
+            }
             _preparedReading = null; _liveReading = null;
+            steppedMultiPage = true;
         }
         else if (index >= 0)
         {
@@ -287,7 +327,7 @@ public partial class MainWindow
             while (nextIndex >= 0 && nextIndex < _plan.Count && _plan[nextIndex].Kind == CueKind.Note)
                 nextIndex += Math.Sign(delta);
             if (nextIndex < 0 || nextIndex >= _plan.Count) { SetStatus("Has llegado al límite del orden de culto."); return; }
-            if (_plan[nextIndex].YouTubeUrl is not null || _plan[nextIndex].Clock is not null || clockCursor is not null)
+            if (_plan[nextIndex].YouTubeUrl is not null || _plan[nextIndex].Clock is not null || _plan[nextIndex].Kind == CueKind.PowerPoint || clockCursor is not null)
             {
                 _preparedReading = null; _liveReading = null;
                 PrepareCue(_plan[nextIndex]); ProjectPreparedWithoutActivation(); return;
@@ -311,7 +351,10 @@ public partial class MainWindow
         }
         else { SetStatus("Este contenido no pertenece al orden. Prepara el siguiente y pulsa Proyectar."); return; }
         _preparedBibleStyleChanged = false;
-        ShowLiveCue(); _isPaused = false;
+        if (steppedMultiPage && _workspace.SceneTiles.FirstOrDefault(s => s.Cue?.Id == _session.Live?.Id) is { } multiPageScene)
+            WithSceneTransition(multiPageScene, ShowLiveCue);
+        else ShowLiveCue();
+        _isPaused = false;
         RenderPreparedPreview();
         UpdateSessionLabels();
         SetStatus("En pantalla: " + _session.Live!.Title);

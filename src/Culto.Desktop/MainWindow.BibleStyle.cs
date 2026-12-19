@@ -72,38 +72,43 @@ public partial class MainWindow
         QueueLiveCue();
     }
 
-    private void ShowLiveCueCore(TransitionOptions transitions, BibleVisualStyle bibleStyle, bool useSeparateBibleEntry = false)
+    private void ShowLiveCueCore(TransitionOptions transitions, BibleVisualStyle bibleStyle, bool useSeparateBibleEntry = false, Action? onPresented = null)
     {
-        if (_output is null) return;
+        if (_output is null) { onPresented?.Invoke(); return; }
         var preserve = _preserveAudioForNextCue;
         _preserveAudioForNextCue = false;
         var pendingStart = _pendingLiveStartTimeSeconds;
         _pendingLiveStartTimeSeconds = null;
         var cue = ApplyPendingStartTime(EnrichBiblePageContext(WithYouTubeLayout(_session.Live)), pendingStart);
-        _output.BibleStyle = bibleStyle;
-        _output.Transitions = transitions;
-        _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
-        _output.BackgroundImagePath = CurrentBackgroundPath;
-        _output.LogoOptions = ActiveLiveLogoOptions;
-        ParkPowerPointOutput();
-        if (cue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame) cue = frame;
-        if (_session.IsTextHidden && !_session.IsBlackout && _logoSlides.IsRunning)
+        BeginParkPowerPointOutput(() =>
         {
-            if (_preserveAudioForBackdrop) _output.TransitionVisual(cue, false, true);
-            else _output.TransitionToBackdrop(cue, false, true);
-            _logoAwaitingOutput = false;
-        }
-        else if (_session.IsBlackout || _session.IsTextHidden)
-        {
-            if (_preserveAudioForBackdrop) _output.TransitionVisual(cue, _session.IsBlackout, _session.IsTextHidden);
-            else _output.ShowCue(cue, _session.IsBlackout, _session.IsTextHidden);
-        }
-        else if (cue is not null && preserve)
-        {
-            _output.TransitionVisual(cue);
-        }
-        else if (cue is not null) _output.TransitionTo(cue);
-        else _output.ShowCue(cue);
-        if (_session.Live?.Kind == CueKind.PowerPoint) ShowPowerPointOutput();
+            if (_closing || _output is null) return;
+            _output.BibleStyle = bibleStyle;
+            _output.Transitions = transitions;
+            _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
+            _output.BackgroundImagePath = CurrentBackgroundPath;
+            _output.LogoOptions = ActiveLiveLogoOptions;
+            var resolvedCue = cue;
+            if (resolvedCue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame) resolvedCue = frame;
+            if (_session.IsTextHidden && !_session.IsBlackout && _logoSlides.IsRunning)
+            {
+                if (_preserveAudioForBackdrop) _output.TransitionVisual(resolvedCue, false, true);
+                else _output.TransitionToBackdrop(resolvedCue, false, true);
+                _logoAwaitingOutput = false;
+            }
+            else if (_session.IsBlackout || _session.IsTextHidden)
+            {
+                if (_preserveAudioForBackdrop) _output.TransitionVisual(resolvedCue, _session.IsBlackout, _session.IsTextHidden);
+                else _output.ShowCue(resolvedCue, _session.IsBlackout, _session.IsTextHidden);
+            }
+            else if (resolvedCue is not null && preserve)
+            {
+                _output.TransitionVisual(resolvedCue);
+            }
+            else if (resolvedCue is not null) _output.TransitionTo(resolvedCue);
+            else _output.ShowCue(resolvedCue);
+            if (_session.Live?.Kind == CueKind.PowerPoint) ShowPowerPointOutput();
+            onPresented?.Invoke();
+        });
     }
 }

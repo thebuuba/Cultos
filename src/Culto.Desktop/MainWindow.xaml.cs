@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeWorkspacePaneStyle();
         PowerPointPanel.IsVisibleChanged += PowerPointPanelVisibilityChanged;
         InitializeWorkspaceHeader();
         InitializeBibleReferenceInput();
@@ -103,6 +104,7 @@ public partial class MainWindow : Window
         PlanNameBox.Text = _workspace.Plan.Name;
         VolumeSlider.Value = _workspace.Volume;
         LoopCheck.IsChecked = _workspace.Loop;
+        UpdateAutoLogoAfterVideoUi();
         _preview = new ProjectionSurface(preview: true) { BibleStyle = _workspace.BibleStyle.Normalize() };
         _preview.PlaybackError += message => Dispatcher.BeginInvoke(() => SetStatus(message, true));
         PreviewHost.Content = _preview;
@@ -112,6 +114,7 @@ public partial class MainWindow : Window
         _session.Changed += UpdateSessionLabels;
         _ready = true;
         InitializeNotes();
+        InitializeOfrenda30();
         RefreshVideoLists();
         InitializeYouTube();
         InitializeScenes();
@@ -160,16 +163,41 @@ public partial class MainWindow : Window
         SetStatus(cue.Kind == CueKind.Note ? $"Nota privada: {cue.Title}" : $"Vista previa: {cue.Title}");
     }
 
+    private static string FormatMultiPageLabel(Cue? cue)
+    {
+        if (cue is null || !cue.HasMultiplePages) return "";
+        if (cue.ProgramTitle is not null)
+            return cue.ProgramTitlePage == 1 ? "2 / 2 · Propósito" : "1 / 2 · Tema";
+        if (cue.ImagePages is { Count: > 1 } pages)
+        {
+            var index = Math.Clamp(cue.ProgramTitlePage, 0, pages.Count - 1);
+            var name = Path.GetFileNameWithoutExtension(pages[index]);
+            return string.IsNullOrWhiteSpace(name) ? $"{index + 1} / {pages.Count}" : $"{index + 1} / {pages.Count} · {name}";
+        }
+        return "";
+    }
+
+    private void UpdatePreviewPagesControls()
+    {
+        var prepared = _session.Prepared;
+        var multiPagePreview = prepared?.HasMultiplePages == true && !PreviewFollowsOutput;
+        PreviewPagesControls.Visibility = multiPagePreview ? Visibility.Visible : Visibility.Collapsed;
+        PreviewPagePrevious.IsEnabled = multiPagePreview && prepared!.ProgramTitlePage > 0;
+        PreviewPageNext.IsEnabled = multiPagePreview && prepared!.ProgramTitlePage < prepared.PageCount - 1;
+        PreviewPageText.Text = multiPagePreview ? FormatMultiPageLabel(prepared) : "";
+    }
+
     private void UpdateSessionLabels()
     {
         SyncLogoPlayback();
         PreparedTitleText.Text = _session.Prepared?.Title ?? "Sin contenido";
         var live = _output is null ? null : _session.Live;
-        var programTitle = live?.ProgramTitle is not null && !_session.IsBlackout && !_session.IsTextHidden;
+        var programTitle = live?.HasMultiplePages == true && !_session.IsBlackout && !_session.IsTextHidden;
         ProgramTitleControls.Visibility = programTitle ? Visibility.Visible : Visibility.Collapsed;
         ProgramTitlePrevious.IsEnabled = programTitle && live!.ProgramTitlePage > 0;
-        ProgramTitleNext.IsEnabled = programTitle && live!.ProgramTitlePage == 0;
-        ProgramTitlePageText.Text = live?.ProgramTitlePage == 1 ? "2/2 · Propósito" : "1/2 · Tema";
+        ProgramTitleNext.IsEnabled = programTitle && live!.ProgramTitlePage < live.PageCount - 1;
+        ProgramTitlePageText.Text = programTitle ? FormatMultiPageLabel(live) : "";
+        UpdatePreviewPagesControls();
         UpdateOutputSwitchLabel();
         if (_outputWindow is null) OutputStatusText.Text = _output is null ? "HDMI apagado" : "Solo en esta PC · HDMI apagado";
         LiveTitleText.Text = _output is not null && _session.IsTextHidden && !_session.IsBlackout ? "Logo" : live?.Title ?? "Sin contenido";
@@ -193,6 +221,7 @@ public partial class MainWindow : Window
         BlackoutButton.ToolTip = _session.IsBlackout ? "Restaurar contenido" : "Fondo negro";
         ChurchBackgroundButton.ToolTip = "Logo";
         UpdateSceneActiveStates();
+        UpdatePresenterContextCache();
         UpdateNoteProjectionButton();
         RefreshSceneChoices();
         UpdateUsabilityState();
@@ -288,6 +317,7 @@ public partial class MainWindow : Window
         catch (Exception) { /* Continue releasing media even if local bridge cleanup fails. */ }
         _bibleSearchTimer?.Stop();
         DisposeLibraryFolders();
+        DisposeOfrenda30();
         try { if (_remote is not null) await _remote.DisposeAsync(); }
         catch (Exception) { /* Closing must still release the native media players. */ }
         DisposeYouTube();
@@ -295,6 +325,9 @@ public partial class MainWindow : Window
         _previewViewer?.Close();
         _clockPanelWindow?.Close();
         CloseOutput();
+        ProjectionSurface.ClearStagedWindowCaptureHandoff();
+        ObsWindowCaptureClient.DisposeStandby();
+        PowerPointStaWorker.Shutdown();
         _preview?.Dispose();
         PreviewLiveMonitor.Dispose();
         LiveMonitor.Dispose();

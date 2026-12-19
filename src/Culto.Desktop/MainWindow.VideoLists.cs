@@ -5,6 +5,7 @@ using System.Diagnostics;
 using AvalonDock.Layout;
 using Culto.Core;
 using Culto.Desktop.Dialogs;
+using Culto.Desktop.Services;
 using Microsoft.Win32;
 
 namespace Culto.Desktop;
@@ -336,31 +337,269 @@ public partial class MainWindow
         }
         _videoListPlayback.Observe(_session.Live?.Id);
         if(_videoListPlayback.ListId is null && _videoListAfter.IsChecked==true)_videoListAfter.IsChecked=false;
+        WarmAutoLogoIfVideoLive();
     }
+
+    private string CurrentAutoAfterVideoTarget =>
+        VideoEndBehavior.NormalizeTarget(_workspace.AutoAfterVideoTarget, _workspace.AutoLogoAfterVideoVaried);
+
+    private IReadOnlyList<SceneTile> EligibleAutoAfterVideoScenes() =>
+        _workspace.SceneTiles
+            .Where(scene => scene.Action is "program" or "image" or "scene" or "cue"
+                && scene.Cue?.Kind is not (CueKind.Video or CueKind.Audio or CueKind.Note))
+            .ToArray();
+
+    private (string Target, string Label, SceneTile? Scene) ResolveAutoAfterVideoSelection()
+    {
+        var rawTarget = CurrentAutoAfterVideoTarget;
+        if (VideoEndBehavior.ParseTargetSceneId(rawTarget) is { } sceneId)
+        {
+            var match = EligibleAutoAfterVideoScenes()
+                .FirstOrDefault(s => string.Equals(s.Id, sceneId, StringComparison.Ordinal));
+            if (match is not null)
+                return (VideoEndBehavior.ForScene(match.Id), match.AccessibleName, match);
+        }
+        if (string.Equals(rawTarget, VideoEndBehavior.TargetVariedLogo, StringComparison.OrdinalIgnoreCase))
+            return (VideoEndBehavior.TargetVariedLogo, "Logos variados", null);
+        return (VideoEndBehavior.TargetLogo, "Logo", null);
+    }
+
+    private void WarmAutoLogoIfVideoLive()
+    {
+        if (!_workspace.AutoLogoAfterVideo || _output is null || _session.IsBlackout || _session.IsTextHidden)
+            return;
+        if (_session.Live is not { Kind: CueKind.Video or CueKind.Audio } || _output.Loop)
+            return;
+        var selection = ResolveAutoAfterVideoSelection();
+        if (selection.Scene is not null) return;
+        var targetOptions = ConfiguredLogoOptions(selection.Target == VideoEndBehavior.TargetVariedLogo);
+        if (targetOptions.IsAnimated)
+            _output.LogoOptions = targetOptions;
+    }
+
+    private void FinishLiveVideo(VideoEndOutcome outcome)
+    {
+        _activeVideoListItem = null;
+        if (outcome == VideoEndOutcome.Scene)
+        {
+            var selection = ResolveAutoAfterVideoSelection();
+            if (selection.Scene is { } tile)
+            {
+                var previous = _handlingStreamDeck;
+                _handlingStreamDeck = true;
+                try
+                {
+                    var result = ExecuteRemoteSceneMode(tile.Id, preserve: false);
+                    if (result.Success)
+                    {
+                        SetStatus($"Al terminar el medio → {tile.AccessibleName}.");
+                        return;
+                    }
+                }
+                finally { _handlingStreamDeck = previous; }
+            }
+            if (ShowLogo()) return;
+        }
+        else if (outcome is VideoEndOutcome.Logo or VideoEndOutcome.VariedLogo)
+        {
+            bool shown = outcome == VideoEndOutcome.VariedLogo ? ShowVariedLogo() : ShowLogo();
+            if (shown) return;
+        }
+        _session.ShowBlackout();
+        ApplyBackdropTransition();
+    }
+
     private void AdvanceVideoListIfEnded()
     {
-        if(_output is null || !_output.HasEnded || _output.IsTransitioning || _session.IsBlackout || _session.IsTextHidden
-            || _session.Live is not {Kind:CueKind.Video} live || _output.DisplayedCue?.Id!=live.Id)return;
-        var list=_workspace.VideoCollections.FirstOrDefault(s=>s.Id==_videoListPlayback.ListId);
-        var endedFromList = list is not null && list.Items.Any(c => c.Id == live.Id)
+        var live = _session.Live;
+        bool isLiveVideo = live is { Kind: CueKind.Video } && _output?.DisplayedCue?.Id == live.Id;
+        bool isLiveStandaloneAudio = live is { Kind: CueKind.Audio } && _workspace.AutoLogoAfterVideo
+            && _output?.DisplayedCue?.Id == live.Id && _output?.HasBackgroundMedia != true;
+        var target = ResolveAutoAfterVideoSelection().Target;
+        var preCheck = VideoEndBehavior.Decide(
+            hasEnded: _output?.HasEnded == true,
+            isTransitioning: _output?.IsTransitioning == true,
+            isLooping: _output?.Loop == true,
+            isBlackout: _session.IsBlackout,
+            isTextHidden: _session.IsTextHidden,
+            isLiveVideo: isLiveVideo || isLiveStandaloneAudio,
+            hasNextInList: false,
+            autoAfterVideoEnabled: _workspace.AutoLogoAfterVideo,
+            autoTarget: target);
+        if (preCheck == VideoEndOutcome.Ignore) return;
+
+        var liveCue = _session.Live!;
+        var list = isLiveVideo ? _workspace.VideoCollections.FirstOrDefault(s => s.Id == _videoListPlayback.ListId) : null;
+        var endedFromList = list is not null && list.Items.Any(c => c.Id == liveCue.Id)
             ? list.Id
-            : _activeVideoListItem is { } active && active.CueId == live.Id ? active.ListId : (Guid?)null;
-        var next=_videoListPlayback.Complete(live.Id,list);
-        if (endedFromList is { } playedListId) MarkVideoListItemPlayed(playedListId, live.Id);
-        if(next is null)
+            : _activeVideoListItem is { } active && active.CueId == liveCue.Id ? active.ListId : (Guid?)null;
+        var next = isLiveVideo ? _videoListPlayback.Complete(liveCue.Id, list) : null;
+        if (endedFromList is { } playedListId) MarkVideoListItemPlayed(playedListId, liveCue.Id);
+
+        var outcome = VideoEndBehavior.Decide(
+            hasEnded: true,
+            isTransitioning: false,
+            isLooping: false,
+            isBlackout: false,
+            isTextHidden: false,
+            isLiveVideo: true,
+            hasNextInList: next is not null,
+            autoAfterVideoEnabled: _workspace.AutoLogoAfterVideo,
+            autoTarget: target);
+
+        if (outcome != VideoEndOutcome.PlayNext)
         {
-            _activeVideoListItem = null;
-            _session.ShowBlackout();
-            ApplyBackdropTransition();
+            FinishLiveVideo(outcome);
             return;
         }
+
         // Clearing the one-shot option must not cancel the newly armed list.
-        var listId=_videoListPlayback.ListId!.Value;
-        ClearPlayedVideoListItem(listId, next.Id);
+        var listId = _videoListPlayback.ListId!.Value;
+        ClearPlayedVideoListItem(listId, next!.Id);
         _activeVideoListItem = (listId, next.Id);
-        _videoListAfter.IsChecked=false; _videoListPlayback.Start(listId,next.Id);
-        if(!CheckMedia(next)){_videoListPlayback.Cancel(); _activeVideoListItem = null; return;}
+        _videoListAfter.IsChecked = false; _videoListPlayback.Start(listId, next.Id);
+        if (!CheckMedia(next))
+        {
+            _videoListPlayback.Cancel();
+            var fallback = VideoEndBehavior.Decide(
+                hasEnded: true, isTransitioning: false, isLooping: false,
+                isBlackout: false, isTextHidden: false, isLiveVideo: true,
+                hasNextInList: false,
+                autoAfterVideoEnabled: _workspace.AutoLogoAfterVideo,
+                autoTarget: target);
+            FinishLiveVideo(fallback);
+            return;
+        }
         PrepareCue(next); ProjectPrepared();
+    }
+
+    private void PopulateAutoAfterVideoMenu()
+    {
+        if (AutoLogoAfterVideoPill?.ContextMenu is not { } menu) return;
+        var selection = ResolveAutoAfterVideoSelection();
+        menu.Items.Clear();
+
+        var logoItem = new MenuItem
+        {
+            Header = "Logo",
+            IsCheckable = true,
+            IsChecked = selection.Target == VideoEndBehavior.TargetLogo
+        };
+        logoItem.Click += (_, _) => SetAutoAfterVideoTarget(VideoEndBehavior.TargetLogo);
+        menu.Items.Add(logoItem);
+
+        var variedItem = new MenuItem
+        {
+            Header = "Logos variados",
+            IsCheckable = true,
+            IsChecked = selection.Target == VideoEndBehavior.TargetVariedLogo
+        };
+        variedItem.Click += (_, _) => SetAutoAfterVideoTarget(VideoEndBehavior.TargetVariedLogo);
+        menu.Items.Add(variedItem);
+
+        var scenes = EligibleAutoAfterVideoScenes();
+        if (scenes.Count > 0)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var tile in scenes)
+            {
+                var tileTarget = VideoEndBehavior.ForScene(tile.Id);
+                var label = tile.Action == "program" && !tile.AccessibleName.Contains("título", StringComparison.OrdinalIgnoreCase)
+                    ? tile.AccessibleName + " (Título)"
+                    : tile.AccessibleName;
+                var sceneItem = new MenuItem
+                {
+                    Header = label,
+                    IsCheckable = true,
+                    IsChecked = string.Equals(selection.Target, tileTarget, StringComparison.Ordinal)
+                };
+                sceneItem.Click += (_, _) => SetAutoAfterVideoTarget(tileTarget);
+                menu.Items.Add(sceneItem);
+            }
+        }
+    }
+
+    private void UpdateAutoLogoAfterVideoUi()
+    {
+        if (AutoLogoAfterVideoToggle is null) return;
+        bool enabled = _workspace.AutoLogoAfterVideo;
+        var selection = ResolveAutoAfterVideoSelection();
+        string targetLabel = selection.Label;
+        string stateLabel = enabled ? "activado" : "desactivado";
+        string tip = $"Al terminar un video/medio → {targetLabel} ({stateLabel}). Clic en el punto para activar/desactivar (apagado va a fondo negro); flecha o clic derecho para elegir destino.";
+
+        AutoLogoAfterVideoToggle.IsChecked = enabled;
+        AutoLogoAfterVideoToggle.ToolTip = tip;
+        System.Windows.Automation.AutomationProperties.SetName(AutoLogoAfterVideoToggle, $"Auto transición al terminar video: {targetLabel} ({stateLabel})");
+
+        if (AutoLogoAfterVideoDot is not null)
+        {
+            AutoLogoAfterVideoDot.Fill = !enabled
+                ? (System.Windows.Media.Brush)FindResource("MutedBrush")
+                : selection.Scene is not null
+                    ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B))
+                    : selection.Target == VideoEndBehavior.TargetVariedLogo
+                        ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x43, 0xD9, 0xBE))
+                        : (System.Windows.Media.Brush)FindResource("ActionBrush");
+        }
+        if (AutoLogoAfterVideoTargetButton is not null)
+        {
+            AutoLogoAfterVideoTargetButton.ToolTip = $"Destino al terminar video: {targetLabel}";
+            System.Windows.Automation.AutomationProperties.SetName(AutoLogoAfterVideoTargetButton, $"Elegir destino al terminar video ({targetLabel})");
+        }
+        PopulateAutoAfterVideoMenu();
+    }
+
+    private void AutoLogoAfterVideoToggleClick(object sender, RoutedEventArgs e)
+    {
+        _workspace.AutoLogoAfterVideo = AutoLogoAfterVideoToggle.IsChecked == true;
+        UpdateAutoLogoAfterVideoUi();
+        WarmAutoLogoIfVideoLive();
+        SaveWorkspace();
+        string targetLabel = ResolveAutoAfterVideoSelection().Label;
+        SetStatus(_workspace.AutoLogoAfterVideo
+            ? $"Al terminar un video/medio: transición automática a {targetLabel}."
+            : "Transición automática al terminar video desactivada (irá a fondo negro).");
+    }
+
+    private void AutoLogoAfterVideoTargetClick(object sender, RoutedEventArgs e)
+    {
+        if (AutoLogoAfterVideoPill?.ContextMenu is { } menu)
+        {
+            UpdateAutoLogoAfterVideoUi();
+            menu.PlacementTarget = AutoLogoAfterVideoPill;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void AutoLogoAfterVideoRightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (AutoLogoAfterVideoPill?.ContextMenu is { } menu)
+        {
+            e.Handled = true;
+            UpdateAutoLogoAfterVideoUi();
+            menu.PlacementTarget = AutoLogoAfterVideoPill;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void AutoLogoAfterVideoSelectLogoClick(object sender, RoutedEventArgs e) => SetAutoAfterVideoTarget(VideoEndBehavior.TargetLogo);
+
+    private void AutoLogoAfterVideoSelectVariedClick(object sender, RoutedEventArgs e) => SetAutoAfterVideoTarget(VideoEndBehavior.TargetVariedLogo);
+
+    private void SetAutoAfterVideoTarget(string target)
+    {
+        _workspace.AutoAfterVideoTarget = target;
+        _workspace.AutoLogoAfterVideoVaried = string.Equals(target, VideoEndBehavior.TargetVariedLogo, StringComparison.OrdinalIgnoreCase);
+        UpdateAutoLogoAfterVideoUi();
+        WarmAutoLogoIfVideoLive();
+        SaveWorkspace();
+        string targetLabel = ResolveAutoAfterVideoSelection().Label;
+        SetStatus(_workspace.AutoLogoAfterVideo
+            ? $"Al terminar un video/medio: transición automática a {targetLabel}."
+            : $"Destino al terminar video guardado: {targetLabel} (desactivado).");
     }
 
     private SavedSet FindOrCreateWorkingVideoQueue()

@@ -115,7 +115,7 @@ try {
             installerUrl = "https://github.com/$($channel.repository)/releases/download/v$version/$([IO.Path]::GetFileName($package))"
             sha256 = $digest
             size = (Get-Item -LiteralPath $package).Length
-            notes = "Luxon v${version}: identidad Luxon, optimización de fluidez a 60 FPS, seguridad en mando móvil/paquetes y accesibilidad WCAG 2.1."
+            notes = "Luxon v${version}: captura de YouTube m$([char]0x00E1)s r$([char]0x00E1)pida y autorrecuperable tras Logo, PowerPoint fluido sin parpadeo al salir, control USB en hilo dedicado, escenas multip$([char]0x00E1)gina y destinos ampliados al terminar video."
         } | ConvertTo-Json
         [IO.File]::WriteAllText((Join-Path $output 'update.json'), $updateManifest, [Text.UTF8Encoding]::new($false))
     }

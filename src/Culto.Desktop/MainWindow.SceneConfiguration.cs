@@ -83,13 +83,15 @@ public partial class MainWindow
         _workspace.SceneTiles = scenes;
         if (!SaveWorkspace()) { _workspace.SceneTiles = previous; return false; }
         _sceneTileSignature = null; RefreshConfiguredScenes();
+        UpdateAutoLogoAfterVideoUi();
         return true;
     }
 
     private bool SaveSceneTile(SceneTile scene)
     {
         var previous = _workspace.SceneTiles.FirstOrDefault(item => item.Id == scene.Id);
-        var refreshLive = previous?.Cue?.ProgramTitle is not null && scene.Cue?.ProgramTitle is not null
+        var refreshLive = (previous?.Cue?.HasMultiplePages == true || scene.Cue?.HasMultiplePages == true)
+            && previous?.Cue is not null
             && _session.Live?.Id == previous.Cue.Id && !_session.IsBlackout && !_session.IsTextHidden;
         var refreshPreview = previous?.Cue is not null && _session.Prepared?.Id == previous.Cue.Id;
         var scenes = _workspace.SceneTiles.ToList();
@@ -99,9 +101,10 @@ public partial class MainWindow
         if (scene.Cue is { } edited && (refreshLive || refreshPreview))
         {
             var cue = CopyCue(edited);
-            cue.ProgramTitlePage = refreshLive ? _session.Live!.ProgramTitlePage : _session.Prepared!.ProgramTitlePage;
+            var rawPage = refreshLive ? _session.Live!.ProgramTitlePage : _session.Prepared!.ProgramTitlePage;
+            cue.ProgramTitlePage = Math.Clamp(rawPage, 0, Math.Max(0, edited.PageCount - 1));
             PrepareCue(cue);
-            if (refreshLive) ProjectPrepared();
+            if (refreshLive) WithSceneTransition(scene, ProjectPrepared);
         }
         SetStatus("Escena guardada: " + scene.AccessibleName); return true;
     }
@@ -143,7 +146,8 @@ public partial class MainWindow
                 button.PreviewMouseLeftButtonDown -= ConfiguredSceneMouseDown;
                 button.PreviewMouseLeftButtonDown += ConfiguredSceneMouseDown;
                 button.Tag = scene.Id; button.Background = SceneTileVisual.Background(scene.Color); button.Foreground = SceneTileVisual.Ink(scene.Color);
-                button.Content = SceneTileVisual.Content(scene); button.ToolTip = scene.AccessibleName + "\nUn clic: vista previa. Doble clic: programa.\nClic derecho: editar, duplicar, mover o eliminar";
+                var galleryNote = scene.Cue?.ImagePages is { Count: > 1 } pages ? $" ({pages.Count} imágenes)" : "";
+                button.Content = SceneTileVisual.Content(scene); button.ToolTip = scene.AccessibleName + galleryNote + "\nUn clic: vista previa. Doble clic: programa.\nClic derecho: editar, duplicar, mover o eliminar";
                 AutomationProperties.SetName(button, scene.AccessibleName);
                 button.ContextMenu = new ContextMenu();
                 button.ContextMenu.Items.Add(new MenuItem { Header = "Editar escena…" });
@@ -233,6 +237,7 @@ public partial class MainWindow
             return true;
         }
         // Consume intent before nested projection calls so they cannot dispatch it again.
+        var initialPage = _session.Prepared?.HasMultiplePages == true ? _session.Prepared.ProgramTitlePage : 0;
         _preparedScene = null;
         _independentScenePreview = false;
         _previewAnimatedLogo = false;
@@ -240,7 +245,7 @@ public partial class MainWindow
         _handlingStreamDeck |= !activate;
         try
         {
-            var result = ExecuteRemoteSceneMode(scene.Id, preserve);
+            var result = ExecuteRemoteSceneModeAtPage(scene.Id, preserve, initialPage);
             projected = result.Success;
             SetStatus(result.Message, !result.Success);
             SyncProjectedScene(scene);

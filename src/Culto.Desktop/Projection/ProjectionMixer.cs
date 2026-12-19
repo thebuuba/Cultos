@@ -31,8 +31,8 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
     private LibVLC? _vlc;
     private ProjectionSurface _current;
     private ProjectionSurface? _incoming, _outgoing, _retained, _background;
-    private ProjectionSurface? _warmLogoSurface;
-    private string? _warmLogoStyleId;
+    private readonly List<(string StyleId, ProjectionSurface Surface)> _warmLogoSurfaces = [];
+    private const int MaxWarmLogoSurfaces = 2;
     private DispatcherTimer? _warmLogoTimer;
     private Cue? _currentCue, _outgoingCue, _retainedCue, _backgroundCue;
     private Request? _loading, _blend, _queued, _visible;
@@ -93,9 +93,6 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         set
         {
             _logoOptions = (value ?? new()).Normalize();
-            var targetStyle = _logoOptions.IsAnimated ? _logoOptions.AnimatedStyle : null;
-            if (_warmLogoSurface is not null && !string.Equals(_warmLogoStyleId, targetStyle, StringComparison.OrdinalIgnoreCase))
-                ReleaseWarmLogo();
             ScheduleWarmAnimatedLogo();
         }
     }
@@ -108,7 +105,8 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
 
     public void RefreshWindowCapture() { foreach(var surface in Surfaces())surface.RefreshWindowCapture(); }
 
-    private IEnumerable<ProjectionSurface> Surfaces() => new[] { _current, _incoming, _outgoing, _retained, _background, _audioOutgoing, _warmLogoSurface }
+    private IEnumerable<ProjectionSurface> Surfaces() => new[] { _current, _incoming, _outgoing, _retained, _background, _audioOutgoing }
+        .Concat(_warmLogoSurfaces.Select(item => item.Surface))
         .OfType<ProjectionSurface>().Distinct();
     private ProjectionSurface CreateSurface()
     {
@@ -327,6 +325,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 if (!request.PreserveAudio) { ReleaseBackground(); _foregroundAudioReplaced = false; }
                 _currentCue = request.Cue; _visible = request;
                 _current.SetPaused(request.PauseAfter);
+                if (request.Cue?.Kind == CueKind.WindowCapture) _current.RefreshWindowCapture();
                 ApplyVolumes();
                 return;
             }
@@ -339,22 +338,26 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 _desiredPause = false;
             }
             else if (UsesAnimatedLogoEntrance(request)
-                && _warmLogoSurface is not null
-                && string.Equals(_warmLogoStyleId, request.LogoOptions.AnimatedStyle, StringComparison.OrdinalIgnoreCase)
-                && _warmLogoSurface.HasWarmAnimatedLogoFor(request.LogoOptions.AnimatedStyle))
+                && TryTakeWarmLogoSurface(request.LogoOptions.AnimatedStyle) is { } warmSurface)
             {
-                incoming = _warmLogoSurface;
-                _warmLogoSurface = null;
-                _warmLogoStyleId = null;
+                incoming = warmSurface;
                 reusedWarmLogo = true;
                 incoming.IsHitTestVisible = true;
                 incoming.Visibility = Visibility.Visible;
             }
             else
             {
-                incoming = !request.Blackout && !request.Hidden && ReusesSource(_retainedCue, request.Cue) ? _retained : null;
+                incoming = !request.Blackout && !request.Hidden && ReusesSource(_retainedCue, request.Cue)
+                    && (_retainedCue?.Kind != CueKind.WindowCapture || _retained?.IsCaptureHealthy == true)
+                    ? _retained : null;
                 if (incoming is not null) { _retained = null; _retainedCue = null; }
-                else incoming = CreateSurface();
+                else
+                {
+                    if (!request.Blackout && !request.Hidden && _retainedCue?.Kind == CueKind.WindowCapture
+                        && ReusesSource(_retainedCue, request.Cue))
+                        ReleaseRetained();
+                    incoming = CreateSurface();
+                }
             }
             _loading = request; _incoming = incoming;
             Configure(incoming, request);
@@ -706,9 +709,10 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 outgoing.Volume = 0; outgoing.SetPaused(true);
                 _retained = outgoing; _retainedCue = _outgoingCue;
             }
-            else if (_warmLogoSurface is null && !_disposed
-                && _logoOptions.IsAnimated
-                && outgoing.HasWarmAnimatedLogoFor(_logoOptions.AnimatedStyle))
+            else if (!_disposed
+                && outgoing.ActiveAnimatedLogoView?.ActiveStyleId is { Length: > 0 } outgoingStyleId
+                && outgoingStyleId.StartsWith("web:", StringComparison.OrdinalIgnoreCase)
+                && outgoing.HasWarmAnimatedLogoFor(outgoingStyleId))
             {
                 RememberTail(outgoing.DetachCathedralTail(), owned: true);
                 outgoing.Volume = 0;
@@ -718,8 +722,7 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                 outgoing.Visibility = Visibility.Hidden;
                 outgoing.Opacity = 0;
                 Panel.SetZIndex(outgoing, -500);
-                _warmLogoSurface = outgoing;
-                _warmLogoStyleId = _logoOptions.AnimatedStyle;
+                ParkWarmLogoSurface(outgoingStyleId, outgoing);
             }
             else
             {
@@ -874,13 +877,58 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (!_disposed && _queued is null && _loading is null && (HasBackgroundMedia || !_blackout && !_hidden)) ActiveSurface.Seek(position);
     }
 
+    private ProjectionSurface? TryTakeWarmLogoSurface(string? styleId)
+    {
+        if (string.IsNullOrWhiteSpace(styleId)) return null;
+        for (int i = 0; i < _warmLogoSurfaces.Count; i++)
+        {
+            if (string.Equals(_warmLogoSurfaces[i].StyleId, styleId, StringComparison.OrdinalIgnoreCase))
+            {
+                var surface = _warmLogoSurfaces[i].Surface;
+                _warmLogoSurfaces.RemoveAt(i);
+                if (surface.HasWarmAnimatedLogoFor(styleId)) return surface;
+                Children.Remove(surface);
+                Retire(surface);
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private void ParkWarmLogoSurface(string styleId, ProjectionSurface surface)
+    {
+        for (int i = _warmLogoSurfaces.Count - 1; i >= 0; i--)
+        {
+            if (string.Equals(_warmLogoSurfaces[i].StyleId, styleId, StringComparison.OrdinalIgnoreCase))
+            {
+                var old = _warmLogoSurfaces[i].Surface;
+                _warmLogoSurfaces.RemoveAt(i);
+                if (!ReferenceEquals(old, surface))
+                {
+                    Children.Remove(old);
+                    Retire(old);
+                }
+            }
+        }
+        _warmLogoSurfaces.Add((styleId, surface));
+        while (_warmLogoSurfaces.Count > MaxWarmLogoSurfaces)
+        {
+            var evicted = _warmLogoSurfaces[0].Surface;
+            _warmLogoSurfaces.RemoveAt(0);
+            Children.Remove(evicted);
+            Retire(evicted);
+        }
+    }
+
+    private bool HasWarmLogoStyle(string styleId) =>
+        _warmLogoSurfaces.Any(item => string.Equals(item.StyleId, styleId, StringComparison.OrdinalIgnoreCase));
+
     private void ScheduleWarmAnimatedLogo()
     {
         if (_disposed || !_logoOptions.IsAnimated
             || !_logoOptions.AnimatedStyle.StartsWith("web:", StringComparison.OrdinalIgnoreCase))
             return;
-        if (string.Equals(_warmLogoStyleId, _logoOptions.AnimatedStyle, StringComparison.OrdinalIgnoreCase)
-            && _warmLogoSurface is not null)
+        if (HasWarmLogoStyle(_logoOptions.AnimatedStyle))
             return;
         if (!IsLoaded) return;
 
@@ -908,10 +956,9 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         if (_disposed || !IsLoaded || !_logoOptions.IsAnimated) return;
         var styleId = _logoOptions.AnimatedStyle;
         if (!styleId.StartsWith("web:", StringComparison.OrdinalIgnoreCase)) return;
-        if (_warmLogoSurface is not null && string.Equals(_warmLogoStyleId, styleId, StringComparison.OrdinalIgnoreCase)) return;
+        if (HasWarmLogoStyle(styleId)) return;
         if (_current.HasWarmAnimatedLogoFor(styleId) || _loading?.LogoOptions.AnimatedStyle == styleId) return;
 
-        ReleaseWarmLogo();
         var surface = CreateSurface();
         surface.IsHitTestVisible = false;
         surface.Visibility = Visibility.Hidden;
@@ -919,17 +966,17 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
         Panel.SetZIndex(surface, -500);
         Children.Insert(0, surface);
         surface.PrewarmAnimatedLogo(_logoOptions);
-        _warmLogoSurface = surface;
-        _warmLogoStyleId = styleId;
+        ParkWarmLogoSurface(styleId, surface);
     }
 
     private void ReleaseWarmLogo()
     {
-        if (_warmLogoSurface is not { } warm) { _warmLogoStyleId = null; return; }
-        _warmLogoSurface = null;
-        _warmLogoStyleId = null;
-        Children.Remove(warm);
-        Retire(warm);
+        foreach (var (_, warm) in _warmLogoSurfaces)
+        {
+            Children.Remove(warm);
+            Retire(warm);
+        }
+        _warmLogoSurfaces.Clear();
     }
 
     public void Dispose()
@@ -957,6 +1004,6 @@ internal sealed partial class ProjectionMixer : Grid, IDisposable
                     else if (task.Exception is { } error) Debug.WriteLine(error);
                 }, TaskScheduler.Default);
         }
-        _incoming = _outgoing = _retained = _background = _warmLogoSurface = null; _warmLogoStyleId = null; _loading = _blend = _queued = null;
+        _incoming = _outgoing = _retained = _background = null; _warmLogoSurfaces.Clear(); _loading = _blend = _queued = null;
     }
 }

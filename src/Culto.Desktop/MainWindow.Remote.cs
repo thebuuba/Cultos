@@ -12,6 +12,8 @@ public partial class MainWindow
     {
         var clockCursor = _clockOverlayOrderCursor is { } cursor && cursor.BaseCueId == _session.Live?.Id
             ? _clockOverlayOrderCursor : null;
+        var hasMultiPage = _output is not null && clockCursor is null && !_session.IsBlackout && !_session.IsTextHidden
+            && _session.Live?.HasMultiplePages == true;
         return new(
             PlanNameBox.Text, _session.Prepared?.Kind == CueKind.Note ? "Nota privada" : _session.Prepared?.Title ?? "Nada preparado", _output is null ? "Salida cerrada" : (_outputWindow is null ? "Local · " : "") + (_session.Live?.Title ?? "Fondo"),
             _output is not null && _session.IsBlackout, _pendingCuePlayback.IsPending ? _session.IsBlackout || _session.IsTextHidden || _pendingCuePlayback.Intent.IsPaused
@@ -27,11 +29,13 @@ public partial class MainWindow
             _output is not null && !_session.IsBlackout && !_session.IsTextHidden ? _session.Live?.Reference : null,
             _output is not null ? _session.Live?.Kind.ToString() : null, BuildRemoteScenes(),
             VisualChannelTitle, AudioChannelTitle, _output?.HasBackgroundMedia == true, _session.Prepared?.Kind.ToString(),
-            _output is not null && clockCursor is null && !_session.IsBlackout && !_session.IsTextHidden && _session.Live?.ProgramTitle is not null ? _session.Live.ProgramTitlePage : null,
+            hasMultiPage ? _session.Live!.ProgramTitlePage : null,
             _output is null ? null : (clockCursor?.CueId ?? _session.Live?.Id)?.ToString(),
             _session.Prepared?.Kind is CueKind.Bible or CueKind.Text ? _session.Prepared.Body : null,
             _session.Prepared?.Kind is CueKind.Bible or CueKind.Text ? _session.Prepared.Reference : null,
-            GetPreparedMediaKey());
+            GetPreparedMediaKey(),
+            hasMultiPage ? _session.Live!.PageCount : null,
+            hasMultiPage ? FormatMultiPageLabel(_session.Live) : null);
     }
 
     private async Task<CommandResult> HandleRemote(RemoteCommand command)

@@ -28,9 +28,12 @@ public partial class MainWindow
         {
             // Independent video previews use VLC's no-audio mode. Once on air,
             // mirror the output and release the extra decoder.
-            _preview.ShowCue(cue is { YouTubeUrl: not null, Capture: null } ? new Cue { Kind = CueKind.Text, Title = cue.Title, Body = "YouTube\n" + cue.Title }
-                : cue?.Kind is CueKind.Audio or CueKind.Note || (cue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
-                : cue?.Kind == CueKind.PowerPoint ? PowerPointPreview(cue) : cue);
+            var previewCue = cue is not null && IsOfrenda30Cue(cue) && !PreviewFollowsOutput
+                ? CreateOfrenda30PreviewCue(cue.Id)
+                : cue;
+            _preview.ShowCue(previewCue is { YouTubeUrl: not null, Capture: null } ? new Cue { Kind = CueKind.Text, Title = previewCue.Title, Body = "YouTube\n" + previewCue.Title }
+                : previewCue?.Kind is CueKind.Audio or CueKind.Note || (previewCue?.Kind is CueKind.Video or CueKind.WindowCapture or CueKind.BrowserSource && PreviewFollowsOutput) ? null
+                : previewCue?.Kind == CueKind.PowerPoint ? PowerPointPreview(previewCue) : previewCue);
         }
         SyncPreviewSource();
     }
@@ -85,5 +88,17 @@ public partial class MainWindow
         ApplyMonitorMediaView();
         UpdatePreviewViewer();
         UpdateNextTransitionIndicator();
+        UpdatePreviewPagesControls();
+    }
+
+    private void PreviewPagePreviousClick(object sender, RoutedEventArgs e) => StepPreparedPage(-1);
+    private void PreviewPageNextClick(object sender, RoutedEventArgs e) => StepPreparedPage(1);
+
+    private void StepPreparedPage(int delta)
+    {
+        if (!_ready || !_session.MovePreparedPage(delta)) return;
+        RenderPreparedPreview();
+        UpdatePreviewPagesControls();
+        UpdateUsabilityState();
     }
 }

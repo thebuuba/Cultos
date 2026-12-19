@@ -59,33 +59,34 @@ public partial class MainWindow
     private void ApplyBackdropTransitionCore(TransitionOptions transitions, bool useSeparateBibleEntry = false)
     {
         string? presentationError = null;
-        if (_powerPoint?.IsRunning == true)
-        {
-            // Hide the native window before COM playback calls, which can be rejected
-            // while PowerPoint is busy. A rejected pause must never defeat blackout.
-            ParkPowerPointOutput();
-            try { _powerPoint?.SetPaused(true); PowerPointPauseButton.Content = "Continuar"; }
-            catch (Exception error)
+        BeginParkPowerPointOutput(
+            afterParked: () =>
             {
-                StopPowerPointOutput(); presentationError = "PowerPoint se cerró al detener la reproducción: " + error.Message;
-            }
-        }
-        _output!.BackgroundImagePath = CurrentBackgroundPath;
-        _output.LogoOptions = ActiveLiveLogoOptions;
-        _output.Transitions = transitions;
-        _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
-        var backdropCue = WithYouTubeLayout(_session.Live);
-        if (backdropCue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame)
-            backdropCue = frame;
-        if (_preserveAudioForBackdrop)
-            _output.TransitionVisual(backdropCue, _session.IsBlackout, _session.IsTextHidden);
-        else _output.TransitionToBackdrop(backdropCue, _session.IsBlackout, _session.IsTextHidden);
-        if (_session.Live?.Kind == CueKind.PowerPoint && !_session.IsBlackout && !_session.IsTextHidden) ShowPowerPointOutput();
-        _logoAwaitingOutput = false;
-        _isPaused = _output.HasBackgroundMedia ? _output.IsPaused
-            : _session.Live?.Kind != CueKind.WindowCapture || _session.IsBlackout || _session.IsTextHidden;
-        UpdateSessionLabels();
-        SetStatus(presentationError ?? (_session.IsBlackout ? "Fondo negro" : _session.IsTextHidden ? (_liveLogoVaried ? "Logos variados" : "Logo")
-            : _isPaused ? "Contenido restaurado; reproducción pausada." : "Contenido restaurado."), presentationError is not null);
+                if (_closing || _output is null) return;
+                if (_powerPoint?.IsRunning == true) PowerPointPauseButton.Content = "Continuar";
+                _output.BackgroundImagePath = CurrentBackgroundPath;
+                _output.LogoOptions = ActiveLiveLogoOptions;
+                _output.Transitions = transitions;
+                _output.UseSeparateBibleEntryTransition = useSeparateBibleEntry;
+                var backdropCue = WithYouTubeLayout(_session.Live);
+                if (backdropCue?.Kind == CueKind.PowerPoint && _powerPointEntryFrame is { } frame)
+                    backdropCue = frame;
+                if (!_session.IsBlackout && !_session.IsTextHidden && backdropCue?.Kind == CueKind.WindowCapture)
+                {
+                    UpdateBrowserCaptureCompatibility();
+                    EnsureCapturedBrowsersBehindConsole();
+                }
+                if (_preserveAudioForBackdrop)
+                    _output.TransitionVisual(backdropCue, _session.IsBlackout, _session.IsTextHidden);
+                else _output.TransitionToBackdrop(backdropCue, _session.IsBlackout, _session.IsTextHidden);
+                if (_session.Live?.Kind == CueKind.PowerPoint && !_session.IsBlackout && !_session.IsTextHidden) ShowPowerPointOutput();
+                _logoAwaitingOutput = false;
+                _isPaused = _output.HasBackgroundMedia ? _output.IsPaused
+                    : _session.Live?.Kind != CueKind.WindowCapture || _session.IsBlackout || _session.IsTextHidden;
+                UpdateSessionLabels();
+                SetStatus(presentationError ?? (_session.IsBlackout ? "Fondo negro" : _session.IsTextHidden ? (_liveLogoVaried ? "Logos variados" : "Logo")
+                    : _isPaused ? "Contenido restaurado; reproducción pausada." : "Contenido restaurado."), presentationError is not null);
+            },
+            onError: err => presentationError = err);
     }
 }

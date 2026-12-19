@@ -13,6 +13,8 @@ public static class BrowserSourceRuntime
         if (_shutdown) throw new InvalidOperationException("El motor navegador ya está cerrado.");
         if (_initialized) return;
         var settings = new CefSettings { BackgroundColor = 0, WindowlessRenderingEnabled = true };
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CULTO_DATA_DIR")))
+            settings.RootCachePath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "CultoSmokeCef-" + Environment.ProcessId);
         settings.CefCommandLineArgs["autoplay-policy"] = "no-user-gesture-required";
         settings.CefCommandLineArgs["enable-gpu-rasterization"] = "1";
         settings.CefCommandLineArgs["enable-zero-copy"] = "1";

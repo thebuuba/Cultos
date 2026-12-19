@@ -34,7 +34,11 @@ public partial class MainWindow
             }
             var file = new FileInfo(path);
             var key = file.FullName + "|" + file.LastWriteTimeUtc.Ticks + "|" + file.Length;
-            if (!refresh && key == _powerPointPreviewKey) return;
+            if (!refresh && key == _powerPointPreviewKey)
+            {
+                SchedulePowerPointPrewarm(cue);
+                return;
+            }
             _powerPointPreviewKey = key;
             _powerPointPreviewCancellation?.Cancel(); _powerPointPreviewCancellation?.Dispose();
             var cancellation = _powerPointPreviewCancellation = CancellationTokenSource.CreateLinkedTokenSource(_updateCancellation.Token);
@@ -61,6 +65,7 @@ public partial class MainWindow
             PowerPointSlideHint.Visibility = Visibility.Collapsed;
             if (_session.Prepared?.Kind == CueKind.PowerPoint && SamePowerPoint(cue, _session.Prepared)) RenderPreparedPreview();
             UpdatePowerPointPanel();
+            SchedulePowerPointPrewarm(cue);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)

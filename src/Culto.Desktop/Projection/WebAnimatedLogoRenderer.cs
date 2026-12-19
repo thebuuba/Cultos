@@ -53,6 +53,8 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     private volatile bool _audioMuted = true;
     private volatile int _audioVolume = 85;
     private int _renderWidth = 1280, _renderHeight = 720;
+    private const int VisualStartAudioPreRollMilliseconds = 80;
+    private DispatcherTimer? _visualStartTimer;
     private double _entranceProgress = 1.0;
     private double _exitProgress;
     private double _liveTimeSeconds;
@@ -128,6 +130,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     public void BeginEntrancePlayback()
     {
         if (_disposed) return;
+        CancelVisualStartDelay();
         _exiting = false;
         _entranceProgress = 0.0;
         _exitProgress = 0.0;
@@ -136,13 +139,41 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
         _lastTickElapsed = 0;
         _pendingEntranceStart = !_loaded;
         _pendingSettledPlay = false;
+        bool hasEntranceAudio = !_audioMuted && _audioVolume > 0 && ResolveActiveAudioPath() is not null;
         StartNativeEntranceAudio();
         if (_loaded)
         {
             PushConfig();
-            PushStartEntrance();
-            if (!_nativeRafSupported) PushFrame();
+            if (hasEntranceAudio)
+            {
+                var timer = new DispatcherTimer(DispatcherPriority.Send, _host.Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(VisualStartAudioPreRollMilliseconds)
+                };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    if (ReferenceEquals(_visualStartTimer, timer)) _visualStartTimer = null;
+                    if (_disposed || !_running || _exiting) return;
+                    PushStartEntrance();
+                    if (!_nativeRafSupported) PushFrame();
+                };
+                _visualStartTimer = timer;
+                timer.Start();
+            }
+            else
+            {
+                PushStartEntrance();
+                if (!_nativeRafSupported) PushFrame();
+            }
         }
+    }
+
+    private void CancelVisualStartDelay()
+    {
+        var timer = _visualStartTimer;
+        _visualStartTimer = null;
+        timer?.Stop();
     }
 
     public FrameworkElement Visual => _host;
@@ -177,6 +208,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
     internal void Prewarm(LogoPlaybackOptions options)
     {
         if (_disposed) return;
+        CancelVisualStartDelay();
         _options = (options ?? new()).Normalize();
         _timer.Stop();
         _clock.Stop();
@@ -198,6 +230,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     public void StartEntrance(LogoPlaybackOptions options, bool externalProgressSync = false)
     {
+        CancelVisualStartDelay();
         _options = (options ?? new()).Normalize();
         PrewarmNativeAudio();
         EnsureBrowser();
@@ -228,6 +261,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     public void ShowSettled(LogoPlaybackOptions options)
     {
+        CancelVisualStartDelay();
         _options = (options ?? new()).Normalize();
         DisposeNativeAudio();
         EnsureBrowser();
@@ -266,6 +300,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     public void StartExit(LogoPlaybackOptions? options = null, bool externalProgressSync = false)
     {
+        CancelVisualStartDelay();
         if (options is not null) _options = options.Normalize();
         EnsureBrowser();
         _exiting = true;
@@ -323,6 +358,7 @@ public sealed class WebAnimatedLogoRenderer : IAnimatedLogoRenderer
 
     public void Stop()
     {
+        CancelVisualStartDelay();
         _timer.Stop();
         _clock.Stop();
         _running = false;

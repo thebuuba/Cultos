@@ -16,6 +16,7 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
     private Exception? _failure;
     private ulong _firstRenderedAt;
     private long _retryCaptureAt;
+    private long _captureCreatedAt;
     private readonly CancellationTokenSource _controls=new();
     private int _refreshRequested, _refreshEpoch;
     private bool _attached, _disposed;
@@ -53,7 +54,7 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
             }
             if (first == 0)
             {
-                if (startup.Elapsed.TotalSeconds >= 12) throw new TimeoutException("La ventana no entregó imagen. Comprueba que no esté minimizada ni protegida.");
+                if (startup.Elapsed.TotalSeconds >= 8) throw new TimeoutException("La ventana no entregó imagen. Comprueba que no esté minimizada ni protegida.");
                 continue;
             }
             startup.Restart();
@@ -94,7 +95,7 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
                 if(Interlocked.Exchange(ref _refreshRequested,0)!=0)
                 {
                     if(_capture!=0){ObsWinrtNative.winrt_capture_free(_capture);_capture=0;}
-                    _firstRenderedAt=0;_retryCaptureAt=0;_refreshEpoch++;
+                    _firstRenderedAt=0;_retryCaptureAt=0;_captureCreatedAt=0;_refreshEpoch++;
                 }
                 if(_source.YouTubeOnly)
                 {
@@ -110,7 +111,10 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
                 }
                 if (!IsWindowVisible((nint)_source.WindowHandle) || IsIconic((nint)_source.WindowHandle))
                 {
+                    if (_capture != 0) { ObsWinrtNative.winrt_capture_free(_capture); _capture = 0; }
                     _firstRenderedAt = 0;
+                    _retryCaptureAt = 0;
+                    _captureCreatedAt = 0;
                     return;
                 }
                 if (_capture == 0)
@@ -125,17 +129,31 @@ internal sealed class ObsWindowCaptureEngine : IDisposable
                         _retryCaptureAt = Environment.TickCount64 + 1000;
                         return;
                     }
+                    _captureCreatedAt = Environment.TickCount64;
                 }
                 if (!ObsWinrtNative.winrt_capture_active(_capture))
                 {
                     ObsWinrtNative.winrt_capture_free(_capture); _capture = 0;
                     _firstRenderedAt = 0;
+                    _captureCreatedAt = 0;
                     _retryCaptureAt = Environment.TickCount64 + 1000;
                     return;
                 }
                 var sourceWidth = (int)ObsWinrtNative.winrt_capture_width(_capture);
                 var sourceHeight = (int)ObsWinrtNative.winrt_capture_height(_capture);
-                if (sourceWidth == 0 || sourceHeight == 0) { _firstRenderedAt = 0; return; }
+                if (sourceWidth == 0 || sourceHeight == 0)
+                {
+                    _firstRenderedAt = 0;
+                    // If WGC initialized a handle on a window that produced 0x0 frames for >2.5 s,
+                    // recycle the WGC session immediately instead of waiting silently until timeout.
+                    if (_captureCreatedAt > 0 && Environment.TickCount64 - _captureCreatedAt >= 2500)
+                    {
+                        ObsWinrtNative.winrt_capture_free(_capture); _capture = 0;
+                        _captureCreatedAt = 0;
+                        _retryCaptureAt = Environment.TickCount64 + 250;
+                    }
+                    return;
+                }
                 var croppedWidth = sourceWidth - _source.CropLeft - _source.CropRight;
                 var croppedHeight = sourceHeight - _source.CropTop - _source.CropBottom;
                 if (croppedWidth <= 0 || croppedHeight <= 0)

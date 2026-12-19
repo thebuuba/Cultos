@@ -48,6 +48,7 @@ public partial class MainWindow
             _moderatorPreviewPath = null;
         };
         view.Show();
+        UpdatePresenterContextCache();
         UpdatePrivateNotes();
         RoutePowerPointOutput();
     }

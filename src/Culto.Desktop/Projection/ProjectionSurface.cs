@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -323,13 +324,55 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         }
     }
 
+    private const string MemoryImagePrefix = "memory://frame/";
+    private static readonly object MemoryImagesLock = new();
+    private static readonly Dictionary<string, BitmapSource> MemoryImages = new(StringComparer.Ordinal);
+    private static readonly Queue<string> MemoryImageOrder = new();
+
+    internal static string RegisterMemoryImage(BitmapSource bitmap)
+    {
+        if (!bitmap.IsFrozen && bitmap.CanFreeze) bitmap.Freeze();
+        var key = MemoryImagePrefix + Guid.NewGuid().ToString("N");
+        lock (MemoryImagesLock)
+        {
+            MemoryImages[key] = bitmap;
+            MemoryImageOrder.Enqueue(key);
+            while (MemoryImageOrder.Count > 10)
+            {
+                var evicted = MemoryImageOrder.Dequeue();
+                MemoryImages.Remove(evicted);
+            }
+        }
+        return key;
+    }
+
+    internal static bool IsMemoryImage(string? path) =>
+        !string.IsNullOrEmpty(path) && path.StartsWith(MemoryImagePrefix, StringComparison.Ordinal);
+
+    internal static void ClearMemoryImages()
+    {
+        lock (MemoryImagesLock)
+        {
+            MemoryImages.Clear();
+            MemoryImageOrder.Clear();
+        }
+    }
+
     private static void RequireFile(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) throw new FileNotFoundException("El archivo ya no está disponible.");
     }
 
-    private static BitmapImage ReadImage(string? path, int maxDecodeWidth = 2560)
+    private static BitmapSource ReadImage(string? path, int maxDecodeWidth = 2560)
     {
+        if (IsMemoryImage(path))
+        {
+            lock (MemoryImagesLock)
+            {
+                if (MemoryImages.TryGetValue(path!, out var cached)) return cached;
+            }
+            throw new FileNotFoundException("El fotograma en memoria ya no está disponible.");
+        }
         RequireFile(path);
         using var stream = File.Open(path!, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         var shouldCap = false;
@@ -623,7 +666,11 @@ public sealed partial class ProjectionSurface : UserControl, IDisposable
         if (_browserSource is not null) { ApplyBrowserAudioMute(); return; }
         if (_captureClient is not null)
         {
-            if (!_pauseRequested) FadeAudio(1, _presentedTransitions.AudioFadeInMilliseconds);
+            if (!_pauseRequested)
+            {
+                if (wasPaused) _ = _captureClient.RefreshAsync();
+                FadeAudio(1, _presentedTransitions.AudioFadeInMilliseconds);
+            }
             else ApplyCapturedAudioVolume();
             return;
         }

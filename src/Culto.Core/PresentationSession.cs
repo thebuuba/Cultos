@@ -11,6 +11,7 @@ public sealed class PresentationSession
         && Prepared.Title == Live.Title && Prepared.Body == Live.Body
         && Prepared.Reference == Live.Reference && Prepared.Version == Live.Version
         && Prepared.FilePath == Live.FilePath && Prepared.ProgramTitle == Live.ProgramTitle
+        && Prepared.ProgramTitlePage == Live.ProgramTitlePage
         && Prepared.YouTubeUrl == Live.YouTubeUrl && Prepared.Capture == Live.Capture && Prepared.Browser == Live.Browser
         && ReferenceEquals(Prepared.Clock, Live.Clock);
     public bool IsBlackout { get; private set; }
@@ -30,6 +31,17 @@ public sealed class PresentationSession
             cue.Kind = string.IsNullOrWhiteSpace(path) ? CueKind.Text : CueKind.Image;
             cue.FilePath = cue.Kind == CueKind.Image ? path : null;
             cue.Body = cue.Kind == CueKind.Text ? (cue.ProgramTitlePage == 0 ? program.ThemeText : program.PurposeText) : "";
+            cue.Reference = "";
+            cue.Version = "";
+        }
+        else if (cue.Kind != CueKind.Note && cue.ImagePages is { Count: > 0 } imagePages)
+        {
+            cue = cue.Copy();
+            var page = Math.Clamp(cue.ProgramTitlePage, 0, imagePages.Count - 1);
+            cue.ProgramTitlePage = page;
+            cue.Kind = CueKind.Image;
+            cue.FilePath = imagePages[page];
+            cue.Body = "";
             cue.Reference = "";
             cue.Version = "";
         }
@@ -104,12 +116,23 @@ public sealed class PresentationSession
 
     public bool MoveProgramTitle(int delta)
     {
-        if (Live is not { ProgramTitle: not null } || delta is not (-1 or 1)) return false;
+        if (Live is null || !Live.HasMultiplePages || delta is not (-1 or 1)) return false;
         var next = Live.ProgramTitlePage + delta;
-        if (next is < 0 or > 1) return false;
+        if (next < 0 || next >= Live.PageCount) return false;
         var cue = Live.Copy();
         cue.ProgramTitlePage = next;
         Prepare(cue); GoLive();
+        return true;
+    }
+
+    public bool MovePreparedPage(int delta)
+    {
+        if (Prepared is null || !Prepared.HasMultiplePages || delta is not (-1 or 1)) return false;
+        var next = Prepared.ProgramTitlePage + delta;
+        if (next < 0 || next >= Prepared.PageCount) return false;
+        var cue = Prepared.Copy();
+        cue.ProgramTitlePage = next;
+        Prepare(cue);
         return true;
     }
 }

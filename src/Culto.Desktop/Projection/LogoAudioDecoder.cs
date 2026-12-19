@@ -17,8 +17,9 @@ internal static class LogoAudioDecoder
 {
     public const int TargetSampleRate = 48000;
     public const int TargetChannels = 2;
-    private const float MaxPeak = 0.84f; // -1.5 dBFS headroom prevents digital clipping clicks
-    public const int DefaultFadeInMilliseconds = 600;
+    private const float MaxPeak = 0.46f; // -6.7 dBFS peak ceiling keeps animated logo music gentle
+    private const float MaxRms = 0.11f;  // -19.2 dBFS active loudness ceiling prevents overly loud MP3s
+    public const int DefaultFadeInMilliseconds = 70;
     private const int EndDeClickMilliseconds = 40;
 
     private static readonly ConcurrentDictionary<string, Lazy<float[]?>> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -84,6 +85,7 @@ internal static class LogoAudioDecoder
         {
             var pcm = DecodeToStereo48k(fullPath);
             if (pcm.Length == 0) return null;
+            pcm = TrimLeadingSilence(pcm);
             ApplyHeadroomAndRamps(pcm, cleanFadeIn, EndDeClickMilliseconds);
             return pcm;
         }
@@ -91,6 +93,38 @@ internal static class LogoAudioDecoder
         {
             return null;
         }
+    }
+
+    internal static float[] TrimLeadingSilence(float[] pcm)
+    {
+        int totalFrames = pcm.Length / TargetChannels;
+        if (totalFrames <= 0) return pcm;
+
+        const float threshold = 0.004f;
+        int firstAudibleFrame = -1;
+        for (int f = 0; f < totalFrames; f++)
+        {
+            float absL = Math.Abs(pcm[f * 2]);
+            float absR = Math.Abs(pcm[f * 2 + 1]);
+            if ((absL >= threshold || absR >= threshold) && float.IsFinite(absL) && float.IsFinite(absR))
+            {
+                firstAudibleFrame = f;
+                break;
+            }
+        }
+        if (firstAudibleFrame <= 0) return pcm;
+
+        int leadInFrames = TargetSampleRate * 4 / 1000; // Keep 4 ms natural lead-in before transient
+        int startFrame = Math.Max(0, firstAudibleFrame - leadInFrames);
+        if (startFrame <= 0) return pcm;
+
+        int startSample = startFrame * TargetChannels;
+        int remaining = pcm.Length - startSample;
+        if (remaining <= 0) return pcm;
+
+        var trimmed = new float[remaining];
+        Array.Copy(pcm, startSample, trimmed, 0, remaining);
+        return trimmed;
     }
 
     private static float[] DecodeToStereo48k(string fullPath)
@@ -136,17 +170,30 @@ internal static class LogoAudioDecoder
         int totalFrames = pcm.Length / TargetChannels;
         if (totalFrames <= 0) return;
 
-        // 1) Sanitize NaN/Inf and measure peak
+        // 1) Sanitize NaN/Inf and measure both peak and active loudness (RMS)
+        int activeFrames = 0;
+        double sumSquares = 0;
         float peak = 0f;
-        for (int i = 0; i < pcm.Length; i++)
+        for (int f = 0; f < totalFrames; f++)
         {
-            float v = pcm[i];
-            if (!float.IsFinite(v)) { pcm[i] = 0f; continue; }
-            float abs = Math.Abs(v);
+            int idx = f * 2;
+            float l = pcm[idx];
+            float r = pcm[idx + 1];
+            if (!float.IsFinite(l)) l = pcm[idx] = 0f;
+            if (!float.IsFinite(r)) r = pcm[idx + 1] = 0f;
+            float abs = Math.Max(Math.Abs(l), Math.Abs(r));
             if (abs > peak) peak = abs;
+            if (abs >= 0.005f)
+            {
+                sumSquares += (l * l + r * r) * 0.5;
+                activeFrames++;
+            }
         }
 
-        float scale = peak > MaxPeak ? MaxPeak / peak : 1f;
+        float rms = activeFrames > 0 ? (float)Math.Sqrt(sumSquares / activeFrames) : 0f;
+        float peakScale = peak > MaxPeak ? MaxPeak / peak : 1f;
+        float rmsScale = rms > MaxRms ? MaxRms / rms : 1f;
+        float scale = Math.Min(peakScale, rmsScale);
 
         // 2) Smooth raised-cosine fade-in synchronized with the ~0.58s diagonal entrance sweep:
         //    zero slope at t=0 and t=1 -> zero click, reaches full volume right as Scene 1 lands.
